@@ -66,6 +66,12 @@ export class UsersController {
     return this.usersService.update(id, dto);
   }
 
+  /** Nov 30: open tasks and project roles still theirs, shown before deleting (suspend is offered instead). */
+  @Get(':id/removal-check')
+  removalCheck(@Param('id') id: string) {
+    return this.usersService.removalCheck(id);
+  }
+
   @Delete(':id')
   remove(@Param('id') id: string) {
     return this.usersService.remove(id);

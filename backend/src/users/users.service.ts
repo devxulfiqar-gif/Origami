@@ -3,7 +3,8 @@ import { cleanAltEmails, normEmail, sharesEmail } from '../common/emails';
 import { Optional, Injectable, OnApplicationBootstrap, Logger, NotFoundException, ConflictException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { UserEntity, ProjectTaskEntity, TaskEntity, PersonEntity } from '../database/entities';
+import { UserEntity, ProjectTaskEntity, TaskEntity, PersonEntity, ProjectEntity } from '../database/entities';
+import { removalCheck } from './removal-check';
 import { DEFAULT_USERS } from '../seed-data/users';
 import { AuthService, publicUser } from '../auth/auth.service';
 
@@ -17,6 +18,7 @@ export class UsersService implements OnApplicationBootstrap {
     @InjectRepository(TaskEntity) private readonly tasks: Repository<TaskEntity>,
     private readonly auth: AuthService,
     @Optional() @InjectRepository(PersonEntity) private readonly people?: Repository<PersonEntity>,
+    @Optional() @InjectRepository(ProjectEntity) private readonly projects?: Repository<ProjectEntity>,
   ) {}
 
   // ---------------------------------------------------------------- logins and People (Oct 30 sync)
@@ -203,6 +205,18 @@ export class UsersService implements OnApplicationBootstrap {
     } catch (err) {
       this.log.warn(`Could not propagate the rename of ${userId}: ${(err as Error).message}`);
     }
+  }
+
+  /** Nov 30: what is still theirs (open tasks, project roles) -- asked before deleting. */
+  async removalCheck(id: string) {
+    const user = await this.repo.findOneBy({ id });
+    if (!user) throw new NotFoundException('User not found');
+    const [board, log, projects] = await Promise.all([
+      this.projectTasks.find({ where: { assigneeId: id } as any, select: { id: true, title: true, assigneeId: true, completed: true, archivedAt: true, closedAt: true } as any }),
+      this.tasks.find({ where: { assignedToId: id } as any, select: { id: true, subject: true, assignedToId: true, status: true, archivedAt: true, closedAt: true } as any }),
+      this.projects ? this.projects.find({ select: { id: true, name: true, roles: true, archivedAt: true } as any }) : Promise.resolve([] as ProjectEntity[]),
+    ]);
+    return { id, name: user.name, status: user.status, ...removalCheck(id, board, log, projects as any, ['Closed', 'Done', 'Complete', 'Completed', 'Cancelled']) };
   }
 
   async remove(id: string) {

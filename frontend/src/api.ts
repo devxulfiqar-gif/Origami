@@ -829,6 +829,8 @@ export const api = {
     linkPeople: () => request<{ linked: number }>('/users/link-people', { method: 'POST' }),
     update: (id: string, data: unknown) => request(`/users/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
     remove: (id: string) => request(`/users/${id}`, { method: 'DELETE' }),
+    /** Nov 30: open tasks and project roles still theirs, asked before deleting. */
+    removalCheck: (id: string) => request<import('./data/userRemoval').RemovalCheck>(`/users/${encodeURIComponent(id)}/removal-check`, { cache: 'no-store' } as any),
     resendInvite: (id: string) => request<{ invite: { sent: boolean; url?: string; error?: string } }>(`/users/${id}/resend-invite`, { method: 'POST' }),
     /** A person's access: their role's settings and their own changes. */
     access: (id: string) => request<{ userId: string; roleKey: string; roleName: string; rolePermissions: import('./data/users').RolePermissions; overrides: Record<string, { level?: string; extent?: string }> }>(`/users/${encodeURIComponent(id)}/access`),
