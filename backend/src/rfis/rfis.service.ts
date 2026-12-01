@@ -1,7 +1,8 @@
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import { RFI_LABEL_MAX, rfiLabel } from './rfi-label';
 import { NotifyHub } from '../notifications/notify-hub.service';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { ProjectEntity, RfiEntity, UserEntity, type RfiContact, type RfiDrawingRef, type RfiEvent } from '../database/entities';
 import { AttachmentsService, type UploadActor } from '../google/attachments.service';
 import { GoogleService } from '../google/google.service';
@@ -13,7 +14,9 @@ import { emailShell, loadEmailBrand } from '../email/shell';
 import { RFI_DISCIPLINES, rfiDocumentHtml, rfiEmailBody } from './rfi.document';
 import { logCounts, rfiLogHtml } from './rfi-log';
 import { FileRoomFileEntity, PdfMarkupEntity, PersonEntity } from '../database/entities';
-import { appendDrawings, type DrawingSheet } from './rfi-drawings';
+import { appendReport, type ReportItem, type ReportPhoto } from './rfi-drawings';
+import { calloutLabel, kindName, numberCallouts, rfiDraftLayer } from './rfi-markups';
+import { layerKey } from '../file-room/markups';
 
 export const RFI_MODULE = 'rfis';
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -29,7 +32,7 @@ export function addWorkingDays(from: string, n: number) {
 }
 
 /** Text fields a person edits directly; everything else moves through the actions below. */
-const EDITABLE = ['subject', 'question', 'suggestion', 'discipline', 'specSection', 'drawingRef', 'csiCodeId', 'priority', 'dateDue',
+const EDITABLE = ['shortLabel', 'subject', 'question', 'suggestion', 'discipline', 'specSection', 'drawingRef', 'csiCodeId', 'priority', 'dateDue',
   'costImpact', 'costAmount', 'scheduleImpact', 'scheduleDays', 'answer', 'answeredBy', 'dateAnswered'] as const;
 
 const cleanText = (v: unknown, max = 20000) => String(v ?? '').replace(/\r\n/g, '\n').trim().slice(0, max);
@@ -78,39 +81,51 @@ export class RfisService {
    * page with the RFI's markups drawn in, cropped around them. Best effort: the
    * form alone if a drawing can't be read.
    */
+  /**
+   * Nov 27 (Weekly Sync): after the form, the report -- a table of contents
+   * of the RFI's callouts, one cropped page per callout with its number,
+   * label and the question, then the photos added in notes.
+   */
   private async withDrawings(r: RfiEntity, form: Buffer): Promise<Buffer> {
-    if (!this.markups || !this.files || !r.drawings?.length) return form;
+    if (!this.markups || !this.files) return form;
     try {
-      const groups = new Map<string, { fileId: string; page?: number; markupIds: string[] }>();
-      for (const d of r.drawings) {
-        const k = `${d.fileId}|${d.page || ''}`;
-        const g = groups.get(k) || { fileId: d.fileId, page: d.page, markupIds: [] };
-        if (d.markupId) g.markupIds.push(d.markupId);
-        groups.set(k, g);
-      }
-      const sheets: DrawingSheet[] = [];
+      const linked = numberCallouts(await this.markups.find({ where: { linkType: 'rfi', linkId: r.id } as any }));
+      const extraIds = [...new Set((r.drawings || []).map((d) => d.markupId).filter((x): x is string => !!x && !linked.some((m) => m.id === x)))];
+      const extras = extraIds.length ? await this.markups.find({ where: { id: In(extraIds) } as any }) : [];
+      const all = [...linked, ...numberCallouts(extras).map((m) => ({ ...m, n: m.n + linked.length }))].slice(0, 40);
+      const draft = layerKey({ layer: rfiDraftLayer(r.number) });
       const bytesOf = new Map<string, Uint8Array | null>();
-      for (const g of [...groups.values()].slice(0, 8)) {
-        const all = await this.markups.find({ where: { fileId: g.fileId } as any });
-        const mine = all.filter((m) => g.markupIds.includes(m.id) || ((m as any).linkType === 'rfi' && (m as any).linkId === r.id));
-        const pages = g.page ? [g.page] : [...new Set(mine.map((m) => m.page))];
-        if (!pages.length) continue;
-        if (!bytesOf.has(g.fileId)) {
-          const f = await this.files.findOneBy({ id: g.fileId });
-          const pdf = f?.driveId && /pdf$/i.test(`${f.ext || ''} ${f.mimeType || ''}`) && Number(f.size || 0) < 60e6 ? await this.google.driveFileBuffer(f.driveId).catch(() => null) : null;
-          bytesOf.set(g.fileId, pdf);
+      const fileOf = new Map<string, FileRoomFileEntity | null>();
+      const items: ReportItem[] = [];
+      for (const m of all) {
+        if (!fileOf.has(m.fileId)) fileOf.set(m.fileId, await this.files.findOneBy({ id: m.fileId }));
+        const f = fileOf.get(m.fileId);
+        if (!bytesOf.has(m.fileId)) {
+          bytesOf.set(m.fileId, f?.driveId && /pdf$/i.test(`${f.ext || ''} ${f.mimeType || ''}`) && Number(f.size || 0) < 60e6 ? await this.google.driveFileBuffer(f.driveId).catch(() => null) : null);
         }
-        const bytes = bytesOf.get(g.fileId);
+        const bytes = bytesOf.get(m.fileId);
         if (!bytes) continue;
-        const f = await this.files.findOneBy({ id: g.fileId });
-        for (const page of pages) {
-          const marks = mine.filter((m) => m.page === page).map((m) => ({ page: m.page, kind: m.kind, data: m.data as any }));
-          if (!marks.length) continue;
-          const sheet = (f?.sheetNames || {})[String(page)];
-          sheets.push({ bytes, page, marks, title: `${sheet || f?.name || 'Drawing'} · p. ${page}` });
+        const sheetName = (f?.sheetNames || {})[String(m.page)];
+        items.push({
+          n: m.n, kind: kindName(m.kind), label: calloutLabel(m.data), sheet: `${sheetName || f?.name || 'Drawing'} p. ${m.page}`,
+          origin: m.authorName || '', status: layerKey(m) === draft ? 'Draft (our team)' : 'On the set',
+          bytes, page: m.page, mark: { page: m.page, kind: m.kind, data: m.data as any },
+          context: all.filter((x) => x.fileId === m.fileId && x.page === m.page).map((x) => ({ page: x.page, kind: x.kind, data: x.data as any })),
+          cacheKey: `${m.fileId}|${m.page}`,
+        });
+      }
+      // Photos added with notes (images only, a dozen at most).
+      const byId = new Map(normalizeAttachments(r.attachments).map((a) => [a.id, a]));
+      const photos: ReportPhoto[] = [];
+      for (const n of r.notes || []) {
+        for (const id of n.attachmentIds || []) {
+          const a = byId.get(id);
+          if (!a?.driveId || !/image\/(jpe?g|png)/i.test(a.mimeType || '') || Number(a.size || 0) > 15e6 || photos.length >= 12) continue;
+          const bytes = await this.google.driveFileBuffer(a.driveId).catch(() => null);
+          if (bytes) photos.push({ bytes, mimeType: a.mimeType || '', caption: `${a.name} — ${n.by}, ${String(n.at).slice(0, 10)}${n.text ? ` — ${n.text}` : ''}` });
         }
       }
-      return sheets.length ? Buffer.from(await appendDrawings(form, sheets)) : form;
+      return Buffer.from(await appendReport(form, { number: r.number, question: r.question, items, photos }));
     } catch (e) {
       this.log.warn(`${r.number} drawings not added to the PDF: ${(e as Error).message}`);
       return form;
@@ -189,7 +204,7 @@ export class RfisService {
   // ------------------------------------------------------------------ reading
 
   private shape(r: RfiEntity) {
-    return { ...r, attachments: normalizeAttachments(r.attachments), history: r.history || [], ballInCourt: ballInCourt(r) };
+    return { ...r, attachments: normalizeAttachments(r.attachments), history: r.history || [], notes: r.notes || [], label: rfiLabel(r), ballInCourt: ballInCourt(r) };
   }
 
   async list(actor: Actor, projectId?: number) {
@@ -270,7 +285,8 @@ export class RfisService {
     for (const k of EDITABLE) {
       if (!(k in (dto || {}))) continue;
       const v = dto[k];
-      if (k === 'subject') { const s = cleanText(v, 300); if (!s) throw new BadRequestException('The subject can’t be empty.'); r.subject = s; }
+      if (k === 'shortLabel') r.shortLabel = cleanText(v, RFI_LABEL_MAX).replace(/\s+/g, ' ') || null;
+      else if (k === 'subject') { const s = cleanText(v, 300); if (!s) throw new BadRequestException('The subject can’t be empty.'); r.subject = s; }
       else if (k === 'discipline') r.discipline = RFI_DISCIPLINES.includes(v) ? v : '';
       else if (k === 'priority') r.priority = cleanPriority(v);
       else if (k === 'csiCodeId') r.csiCodeId = cleanText(v, 40) || null;
@@ -321,10 +337,24 @@ export class RfisService {
    * answer comes back to them) with the PDF attached. A draft becomes open
    * and gets a due date if it had none; an open one is simply re-sent.
    */
-  async send(id: string, dto: { note?: string }, actor: Actor) {
+  async send(id: string, dto: { note?: string; by?: 'email' | 'notify' }, actor: Actor) {
     await this.need(actor, 'manage');
     const r = await this.load(id);
     if (r.status !== 'draft' && r.status !== 'open') throw new BadRequestException(`${r.number} is ${r.status} — only a draft or an open RFI can be sent.`);
+    // Nov 27 (Weekly Sync): "send by" email or by notification -- shared in Odin for someone with a login.
+    if (dto?.by === 'notify') {
+      const who = await this.userByEmail(r.to?.email);
+      if (!who) throw new BadRequestException(`${r.to?.name || 'The recipient'} has no Odin login — send it by email instead.`);
+      const whoName = r.to?.name || 'them';
+      if (!r.question?.trim()) throw new BadRequestException('Write the question first.');
+      const firstShare = r.status === 'draft';
+      if (firstShare) { r.dateSent = today(); if (!r.dateDue) r.dateDue = addWorkingDays(r.dateSent, 7); r.status = 'open'; }
+      this.event(r, actor, `${firstShare ? 'shared' : 're-shared'} with ${whoName} in Odin (notification)`, cleanText(dto?.note, 500) || undefined);
+      r.updatedAt = now(); r.updatedBy = actor.name;
+      await this.repo.save(r);
+      await this.tellAssigned(r, [who], actor, 'An RFI was shared with you');
+      return this.get(id, actor);
+    }
     if (!r.to?.email) throw new BadRequestException('Add who it goes to, with an email address.');
     if (!r.question?.trim()) throw new BadRequestException('Write the question first.');
     if (!(await this.google.isConnected())) throw new BadRequestException('No Google account is connected for sending mail (Settings → Integrations).');
@@ -355,6 +385,24 @@ export class RfisService {
     await this.repo.save(r);
     // Nov 17: sent to someone with a login here -- it's on them now.
     await this.tellAssigned(r, [await this.userByEmail(r.to?.email)], actor, 'An RFI was sent to you');
+    return this.get(id, actor);
+  }
+
+  /**
+   * Nov 27 (Weekly Sync): a note or update on the RFI -- text and/or photos,
+   * files and sketches already attached to it -- kept in line, like a task's
+   * activity, instead of one long description.
+   */
+  async addNote(id: string, dto: { text?: string; attachmentIds?: string[] }, actor: Actor) {
+    await this.need(actor, 'view');
+    const r = await this.load(id);
+    const text = cleanText(dto?.text, 4000) || '';
+    const have = new Set(normalizeAttachments(r.attachments).map((a) => a.id));
+    const attachmentIds = [...new Set((Array.isArray(dto?.attachmentIds) ? dto.attachmentIds : []).map(String))].filter((x) => have.has(x)).slice(0, 20);
+    if (!text && !attachmentIds.length) throw new BadRequestException('Write the note, or add a photo or file.');
+    r.notes = [...(r.notes || []), { id: 'rn-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: now(), by: actor.name, byId: (actor as any).id || null, text, ...(attachmentIds.length ? { attachmentIds } : {}) }];
+    r.updatedAt = now(); r.updatedBy = actor.name;
+    await this.repo.save(r);
     return this.get(id, actor);
   }
 

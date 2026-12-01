@@ -1,4 +1,7 @@
 import { PanelResizeHandle, usePanelWidth } from './PanelResize';
+import { RepeatPicker } from './RepeatPicker';
+import { repeatLabel } from '../data/taskRepeat';
+import { askDeleteReason } from '../data/deleteReason';
 import { TaskCloseBar } from './TaskCloseBar';
 import { UnfilledRole } from './UnfilledRole';
 import { CloseButton } from './CloseButton';
@@ -72,7 +75,7 @@ function PriorityPill({ p }: { p?: Priority }) {
  */
 /** The fields the task panel edits; they autosave together. */
 /** `sectionId` isn't here: the server sets the column from the status (Nov 10). */
-const BOARD_FIELDS: (keyof ProjectTask)[] = ['completed', 'title', 'assigneeId', 'assignee', 'collaborators', 'status', 'startDate', 'dueDate', 'priority', 'description', 'checklist', 'labels', 'tags', 'leadId', 'holdReason', 'completionNote', 'requestedById', 'requestedBy', 'epicId'];
+const BOARD_FIELDS: (keyof ProjectTask)[] = ['completed', 'title', 'assigneeId', 'assignee', 'collaborators', 'status', 'startDate', 'dueDate', 'priority', 'description', 'checklist', 'labels', 'tags', 'leadId', 'holdReason', 'completionNote', 'requestedById', 'requestedBy', 'epicId', 'repeat'];
 
 /** "Q3 PRD draft" -> "QP": the card's tile. */
 const initialsOf = (title: string) => {
@@ -211,6 +214,8 @@ export function TaskBoard({ projectId, leadId, initialTaskId, board }: {
     created: (t) => t.createdAt,
   };
   const loadedProject = useRef<number | null>(null);
+  // Nov 27 (Weekly Sync): a project you aren't on shows just your tasks on it.
+  const [onlyMine, setOnlyMine] = useState(false);
   // The emailed task opens once, not again on every reload.
   const openedLink = useRef(false);
 
@@ -220,6 +225,7 @@ export function TaskBoard({ projectId, leadId, initialTaskId, board }: {
       .then((res: any) => {
         if (!res) return;
         setSections(res.sections || []);
+        setOnlyMine(!!res.onlyMine);
         setTasks((res.tasks || []).filter((t: ProjectTask) => !leadId || t.leadId === leadId).map(inBucket));
         // Open the deep-linked task now that it exists in `tasks`.
         if (initialTaskId && !openedLink.current && (res.tasks || []).some((t: ProjectTask) => t.id === initialTaskId)) {
@@ -330,10 +336,14 @@ export function TaskBoard({ projectId, leadId, initialTaskId, board }: {
       if (res) setTasks((prev) => [...prev, inBucket(res as ProjectTask)]);
     }).catch((e: Error) => toast('⚠ ' + (e.message || 'Failed to add task')));
   };
+  /** Nov 27: only from inside the task, with the reason (no quick delete). */
   const deleteTask = (id: string) => {
-    setTasks((prev) => prev.filter((t) => t.id !== id && t.parentId !== id));
+    const t = tasks.find((x) => x.id === id);
+    const reason = askDeleteReason(t?.title || '', tasks.filter((x) => x.parentId === id).length);
+    if (!reason) return;
+    setTasks((prev) => prev.filter((x) => x.id !== id && x.parentId !== id));
     if (selectedId === id) setSelectedId(null);
-    api.projectTasks.remove(id).catch(() => toast('⚠ Failed to delete'));
+    api.projectTasks.remove(id, reason).then(() => toast('Task deleted — the reason is in the audit trail')).catch((e: Error) => { toast('⚠ ' + (e.message || 'Failed to delete')); load(); });
   };
   /** "Close task": complete and into the archive at once (Reopen from Archived). */
   const closeTask = (id: string) => {
@@ -556,6 +566,7 @@ export function TaskBoard({ projectId, leadId, initialTaskId, board }: {
               {String(t.attachments?.length || 0).padStart(2, '0')} Files
             </span>
             {t.dueDate && <span className="tb-sep" aria-hidden />}
+            {t.repeat && <span className="tb-repeat" title={repeatLabel(t.repeat, t.dueDate)} aria-label={repeatLabel(t.repeat, t.dueDate)}>↻</span>}
             {t.dueDate && <span className={'tb-due' + (overdue ? ' is-late' : t.dueDate === todayIso && !t.completed ? ' is-today' : '')}>{t.completed ? new Date(t.dueDate + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : dueText(t.dueDate)}</span>}
             {counts.filter(([k]) => k !== 'clip').map(([k, v, title]) => (
               <span key={k} className="tb-count" title={title}>
@@ -1035,6 +1046,7 @@ export function TaskBoard({ projectId, leadId, initialTaskId, board }: {
 
   return (
     <div>
+      {onlyMine && <div role="status" style={{ padding: '8px 12px', borderRadius: 10, background: 'var(--c-efede8)', fontSize: 12.5, color: 'var(--ink)', marginBottom: 10 }}>Only your tasks on this project — you aren’t on its team, so the rest of its board isn’t shown.</div>}
       {/* Fixed rows (Oct 27 sync: "keep it stacked") -- views, then filters, then saved views --
           each wrapping on its own, so nothing jumps between rows when the view changes. */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
@@ -1215,6 +1227,27 @@ export function TaskBoard({ projectId, leadId, initialTaskId, board }: {
                   </Field>
                 </div>
               )}
+              {/* Nov 27 (Weekly Sync): a task made on the wrong project moves to the right one -- admins and principals. */}
+              {!selected.parentId && !leadId && (
+                <Field label="Project">
+                  {['admin', 'principal'].includes(authUser?.roleKey || '') && !restricted ? (
+                    <select aria-label="Move to project" value={selected.projectId ?? ''} style={{ ...inputStyle, width: '100%' }}
+                      onChange={(e) => {
+                        const to = e.target.value === '' ? null : Number(e.target.value);
+                        const toName = to == null ? 'General Tasks' : projectNames[to] || `Project ${to}`;
+                        const subs = tasks.filter((x) => x.parentId === selected.id).length;
+                        if (!window.confirm(`Move “${selected.title}” to ${toName}${subs ? ` with its ${subs} subtask${subs === 1 ? '' : 's'}` : ''}?`)) { e.target.value = String(selected.projectId ?? ''); return; }
+                        api.projectTasks.move(selected.id, to).then((res: any) => {
+                          toast(`Moved to ${toName}`);
+                          if (!all && (to ?? null) !== (projectId ?? null)) { setSelectedId(null); load(); } else replaceTask(res);
+                        }).catch((err: Error) => toast('⚠ ' + (err.message || 'Could not move it')));
+                      }}>
+                      <option value="">General Tasks</option>
+                      {Object.entries(projectNames).sort((a, b) => a[1].localeCompare(b[1])).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+                    </select>
+                  ) : <div style={{ fontSize: 13, color: 'var(--ink)', padding: '6px 0' }}>{selected.projectId != null ? projectNames[selected.projectId] || `Project ${selected.projectId}` : 'General Tasks'}</div>}
+                </Field>
+              )}
               {!selected.parentId && projectId !== 'all' && (epics.length > 0 || d.epicId) && (
                 <Field label="Epic"><EpicSelect epics={epics} value={d.epicId} disabled={!canManage} onChange={(v) => set({ epicId: v })} /></Field>
               )}
@@ -1237,6 +1270,11 @@ export function TaskBoard({ projectId, leadId, initialTaskId, board }: {
                   style={{ ...inputStyle, width: '100%' }} />
                 {autoPD.current[selected.id] === 'due' && <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>Set from the priority — change it if you need to</div>}
               </Field>
+              {!selected.parentId && (
+                <Field label="Repeat">
+                  <RepeatPicker value={d.repeat} due={d.dueDate} disabled={!canManage} inputStyle={inputStyle} onChange={(rep) => set({ repeat: rep })} />
+                </Field>
+              )}
             </div>
 
             <div style={{ padding: '16px 22px', borderBottom: '1px solid rgba(var(--rgb-shade), 0.06)' }}>
@@ -1272,7 +1310,6 @@ export function TaskBoard({ projectId, leadId, initialTaskId, board }: {
                     {s.assignee && <Avatar user={users.find((u) => u.id === s.assigneeId)} name={s.assignee} size={20} title={s.assignee} />}
                     <span onClick={() => setSelectedId(s.id)} title="Open the subtask in full" aria-label="Open subtask" style={{ fontSize: 12, color: 'var(--forest)', cursor: 'pointer', fontWeight: 700 }}>Open</span>
                     {canManage && <span onClick={() => setEditingSub(s.id)} title="Edit the subtask" aria-label="Edit subtask" style={{ fontSize: 12, color: 'var(--forest)', cursor: 'pointer', fontWeight: 700 }}>Edit</span>}
-                    {canManage && <span onClick={() => deleteTask(s.id)} title="Delete the subtask" style={{ fontSize: 12, color: '#8E2E0A', cursor: 'pointer' }}>×</span>}
                   </div>
                 ))}
               </div>

@@ -1,4 +1,6 @@
 import { PanelResizeHandle, usePanelWidth } from './PanelResize';
+import { RepeatPicker } from './RepeatPicker';
+import { askDeleteReason } from '../data/deleteReason';
 import { TaskCloseBar } from './TaskCloseBar';
 import { CloseButton } from './CloseButton';
 import { useEffect, useRef, useState } from 'react';
@@ -32,7 +34,7 @@ import { ST_COLORS, TT_COLORS, MT_COLORS, getLeadTime, logTaskTitle, taskHeadlin
 /** A badge colour, with a neutral fallback for a value the map doesn't know (e.g. imported tasks). */
 const tone = (map: Record<string, { bg: string; c: string }>, key?: string) => map[key || ''] || { bg: 'var(--c-efede8)', c: 'var(--c-5c6b65)' };
 /** The fields edited in the drawer -- they autosave together; comments, files and delete act at once. */
-const FIELDS = ['assignedToId', 'assignedTo', 'collaborators', 'status', 'startDate', 'dueDate', 'priority', 'subject', 'description', 'resolution', 'checklist', 'labels', 'tags', 'csiCodeId', 'project', 'leadId', 'holdReason', 'completionNote', 'originator'] as const;
+const FIELDS = ['repeat', 'assignedToId', 'assignedTo', 'collaborators', 'status', 'startDate', 'dueDate', 'priority', 'subject', 'description', 'resolution', 'checklist', 'labels', 'tags', 'csiCodeId', 'project', 'leadId', 'holdReason', 'completionNote', 'originator'] as const;
 const BG = 'var(--font-display)';
 const inputStyle: React.CSSProperties = { boxSizing: 'border-box', width: '100%', padding: '10px 12px', borderRadius: 9, border: '1px solid rgba(var(--rgb-shade), 0.12)', background: 'var(--surface)', fontSize: 13, fontFamily: 'inherit', color: 'var(--ink)', outline: 'none' };
 
@@ -126,10 +128,11 @@ export function RequestLogTaskDrawer({ task, allLabels = [], onClose, onChanged,
     catch (e) { toast('⚠ ' + ((e as Error).message || 'Failed to remove')); }
   };
   const deleteTask = () => {
-    if (!confirm('Delete this task?')) return;
+    const reason = askDeleteReason(t.subject || '');
+    if (!reason) return;
     onClose();
     onDeleted?.(t.id);
-    api.tasks.remove(t.id).catch(() => toast('⚠ Failed to delete'));
+    api.tasks.remove(t.id, reason).then(() => toast('Deleted — the reason is in the audit trail')).catch((e: Error) => toast('⚠ ' + (e.message || 'Failed to delete')));
   };
   const lt = getLeadTime(t);
 
@@ -238,7 +241,8 @@ export function RequestLogTaskDrawer({ task, allLabels = [], onClose, onChanged,
             </div>
             <div style={{ padding: '12px 14px', background: 'var(--panel)', borderRadius: 10 }}>
               <div style={{ fontSize: 10, fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 4 }}>Project</div>
-              {canManage ? (
+              {/* Nov 27: anyone who manages it can set a project; only admins and principals move it once it has one. */}
+              {canManage && (!t.project || ['admin', 'principal'].includes(currentUser?.roleKey || '')) ? (
                 <select value={t.project || ''} onChange={(e) => set({ project: e.target.value })} aria-label="Project" style={{ width: '100%', border: 'none', background: 'transparent', fontSize: 13, fontWeight: 600, color: 'var(--forest)', fontFamily: 'inherit', padding: 0 }}>
                   <option value="">General (no project)</option>
                   {t.project && !targets.projects.some((p) => p.name === t.project) && <option value={t.project}>{t.project}</option>}
@@ -269,6 +273,10 @@ export function RequestLogTaskDrawer({ task, allLabels = [], onClose, onChanged,
                 style={{ ...inputStyle, padding: '7px 9px' }}
               />
               {autoPD.current === 'due' && <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>Set from the priority</div>}
+            </div>
+            <div style={{ padding: '12px 14px', background: 'var(--panel)', borderRadius: 10 }}>
+              <div style={{ fontSize: 10, fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 6 }}>Repeat</div>
+              <RepeatPicker value={t.repeat} due={t.dueDate} disabled={!canManage} inputStyle={{ ...inputStyle, padding: '7px 9px' }} onChange={(rep) => set({ repeat: rep })} />
             </div>
             <div style={{ padding: '12px 14px', background: 'var(--panel)', borderRadius: 10 }}>
               <div style={{ fontSize: 10, fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 6 }}>Priority</div>

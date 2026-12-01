@@ -1,4 +1,5 @@
 import { CompareEstimates } from '../components/estimate/CompareEstimates';
+import { EstimateRollup } from '../components/estimate/EstimateRollup';
 import { estimateWaiting } from '../data/estimateWaiting';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -16,7 +17,9 @@ import { JobSetup } from '../components/estimate/JobSetup';
 import { BidPackages } from '../components/estimate/BidPackages';
 import { money } from '../data/estimateCalc';
 
-interface Row { id: string; number: string; rev: number; title?: string | null; status: string; estimateDate?: string | null; sentAt?: string | null; updatedAt?: string | null; totalProject: number; valid?: boolean }
+interface Row { id: string; number: string; rev: number; title?: string | null; status: string; estimateDate?: string | null; sentAt?: string | null; updatedAt?: string | null; totalProject: number; valid?: boolean; structureKey?: string | null; fundingSourceId?: string | null }
+/** Nov 23 (Edward p30): what an estimate can be tagged with. */
+interface TagOptions { structures: { key: string; name: string }[]; funding: { id: string; name: string }[] }
 interface Project { id: number; name: string; status?: string; stage?: string | null }
 
 /** The start page groups projects by where they are (Nov 13): CRM, Design, Precon, Construction. */
@@ -67,7 +70,8 @@ export function Estimating() {
   const [tab, setTab] = useState<'sheet' | 'letter'>('sheet');
   const [sending, setSending] = useState(false);
   // Nov 19 (Edward): compare the project's estimates side by side.
-  const [comparingAll, setComparingAll] = useState(false);
+  /** The project's estimate list, comparison, or roll-up (Nov 23, Edward p30). */
+  const [listTab, setListTab] = useState<'list' | 'compare' | 'rollup'>('list');
   const [settingUp, setSettingUp] = useState(false);
   const [bidding, setBidding] = useState(false);
   const [mail, setMail] = useState({ to: '', cc: '', note: '' });
@@ -93,6 +97,9 @@ export function Estimating() {
   // Nov 19 (Edward): which projects already have an estimate -- shown as a badge on the start page.
   const [estOf, setEstOf] = useState<Map<number, { count: number; last: string; status: string }>>(new Map());
   const [estFailed, setEstFailed] = useState(false);
+  const [tagOpts, setTagOpts] = useState<TagOptions>({ structures: [], funding: [] });
+  /** "ADU · Bank loan" for an estimate row. */
+  const tagLabel = (r: Pick<Row, 'structureKey' | 'fundingSourceId'>) => [tagOpts.structures.find((x) => x.key === r.structureKey)?.name, tagOpts.funding.find((x) => x.id === r.fundingSourceId)?.name].filter(Boolean).join(' · ');
   useEffect(() => {
     if (projectId) return;
     (api.finance.estimatesAll() as Promise<any>).then((r) => {
@@ -107,7 +114,7 @@ export function Estimating() {
   }, [projectId]);
   const load = useCallback(() => {
     if (!projectId) { setRows(null); return; }
-    api.finance.estimates(projectId).then((r: any) => { setRows(r?.rows || []); setRights(r?.rights || { view: false, edit: false }); }).catch((e: any) => { setRows([]); toast(e?.message || 'Could not load estimates.'); });
+    api.finance.estimates(projectId).then((r: any) => { setRows(r?.rows || []); setRights(r?.rights || { view: false, edit: false }); setTagOpts({ structures: r?.structures || [], funding: r?.funding || [] }); }).catch((e: any) => { setRows([]); toast(e?.message || 'Could not load estimates.'); });
   }, [projectId, toast]);
   useEffect(load, [load]);
   const loadTemplates = useCallback(() => { api.finance.estimateTemplates().then((r: any) => { setTemplates(r?.rows || []); setRights(r?.rights || { view: false, edit: false }); }).catch(() => setTemplates([])); }, []);
@@ -203,6 +210,14 @@ export function Estimating() {
 
   const current = rows?.find((r) => r.id === estimateId) || null;
   const siblings = current ? (rows || []).filter((r) => r.number === current.number) : [];
+  const listTabs = (
+    <div role="tablist" style={{ display: 'flex', gap: 6, marginBottom: 10 }}>
+      {([['list', 'Estimates'], ['compare', 'Compare estimates'], ['rollup', 'Roll-up']] as const).map(([k, l]) => (
+        <button key={k} type="button" role="tab" aria-selected={listTab === k} className={'eg-btn' + (listTab === k ? ' is-on' : '')} onClick={() => setListTab(k)}
+          title={k === 'rollup' ? 'Add estimates together — e.g. main house + ADU, or bank + owner financed' : undefined}>{l}</button>
+      ))}
+    </div>
+  );
   return (
     <div style={{ padding: '16px 20px 24px', display: 'grid', gap: 12, minWidth: 0 }}>
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
@@ -213,6 +228,29 @@ export function Estimating() {
             {siblings.map((s) => <option key={s.id} value={s.id}>Rev {s.rev} · {s.status === 'sent' ? 'shared' : s.status}</option>)}
           </select>
         )}
+        {current && (tagOpts.structures.length > 0 || tagOpts.funding.length > 0) && (() => {
+          // Nov 23 (Edward p30): the building this estimate prices and who pays -- for the roll-up and setting up the job.
+          const locked = !rights.edit || siblings.some((x) => x.status === 'accepted');
+          const setTag = (d: { structureKey?: string | null; fundingSourceId?: string | null }) => void act(() => api.finance.estimateTags(projectId, current.id, d), () => toast('Saved — every revision of ' + current.number + ' carries it'));
+          return (
+            <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+              {tagOpts.structures.length > 0 && (
+                <select aria-label="Building" title={locked ? 'Fixed once accepted' : 'Which building this estimate prices'} className="eg-btn" disabled={locked || busy}
+                  value={current.structureKey || ''} onChange={(e) => setTag({ structureKey: e.target.value || null })}>
+                  <option value="">Building: whole project</option>
+                  {tagOpts.structures.map((x) => <option key={x.key} value={x.key}>Building: {x.name}</option>)}
+                </select>
+              )}
+              {tagOpts.funding.length > 0 && (
+                <select aria-label="Paid by" title={locked ? 'Fixed once accepted' : 'Who pays for this estimate'} className="eg-btn" disabled={locked || busy}
+                  value={current.fundingSourceId || ''} onChange={(e) => setTag({ fundingSourceId: e.target.value || null })}>
+                  <option value="">Paid by: not set</option>
+                  {tagOpts.funding.map((x) => <option key={x.id} value={x.id}>Paid by: {x.name}</option>)}
+                </select>
+              )}
+            </span>
+          );
+        })()}
         {current && (
           <span role="tablist" aria-label="Sheet or letter" style={{ display: 'inline-flex', gap: 4 }}>
             {(['sheet', 'letter'] as const).map((k) => <button key={k} type="button" role="tab" aria-selected={tab === k} className={`eg-btn${tab === k ? ' is-on' : ''}`} onClick={async () => { await grid.current?.flush(); setTab(k); setReload((n) => n + 1); }}>{k === 'sheet' ? 'Sheet' : 'Letter'}</button>)}
@@ -263,24 +301,16 @@ export function Estimating() {
         <EstimateGrid key={`${estimateId}-${reload}`} projectId={projectId} estimateId={estimateId} onChanged={setOpen} controlRef={grid} />
       ) : rows === null ? (
         <div style={{ color: 'var(--muted)' }}>Loading…</div>
-      ) : comparingAll && rows.length > 1 ? (
+      ) : listTab !== 'list' && rows.length > 1 ? (
         <>
-          <div role="tablist" style={{ display: 'flex', gap: 6, marginBottom: 10 }}>
-            <button type="button" role="tab" aria-selected={false} className="eg-btn" onClick={() => setComparingAll(false)}>Estimates</button>
-            <button type="button" role="tab" aria-selected className="eg-btn is-on">Compare estimates</button>
-          </div>
-          <CompareEstimates projectId={projectId} rows={rows} />
+          {listTabs}
+          {listTab === 'compare' ? <CompareEstimates projectId={projectId} rows={rows} /> : <EstimateRollup projectId={projectId} rows={rows} />}
         </>
       ) : !rows.length ? (
         <div className="eg-card" style={{ color: 'var(--muted)', fontSize: 13.5 }}>No estimates for this project yet.{rights.edit ? ' Start one with “+ New estimate”.' : ''}</div>
       ) : (
         <>
-        {rows.length > 1 && (
-          <div role="tablist" style={{ display: 'flex', gap: 6, marginBottom: 10 }}>
-            <button type="button" role="tab" aria-selected className="eg-btn is-on">Estimates</button>
-            <button type="button" role="tab" aria-selected={false} className="eg-btn" onClick={() => setComparingAll(true)}>Compare estimates</button>
-          </div>
-        )}
+        {rows.length > 1 && listTabs}
         <div className="eg-card" style={{ padding: 0, overflowX: 'auto' }}>
           <table className="eg-gr" style={{ minWidth: 560 }}>
             <thead><tr><th style={{ width: 34 }} title="Valid for Financials → Precon" /><th style={{ padding: '10px 14px' }}>Estimate</th><th>Status</th><th>Date</th><th style={{ textAlign: 'right', paddingRight: 14 }}>Total project cost</th></tr></thead>
@@ -293,7 +323,7 @@ export function Estimating() {
                       onClick={() => void act(() => api.finance.estimateValid(projectId, r.id, !r.valid), () => setRows((x) => (x || []).map((y) => (y.id === r.id ? { ...y, valid: !r.valid } : y))))}
                       style={{ border: 0, background: 'none', fontSize: 18, cursor: rights.edit ? 'pointer' : 'default', color: r.valid ? '#C98A00' : 'var(--muted)' }}>{r.valid ? '★' : '☆'}</button>
                   </td>
-                  <td style={{ padding: '10px 14px' }}><b style={{ color: 'var(--ink)' }}>{r.number} · Rev {r.rev}</b> <span style={{ color: 'var(--muted)' }}>{r.title}</span></td>
+                  <td style={{ padding: '10px 14px' }}><b style={{ color: 'var(--ink)' }}>{r.number} · Rev {r.rev}</b> <span style={{ color: 'var(--muted)' }}>{r.title}</span>{tagLabel(r) && <span className="eg-tag" title="Building · Paid by">{tagLabel(r)}</span>}</td>
                   <td>{waitChip(r)}</td>
                   <td style={{ color: 'var(--muted)' }}>{r.estimateDate || ''}</td>
                   <td className="is-num" style={{ paddingRight: 14, fontWeight: 600, color: 'var(--ink)' }}>{money(Math.round(r.totalProject * 100))}</td>

@@ -1,10 +1,11 @@
 import { CsiCodeEntity } from '../database/entities';
 import { compareEstimates, redactAcross, type CmpEstimate } from './estimate-compare';
+import { redactRollup, rollupEstimates, type RollEstimate } from './estimate-rollup';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, In, Repository, type EntityManager } from 'typeorm';
 import {
-  EstimateEntity, EstimateGrLineEntity, EstimateLineEntity, EstimateScopeEntity, ProjectEntity,
+  EstimateEntity, EstimateGrLineEntity, EstimateLineEntity, EstimateScopeEntity, FundingSourceEntity, ProjectEntity,
   type EstimateColumn, type EstimatePayment,
 } from '../database/entities';
 import { ManpowerAccess, type Actor } from '../manpower/manpower-access.service';
@@ -202,7 +203,7 @@ export class EstimatesService {
     const src = await this.source(fromId, canSee);
     const sheet = await this.sheetOf(src.id);
     const e = this.estimates.create({
-      ...this.settingsOf(src), id: newId('est'), projectId, number: await this.nextNumber(projectId), rev: 1, isTemplate: false, status: 'draft', revisionOf: null,
+      ...this.settingsOf(src), structureKey: null, fundingSourceId: null, id: newId('est'), projectId, number: await this.nextNumber(projectId), rev: 1, isTemplate: false, status: 'draft', revisionOf: null,
       title: title || (src.isTemplate ? `${projectName || 'Estimate'} — ${src.title || 'from template'}` : src.title), estimateDate: todayISO(), preparedById: actor.id || null,
       sentAt: null, frozenAt: null, acceptedAt: null, acceptedBy: null, createdAt: now(), createdBy: actor.name, updatedAt: now(), updatedBy: actor.name,
     });
@@ -235,7 +236,7 @@ export class EstimatesService {
     if (!title) throw new BadRequestException('Give the template a name.');
     const src = dto?.fromId ? await this.source(String(dto.fromId), canSee) : null;
     const t = this.estimates.create({
-      ...(src ? this.settingsOf(src) : { grPct: 17, profitPct: 12, contingencyPct: 5, glPct: null, showGrDetail: true, showDiscount: false, showDesignCost: false, discount: null, designCost: null, columns: [], payments: [], areas: null }),
+      ...(src ? { ...this.settingsOf(src), structureKey: null, fundingSourceId: null } : { grPct: 17, profitPct: 12, contingencyPct: 5, glPct: null, showGrDetail: true, showDiscount: false, showDesignCost: false, discount: null, designCost: null, columns: [], payments: [], areas: null }),
       id: newId('est'), projectId: 0, number: 'TPL', rev: 1, isTemplate: true, status: 'draft', title, revisionOf: null, estimateDate: null,
       sentAt: null, frozenAt: null, acceptedAt: null, acceptedBy: null, createdAt: now(), createdBy: actor.name, updatedAt: now(), updatedBy: actor.name,
     });
@@ -297,18 +298,24 @@ export class EstimatesService {
 
   async list(projectId: number, actor: Actor) {
     await this.need(actor, 'view');
-    await this.project(projectId);
+    const project = await this.project(projectId);
     const rows = await this.estimates.find({ where: { projectId, isTemplate: false }, order: { number: 'ASC', rev: 'DESC' } });
     const out = [];
     for (const e of rows) {
       const t = resultOf(e, await this.sheetOf(e.id)).totals;
-      out.push({ id: e.id, number: e.number, rev: e.rev, title: e.title, status: e.status, valid: !!e.valid, estimateDate: e.estimateDate, sentAt: e.sentAt, acceptedAt: e.acceptedAt, updatedAt: e.updatedAt, totalProject: fromCents(t.totalProject), totalBuild: fromCents(t.totalBuild),
+      out.push({ id: e.id, number: e.number, rev: e.rev, title: e.title, status: e.status, valid: !!e.valid, structureKey: e.structureKey || null, fundingSourceId: e.fundingSourceId || null, estimateDate: e.estimateDate, sentAt: e.sentAt, acceptedAt: e.acceptedAt, updatedAt: e.updatedAt, totalProject: fromCents(t.totalProject), totalBuild: fromCents(t.totalBuild),
         // Nov 17 (Financials -> Precon): the design / precon fee and the high end of the range.
         designCost: fromCents(t.designCost), high: fromCents(t.high) });
     }
     const rights = await this.rights(actor);
     if (!rights.money.total) for (const r of out) { (r as any).totalProject = null; (r as any).totalBuild = null; (r as any).designCost = null; (r as any).high = null; }
-    return { rights, rows: out };
+    // Nov 23 (Edward p30): what an estimate can be tagged with -- the project's buildings and funding sources.
+    let funding: { id: string; name: string }[] = [];
+    try {
+      const repo: any = this.db.getRepository(FundingSourceEntity);
+      funding = ((await repo.find({ where: { projectId }, order: { sortOrder: 'ASC' } })) || []).map((f: FundingSourceEntity) => ({ id: f.id, name: f.name }));
+    } catch { funding = []; }
+    return { rights, rows: out, structures: project.structures || [], funding };
   }
 
   /** Nov 19 (Edward): several estimates of this project side by side, trade by trade (low / high and the changes). */
@@ -340,6 +347,46 @@ export class EstimatesService {
     };
   }
 
+  /**
+   * Nov 23 (Edward p30, "the roll up"): these estimates of the project added
+   * together trade by trade, with subtotals by building and by who pays.
+   */
+  async rollup(projectId: number, ids: string[], actor: Actor) {
+    await this.need(actor, 'view');
+    const project = await this.project(projectId);
+    const pick = [...new Set(ids.filter(Boolean))].slice(0, 12);
+    if (!pick.length) throw new BadRequestException('Pick the estimates to roll up.');
+    const csi = new Map((await this.db.getRepository(CsiCodeEntity).find().catch(() => [] as CsiCodeEntity[])).map((c) => [c.id, `${c.code} — ${c.division}`]));
+    let funds = new Map<string, string>();
+    try { funds = new Map(((await (this.db.getRepository(FundingSourceEntity) as any).find({ where: { projectId } })) || []).map((f: FundingSourceEntity) => [f.id, f.name])); } catch { funds = new Map(); }
+    const list: RollEstimate[] = [];
+    for (const id of pick) {
+      const e = await this.one(projectId, id);
+      const sheet = await this.sheetOf(id);
+      const r = resultOf(e, sheet);
+      const out = new Map(r.scopes.map((x) => [x.id, x]));
+      const t = r.totals as any;
+      list.push({
+        id: e.id, label: `${e.number} Rev ${e.rev}${e.title ? ` · ${e.title}` : ''}`, date: e.estimateDate || e.updatedAt?.slice(0, 10) || null,
+        structureKey: e.structureKey || null, structureName: (project.structures || []).find((x) => x.key === e.structureKey)?.name || null,
+        fundingSourceId: e.fundingSourceId || null, fundingName: e.fundingSourceId ? funds.get(e.fundingSourceId) || null : null,
+        scopes: sheet.scopes.map((x) => ({ csiCodeId: x.csiCodeId, csiLabel: x.csiCodeId ? csi.get(x.csiCodeId) || null : null, title: x.title || '', low: out.get(x.id)?.total || 0, high: out.get(x.id)?.high || out.get(x.id)?.total || 0 })),
+        totalLow: t.totalProject, totalHigh: t.high || t.totalProject,
+        totals: { subtotal: t.subtotal || 0, grTotal: t.grTotal || 0, gl: t.gl || 0, profit: t.profit || 0, contingency: t.contingency || 0, discount: t.discount || 0, designCost: t.designCost || 0, totalProject: t.totalProject || 0, high: t.high || t.totalProject || 0 },
+      });
+    }
+    const r = redactRollup(rollupEstimates(list), (await this.money(actor)).price);
+    const m = (v: number | null | undefined) => (v == null ? null : fromCents(v));
+    const pair = (x: { low: number; high: number } | null) => (x ? { low: m(x.low), high: m(x.high) } : null);
+    return {
+      ...r,
+      rows: r.rows.map((x) => ({ ...x, cells: x.cells.map(pair), total: pair(x.total) })),
+      lines: r.lines.map((x) => ({ ...x, cells: x.cells.map(m), total: m(x.total) })),
+      totals: r.totals.map(pair), total: pair(r.total),
+      byBuilding: r.byBuilding.map((g) => ({ ...g, total: pair(g.total) })), byFunding: r.byFunding.map((g) => ({ ...g, total: pair(g.total) })),
+    };
+  }
+
   /** Nov 19 (Edward): mark an estimate valid -- it shows in Financials -> Precon. Several can be. */
   async setValid(projectId: number, id: string, valid: boolean, actor: Actor) {
     await this.need(actor, 'edit');
@@ -347,6 +394,29 @@ export class EstimatesService {
     e.valid = !!valid;
     await this.estimates.save(e);
     return { id: e.id, valid: e.valid };
+  }
+
+  /**
+   * Nov 23 (Edward p30): tag an estimate with the building it prices and who
+   * pays for it. Applies to every revision of the number; fixed once accepted.
+   */
+  async setTags(projectId: number, id: string, dto: { structureKey?: string | null; fundingSourceId?: string | null }, actor: Actor) {
+    await this.need(actor, 'edit');
+    const e = await this.one(projectId, id);
+    if (e.isTemplate) throw new BadRequestException('Templates have no building or funding.');
+    const same = await this.estimates.find({ where: { projectId, number: e.number, isTemplate: false } });
+    if (same.some((x) => x.status === 'accepted')) throw new ConflictException(`${e.number} was accepted; its building and funding are fixed.`);
+    const p = await this.project(projectId);
+    const key = dto.structureKey === undefined ? e.structureKey : (dto.structureKey || null);
+    if (key && !(p.structures || []).some((x) => x.key === key)) throw new BadRequestException('That building isn’t one of this project’s.');
+    const fund = dto.fundingSourceId === undefined ? e.fundingSourceId : (dto.fundingSourceId || null);
+    if (fund) {
+      const src = await this.db.getRepository(FundingSourceEntity).findOne({ where: { id: fund } }).catch(() => null);
+      if (!src || src.projectId !== projectId) throw new BadRequestException('That funding source isn’t one of this project’s.');
+    }
+    for (const x of same) { x.structureKey = key; x.fundingSourceId = fund; x.updatedAt = now(); x.updatedBy = actor.name; }
+    await this.estimates.save(same);
+    return { number: e.number, structureKey: key, fundingSourceId: fund };
   }
 
   /**
@@ -642,6 +712,13 @@ export class EstimatesService {
       await this.fin.log(m, { projectId, entityType: 'estimate', entityId: draft.id, action: 'bid_used', reason }, actor);
     });
     return { estimateId: draft.id, rev: draft.rev, changed };
+  }
+  /** Nov 23 (Edward p30): how many other estimate numbers of the project already set the contract value, and the project's buildings. */
+  async setupContext(projectId: number, number: string) {
+    const all = await this.estimates.find({ where: { projectId, isTemplate: false } });
+    const others = new Set(all.filter((x) => x.number !== number && (x.setupRefs as any)?.contract).map((x) => x.number));
+    const p = await this.projects.findOne({ where: { id: projectId } });
+    return { otherSetups: others.size, structures: p?.structures || [] };
   }
   async revisionsOf(projectId: number, number: string) { return this.estimates.find({ where: { projectId, number, isTemplate: false } }); }
   async saveEntity(e: EstimateEntity) { return this.estimates.save(e); }

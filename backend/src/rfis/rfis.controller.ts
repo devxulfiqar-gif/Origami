@@ -85,8 +85,14 @@ export class RfisController {
     return this.rfis.remove(id, await this.actor(a));
   }
 
+  /** Nov 27: a note or update, with photos already attached to the RFI. */
+  @Post(':id/notes')
+  async addNote(@Param('id') id: string, @Body() dto: { text?: string; attachmentIds?: string[] }, @Headers('authorization') a?: string) {
+    return this.rfis.addNote(id, dto || {}, await this.actor(a));
+  }
+
   @Post(':id/send')
-  async send(@Param('id') id: string, @Body() dto: { note?: string }, @Headers('authorization') a?: string) {
+  async send(@Param('id') id: string, @Body() dto: { note?: string; by?: 'email' | 'notify' }, @Headers('authorization') a?: string) {
     return this.rfis.send(id, dto || {}, await this.actor(a));
   }
 
@@ -100,6 +106,13 @@ export class RfisController {
   async callouts(@Param('id') id: string, @Headers('authorization') a?: string) {
     await this.rfis.get(id, await this.actor(a));
     return this.rfiMarkups.callouts(id);
+  }
+
+  @Post(':id/callouts/:markupId/label')
+  async calloutLabel(@Param('id') id: string, @Param('markupId') markupId: string, @Body() dto: { label?: string }, @Headers('authorization') a?: string) {
+    const actor = await this.actor(a);
+    if (!(await this.rfis.rights(actor)).manage) throw new ForbiddenException("Your role doesn't allow changing RFIs.");
+    return this.rfiMarkups.setLabel(id, markupId, String(dto?.label || ''));
   }
 
   @Post(':id/draft-layer')

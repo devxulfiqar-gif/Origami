@@ -627,6 +627,10 @@ export const api = {
     /** Pull the meeting's "Notes by Gemini" from Google: a Doc link, or found by title and date (Nov 3 sync). */
     importGoogle: (id: string, link?: string) => request<import('./data/meetings').Meeting>(`/meetings/${encodeURIComponent(id)}/import-google`, { method: 'POST', body: JSON.stringify({ link: link || undefined }) }),
     /** Raise a task, or a FOR RECORD item (FYI, observation, decision), from the meeting: a Special Actions Log entry linked to it. */
+    /** Nov 27: board tasks raised in meetings (yours, or on your projects). */
+    boardActions: () => request<import('./components/MoveMeetingTasksBanner').BoardAction[]>('/meetings/board-actions', { cache: 'no-store' } as any),
+    moveToBoardPlan: () => request<{ applied: boolean; count: number; rows: { id: string; serial: string | null; subject: string; status: string; assignee: string | null; dueDate: string | null; meetingId: string; projectId: number | null; projectName: string }[] }>('/meetings/move-to-board/plan', { cache: 'no-store' } as any),
+    moveToBoardApply: () => request<{ applied: boolean; count: number; moved: { id: string; boardId: string; serial: string }[] }>('/meetings/move-to-board/apply', { method: 'POST', body: JSON.stringify({ confirm: true }) }),
     addAction: (id: string, d: { topicType: string; subject: string; description?: string; assignedTo?: string; assignedToId?: string; dueDate?: string; priority?: string; tags?: string[]; collaborators?: { id: string; name: string }[]; project?: string; projectId?: number | null }) =>
       request<any>(`/meetings/${encodeURIComponent(id)}/actions`, { method: 'POST', body: JSON.stringify(d) }),
   },
@@ -662,7 +666,8 @@ export const api = {
     },
     create: (data: unknown) => request('/tasks', { method: 'POST', body: JSON.stringify(data) }),
     update: (id: string, data: unknown) => request(`/tasks/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
-    remove: (id: string) => request(`/tasks/${id}`, { method: 'DELETE' }),
+    /** Nov 27: deleting needs the reason (kept in the audit trail). */
+    remove: (id: string, reason: string) => request(`/tasks/${id}`, { method: 'DELETE', body: JSON.stringify({ reason }) }),
     uploadAttachments: (id: string, files: File[] | FileList) => requestForm(`/tasks/${id}/attachments`, filesForm(files)),
     addLink: (id: string, name: string, url: string) => request(`/tasks/${id}/attachments/link`, { method: 'POST', body: JSON.stringify({ name, url }) }),
     removeAttachment: (id: string, attId: string) => request(`/tasks/${id}/attachments/${attId}`, { method: 'DELETE' }),
@@ -757,6 +762,7 @@ export const api = {
     sendLog: (projectId: number, to: string[], note?: string) => request<{ sent: number; total: number; open: number; overdue: number }>('/rfis/log/send', { method: 'POST', body: JSON.stringify({ projectId, to, note }) }),
     /** Nov 17: the RFI's numbered callouts on its drawings; its own draft layer; publishing them to the set. */
     callouts: (id: string) => request<{ id: string; n: number; fileId: string; page: number; kind: string; note: string; authorName: string; draft: boolean }[]>(`/rfis/${encodeURIComponent(id)}/callouts`, { cache: 'no-store' } as any),
+    calloutLabel: (id: string, markupId: string, label: string) => request<any[]>(`/rfis/${encodeURIComponent(id)}/callouts/${encodeURIComponent(markupId)}/label`, { method: 'POST', body: JSON.stringify({ label }) }),
     draftLayer: (id: string, fileId: string) => request<{ layer: string; rfiId: string; number: string }>(`/rfis/${encodeURIComponent(id)}/draft-layer`, { method: 'POST', body: JSON.stringify({ fileId }) }),
     publishMarkups: (id: string) => request<{ published: number; layer: string }>(`/rfis/${encodeURIComponent(id)}/publish-markups`, { method: 'POST' }),
     list: (projectId?: number) => request<any[]>(`/rfis${projectId ? `?projectId=${projectId}` : ''}`),
@@ -771,7 +777,8 @@ export const api = {
     create: (data: unknown) => request<any>('/rfis', { method: 'POST', body: JSON.stringify(data) }),
     update: (id: string, data: unknown) => request<any>(`/rfis/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(data) }),
     remove: (id: string) => request(`/rfis/${encodeURIComponent(id)}`, { method: 'DELETE' }),
-    send: (id: string, note?: string) => request<any>(`/rfis/${encodeURIComponent(id)}/send`, { method: 'POST', body: JSON.stringify({ note }) }),
+    send: (id: string, note?: string, by: 'email' | 'notify' = 'email') => request<any>(`/rfis/${encodeURIComponent(id)}/send`, { method: 'POST', body: JSON.stringify({ note, by }) }),
+    addNote: (id: string, text: string, attachmentIds: string[] = []) => request<any>(`/rfis/${encodeURIComponent(id)}/notes`, { method: 'POST', body: JSON.stringify({ text, attachmentIds }) }),
     markSent: (id: string) => request<any>(`/rfis/${encodeURIComponent(id)}/mark-sent`, { method: 'POST' }),
     answer: (id: string, data: unknown) => request<any>(`/rfis/${encodeURIComponent(id)}/answer`, { method: 'POST', body: JSON.stringify(data) }),
     close: (id: string, note?: string) => request<any>(`/rfis/${encodeURIComponent(id)}/close`, { method: 'POST', body: JSON.stringify({ note }) }),
@@ -822,6 +829,8 @@ export const api = {
     linkPeople: () => request<{ linked: number }>('/users/link-people', { method: 'POST' }),
     update: (id: string, data: unknown) => request(`/users/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
     remove: (id: string) => request(`/users/${id}`, { method: 'DELETE' }),
+    /** Nov 30: open tasks and project roles still theirs, asked before deleting. */
+    removalCheck: (id: string) => request<import('./data/userRemoval').RemovalCheck>(`/users/${encodeURIComponent(id)}/removal-check`, { cache: 'no-store' } as any),
     resendInvite: (id: string) => request<{ invite: { sent: boolean; url?: string; error?: string } }>(`/users/${id}/resend-invite`, { method: 'POST' }),
     /** A person's access: their role's settings and their own changes. */
     access: (id: string) => request<{ userId: string; roleKey: string; roleName: string; rolePermissions: import('./data/users').RolePermissions; overrides: Record<string, { level?: string; extent?: string }> }>(`/users/${encodeURIComponent(id)}/access`),
@@ -876,7 +885,10 @@ export const api = {
     get: (id: string) => request<import('./data/projectTasks').ProjectTask>(`/project-tasks/${encodeURIComponent(id)}`),
     create: (data: unknown) => request('/project-tasks', { method: 'POST', body: JSON.stringify(data) }),
     update: (id: string, data: unknown) => request(`/project-tasks/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
-    remove: (id: string) => request(`/project-tasks/${id}`, { method: 'DELETE' }),
+    /** Nov 27: admins and principals move a task (with its subtasks) to another project; null = General. */
+    move: (id: string, projectId: number | null) => request<any>(`/project-tasks/${encodeURIComponent(id)}/move`, { method: 'POST', body: JSON.stringify({ projectId }) }),
+    /** Nov 27: deleting needs the reason (kept in the audit trail). */
+    remove: (id: string, reason: string) => request(`/project-tasks/${id}`, { method: 'DELETE', body: JSON.stringify({ reason }) }),
     reorder: (sectionId: string, ids: string[]) => request('/project-tasks/reorder', { method: 'PUT', body: JSON.stringify({ sectionId, ids }) }),
     uploadAttachments: (id: string, files: File[] | FileList) => requestForm(`/project-tasks/${id}/attachments`, filesForm(files)),
     addLink: (id: string, name: string, url: string) => request(`/project-tasks/${id}/attachments/link`, { method: 'POST', body: JSON.stringify({ name, url }) }),
@@ -1051,6 +1063,7 @@ export const api = {
     drawingLog: (id: string) => request<import('./components/markup/DrawingSetPanel').LogRevision[]>(`/file-room/files/${encodeURIComponent(id)}/log`, { cache: 'no-store' } as any),
     setDrawingDate: (id: string, date: string | null) => request<unknown>(`/file-room/files/${encodeURIComponent(id)}/drawing-date`, { method: 'PUT', body: JSON.stringify({ date }) }),
     setPendingSets: (id: string, ids: string[]) => request<unknown>(`/file-room/files/${encodeURIComponent(id)}/pending-sets`, { method: 'PUT', body: JSON.stringify({ ids }) }),
+    drawingOpened: (id: string) => request<{ logged: boolean; tab?: string }>(`/file-room/files/${encodeURIComponent(id)}/opened`, { method: 'POST' }),
     drawingHistory: (id: string) => request<import('./components/markup/DrawingSetPanel').DrawingEvent[]>(`/file-room/files/${encodeURIComponent(id)}/history`, { cache: 'no-store' } as any),
     publishLayers: (id: string, layers: string[]) => request<{ id: string; rev: string; markups: number }>(`/file-room/files/${encodeURIComponent(id)}/publish`, { method: 'POST', body: JSON.stringify({ layers }) }),
     approveDrawing: (id: string, on: boolean) => request<unknown>(`/file-room/files/${encodeURIComponent(id)}/approve`, { method: 'POST', body: JSON.stringify({ on }) }),
@@ -1059,7 +1072,8 @@ export const api = {
     setBaseUploaders: (ids: string[]) => request<string[]>('/file-room/drawing-sets/uploaders', { method: 'PUT', body: JSON.stringify({ ids }) }),
     numberDrawings: (apply: boolean) => request<{ count: number; rows?: { id: string; name: string; rev: string }[]; applied?: boolean }>(`/file-room/drawing-sets/number${apply ? '?apply=1' : ''}`, { method: 'POST' }),
     /** Nov 17: tag files Internal / Client / External. */
-    setAccess: (ids: string[], access: 'internal' | 'client' | 'external') => request<{ updated: number; access: string }>('/file-room/files/access', { method: 'PUT', body: JSON.stringify({ ids, access }) }),
+    /** Nov 27: any combination of internal / client / external. */
+    setAccess: (ids: string[], access: ('internal' | 'client' | 'external')[]) => request<{ updated: number; access: string }>('/file-room/files/access', { method: 'PUT', body: JSON.stringify({ ids, access }) }),
     /** Nov 17 (admin): untagged build-set files clients would stop seeing -- preview, then apply (tags them Client). */
     buildSetPlan: () => request<{ applied: boolean; untagged: number; toClient: number; projects: { projectId: number; project: string; files: number }[] }>('/file-room/access/build-set-plan', { cache: 'no-store' } as any),
     applyBuildSetPlan: () => request<{ applied: boolean; untagged: number; toClient: number; projects: { projectId: number; project: string; files: number }[] }>('/file-room/access/build-set-plan/apply', { method: 'POST', body: JSON.stringify({ confirm: true }) }),
@@ -1075,7 +1089,7 @@ export const api = {
       counts: Record<string, Record<string, number>>; totals: { total: number; recent: number; bytes: number };
     }>('/file-room/tree'),
     /** One page of files: a folder's (projectId + path) or every file's; q, latest, dir. */
-    filesPage: (o: { projectId?: number; path?: string[]; q?: string; latest?: boolean; dir?: string; sort?: 'name' | 'date'; page?: number; size?: number }) => {
+    filesPage: (o: { projectId?: number; path?: string[]; q?: string; latest?: boolean; dir?: string; sort?: 'name' | 'date'; page?: number; size?: number; tab?: string }) => {
       const params = new URLSearchParams();
       if (o.projectId) params.set('projectId', String(o.projectId));
       if (o.path) params.set('path', o.path.join('>'));
@@ -1083,9 +1097,10 @@ export const api = {
       if (o.latest) params.set('latest', '1');
       if (o.dir) params.set('dir', o.dir);
       if (o.sort === 'date') params.set('sort', 'date');
+      if (o.tab && o.tab !== 'all') params.set('tab', o.tab);
       params.set('page', String(o.page || 1));
       params.set('size', String(o.size || 50));
-      return request<{ rows: import('./data/fileRoom').FileRoomFile[]; total: number; page: number; size: number; pages: number }>(`/file-room/files/page?${params}`);
+      return request<{ rows: import('./data/fileRoom').FileRoomFile[]; total: number; page: number; size: number; pages: number; tab?: string | null; tabs?: import('./data/drawingTabs').DrawingTab[]; tabCounts?: Partial<Record<import('./data/drawingTabs').DrawingTab, number>> }>(`/file-room/files/page?${params}`);
     },
     /** One file and all its revisions (fresh: it's the file being looked at). */
     meta: (id: string) => request<{ file: import('./data/fileRoom').FileRoomFile; versions: import('./data/fileRoom').FileRoomFile[] }>(`/file-room/files/${encodeURIComponent(id)}/meta`, { cache: 'no-store' }),
@@ -1316,7 +1331,10 @@ export const api = {
     runEstimateSetup: (projectId: number, id: string, steps: string[]) => request<any>(`/finance/projects/${projectId}/estimates/${encodeURIComponent(id)}/setup`, { method: 'POST', body: JSON.stringify({ steps }) }),
     markEstimateAccepted: (projectId: number, id: string, signer: string) => request<any>(`/finance/projects/${projectId}/estimates/${encodeURIComponent(id)}/accepted`, { method: 'POST', body: JSON.stringify({ signer }) }),
     /** Nov 19: valid for Financials -> Precon (several can be), and an estimate's subcontracted lines by sub. */
+    estimatesRollup: (projectId: number, ids: string[]) => request<any>(`/finance/projects/${projectId}/estimates-rollup?ids=${ids.map(encodeURIComponent).join(',')}`),
     estimatesCompare: (projectId: number, ids: string[]) => request<any>(`/finance/projects/${projectId}/estimates-compare?ids=${ids.map(encodeURIComponent).join(',')}`),
+    /** Nov 23 (Edward p30): the building an estimate prices and who pays for it (all revisions of its number). */
+    estimateTags: (projectId: number, id: string, d: { structureKey?: string | null; fundingSourceId?: string | null }) => request<{ number: string; structureKey: string | null; fundingSourceId: string | null }>(`/finance/projects/${projectId}/estimates/${encodeURIComponent(id)}/tags`, { method: 'PUT', body: JSON.stringify(d) }),
     estimateValid: (projectId: number, id: string, valid: boolean) => request<{ id: string; valid: boolean }>(`/finance/projects/${projectId}/estimates/${encodeURIComponent(id)}/valid`, { method: 'PUT', body: JSON.stringify({ valid }) }),
     estimateSubLines: (projectId: number, id: string) => request<{ contractorId: string | null; sub: string; scopes: string[]; lines: number; cost: number | null }[]>(`/finance/projects/${projectId}/estimates/${encodeURIComponent(id)}/sub-lines`),
     sendEstimate: (projectId: number, id: string, d: { to?: string; cc?: string; note?: string }) => request<{ sent: boolean; to: string }>(`/finance/projects/${projectId}/estimates/${encodeURIComponent(id)}/send`, { method: 'POST', body: JSON.stringify(d) }),
@@ -1552,6 +1570,8 @@ export const api = {
     saveTemplate: (id: string | null, d: { name: string; subject?: string; html: string; shared?: boolean }) => request<MailTemplate>(id ? `/mail/templates/${encodeURIComponent(id)}` : '/mail/templates', { method: 'POST', body: JSON.stringify(d) }),
     removeTemplate: (id: string) => request(`/mail/templates/${encodeURIComponent(id)}`, { method: 'DELETE' }),
     thread: (id: string) => request<MailThread>(`/mail/threads/${encodeURIComponent(id)}`, { cache: 'no-store' } as any),
+    /** Nov 27: read / unread, in Gmail too; `reconnect` when the connection lacks the permission. */
+    markRead: (id: string, read = true) => request<{ ok: boolean; read: boolean; reconnect?: boolean }>(`/mail/threads/${encodeURIComponent(id)}/read`, { method: 'POST', body: JSON.stringify({ read }) }),
     attachment: async (mid: string, aid: string, name: string) => new Blob([await requestBytes(`/mail/messages/${encodeURIComponent(mid)}/attachments/${encodeURIComponent(aid)}?name=${encodeURIComponent(name)}`)]),
     send: (d: { to: string; cc?: string; subject: string; html: string; threadId?: string; inReplyTo?: string; track?: boolean }, files: File[] = []) => {
       const f = filesForm(files);

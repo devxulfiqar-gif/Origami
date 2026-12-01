@@ -8,6 +8,7 @@ import { ListCache } from '../database/list-cache';
 import { NotifyHub } from '../notifications/notify-hub.service';
 import { TagsService } from '../tags/tags.service';
 import { ACCESS_TAG_LEADS, accessTagsChanged, cleanTags, NOT_ACCESS_TAG_LEAD } from '../database/task.types';
+import { cleanRepeat, nextRepeat, repeatLabel } from '../database/task-repeat';
 import { mentionedIds } from '../tasks/mentions';
 import { cleanCompletionNote, startDue, NEEDS_COMPLETION_NOTE, NEEDS_HOLD_REASON, NO_ASSIGNEE_IN_PROGRESS, holdReasonMissing, dueChangeReasonMissing, dueChangeNote, NEEDS_DUE_REASON } from '../tasks/task-rules';
 import { ChecklistTemplateEntity, LeadEntity, ProjectEntity, ProjectTaskEntity, TaskEntity, UserEntity } from '../database/entities';
@@ -508,7 +509,24 @@ export class ProjectTasksService implements OnApplicationBootstrap {
     }
 
     if (closing) { const at = new Date().toISOString(); patch.archivedAt = at; patch.closedAt = at; patch.completed = true; }
-    const events = [...diffEvents(task, patch, actor), ...dueEvents, ...collabEvents, ...noteEvents, ...(closing ? [event('status', actor, { text: 'closed this task (archived)' })] : [])];
+    // Nov 27: a repeating task, done -> due again on its next day, still open (no copies).
+    const repeatRule = cleanRepeat('repeat' in patch ? patch.repeat : task.repeat);
+    if ('repeat' in patch) patch.repeat = repeatRule ? { ...repeatRule, anchor: repeatRule.anchor || patch.dueDate || task.dueDate || null } : null;
+    const repeatEvents: ActivityEvent[] = [];
+    let rolled = false;
+    if (repeatRule && !task.parentId && (finished || closing)) {
+      const due = task.dueDate || new Date().toISOString().slice(0, 10);
+      const next = nextRepeat(due, repeatRule, repeatRule.anchor || due);
+      if (next) {
+        rolled = true;
+        patch.status = !task.status || isDoneStatus(task.status) ? 'In progress' : task.status;
+        patch.sectionId = task.sectionId;
+        patch.completed = false; patch.archivedAt = task.archivedAt ?? null; patch.closedAt = task.closedAt ?? null;
+        patch.dueDate = next;
+        repeatEvents.push(event('status', actor, { text: `done for ${due} — it repeats (${repeatLabel(repeatRule, repeatRule.anchor || due)}), next due ${next}` }));
+      }
+    }
+    const events = [...diffEvents(task, patch, actor), ...dueEvents, ...collabEvents, ...noteEvents, ...repeatEvents, ...(closing && !rolled ? [event('status', actor, { text: 'closed this task (archived)' })] : [])];
     const reassignedTo = 'assigneeId' in patch && patch.assigneeId && patch.assigneeId !== task.assigneeId
       ? String(patch.assigneeId)
       : null;
@@ -655,7 +673,9 @@ export class ProjectTasksService implements OnApplicationBootstrap {
     await this.repo.delete({ sectionId });
   }
 
-  async remove(id: string) {
+  async remove(id: string, reason?: string | null) {
+    // Nov 27 (Weekly Sync): no deleting without saying why (it goes into the audit trail).
+    if (!String(reason || '').trim()) throw new BadRequestException('Say why this task is being deleted.');
     // Also remove subtasks of this task, and any files they own.
     const task = await this.repo.findOneBy({ id });
     if (task) {
@@ -685,6 +705,46 @@ export class ProjectTasksService implements OnApplicationBootstrap {
 
   private scopeFor(task: ProjectTaskEntity) {
     return task.projectId == null ? 'General Tasks' : `Project ${task.projectId}`;
+  }
+
+  /**
+   * Nov 27 (Weekly Sync): a task made on the wrong project moves to the right
+   * one (admins and principals only). Its subtasks go with it; it lands in the
+   * column of the same name (else the one for its status, else the first);
+   * its phase and epic belonged to the old project, so they're cleared.
+   */
+  async move(id: string, projectId: number | null, actor: { id?: string; name: string; roleKey?: string }) {
+    if (!actor.roleKey || !ACCESS_TAG_LEADS.includes(actor.roleKey)) throw new ForbiddenException('Only admins and principals move tasks between projects.');
+    const task = await this.load(id);
+    if (task.parentId) throw new BadRequestException('Move the main task -- its subtasks go with it.');
+    const to = projectId == null ? null : Number(projectId);
+    if (to !== null) {
+      const p = await this.projects?.findOne({ where: { id: to } as any });
+      if (this.projects && !p) throw new NotFoundException('That project doesn’t exist.');
+    }
+    if ((task.projectId ?? null) === to) return this.hydrate(task);
+    const names = async (pid: number | null) => (pid == null ? 'General' : (await this.projects?.findOne({ where: { id: pid } as any }))?.name || `Project ${pid}`);
+    const fromName = await names(task.projectId ?? null), toName = await names(to);
+    const oldSections = await this.sections.forProject(task.projectId ?? null);
+    const newSections = await this.sections.forProject(to);
+    const target = (sectionId?: string | null, status?: string | null) => {
+      const name = oldSections.find((x) => x.id === sectionId)?.name?.trim().toLowerCase();
+      return newSections.find((x) => name && x.name.trim().toLowerCase() === name)
+        || newSections.find((x) => status && bucketStatus(x.name) === status)
+        || newSections[0];
+    };
+    const subs = await this.repo.find({ where: { parentId: id } });
+    const now = new Date().toISOString();
+    for (const t of [task, ...subs]) {
+      t.projectId = to;
+      t.sectionId = target(t.sectionId, t.status)?.id || (null as any);
+      t.phaseId = null as any;
+      t.epicId = null;
+      t.updatedAt = now;
+    }
+    task.activity = [...normalizeList<ActivityEvent>(task.activity), event('field', actor as any, { field: 'project', from: fromName, to: toName, text: `moved this task from ${fromName} to ${toName}${subs.length ? ` with its ${subs.length} subtask${subs.length === 1 ? '' : 's'}` : ''}` })];
+    await this.repo.save([task, ...subs]);
+    return this.hydrate(task);
   }
 
   async addAttachments(id: string, files: any[], actor: UploadActor) {

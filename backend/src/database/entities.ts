@@ -266,6 +266,8 @@ export class TrackedLinkEntity {
 @Index('IX_tasks_meetingId', ['meetingId'])
 export class TaskEntity {
   @PrimaryColumn() id!: string;
+  /** Nov 27: repeats like a calendar invite -- one entry, its due date moving on each time it's done. */
+  @Column({ type: 'simple-json', nullable: true }) repeat!: import('./task-repeat').RepeatRule | null;
   /** Nov 19 (Edward): a FOR RECORD entry the client approved and signed -- "codified" -- and in which bundle (AP-001). */
   @Column({ type: 'nvarchar', length: 40, nullable: true }) codifiedIn!: string | null;
   @Column({ type: 'nvarchar', length: 40, nullable: true }) codifiedAt!: string | null;
@@ -889,8 +891,11 @@ export class ProjectSectionEntity {
 @Index('IX_project_tasks_section', ['sectionId'])
 @Index('IX_project_tasks_parent', ['parentId'])
 @Index('IX_project_tasks_assignee', ['assigneeId'])
+@Index('IX_project_tasks_meetingId', ['meetingId'])
 export class ProjectTaskEntity {
   @PrimaryColumn() id!: string;
+  /** Nov 27 (Weekly Sync): the meeting it was raised in -- meeting tasks go on the board. */
+  @Column({ type: 'nvarchar', length: 64, nullable: true }) meetingId!: string | null;
   /** How many comments it has, so lists can show the count without loading them. */
   @Column({ type: 'int', nullable: true }) commentCount!: number | null;
   /** Closed with "Close task": complete and archived at once. */
@@ -946,6 +951,8 @@ export class ProjectTaskEntity {
   @Column({ nullable: true }) endDate!: string;        // ISO; '' when open-ended
   @Column({ type: 'int', nullable: true }) durationDays!: number;
   @Column({ type: 'simple-json', nullable: true }) dependsOn!: string[]; // task ids
+  /** Nov 27: repeats like a calendar invite -- one task, its due date moving on each time it's done. */
+  @Column({ type: 'simple-json', nullable: true }) repeat!: import('./task-repeat').RepeatRule | null;
   // --- Task buckets (To Do / Assigned / In progress / On hold / Complete / Confirmed) ---
   /** Who created it -- the originator, who confirms it once complete. */
   @Column({ nullable: true }) createdById!: string;
@@ -988,6 +995,8 @@ export class ProjectPhaseEntity {
   @Column() key!: string;
   @Column() name!: string;
   @Column() color!: string;
+  /** Nov 23 (Edward p30): who pays for this billing milestone (a funding source) -- its invoices take it as "Paid from". */
+  @Column({ type: 'nvarchar', length: 60, nullable: true }) fundingSourceId!: string | null;
   @Column('int') order!: number;
   @Column({ nullable: true }) startDate!: string;
   @Column({ nullable: true }) endDate!: string;
@@ -2704,6 +2713,8 @@ export class CommitmentEntity extends FinanceStamped {
   @Column() number!: string;
   /** subcontract | purchase_order | service */
   @Column({ default: 'subcontract' }) type!: string;
+  /** Nov 23 (Edward p30): the building it's for (projects.structures key) when the job was set up per building. */
+  @Column({ type: 'nvarchar', length: 60, nullable: true }) structureKey!: string | null;
   @Column({ nullable: true }) contractorId!: string;
   @Column() vendorName!: string;
   @Column() title!: string;
@@ -2875,6 +2886,8 @@ export interface RfiDrawingRef { fileId: string; name: string; markupId?: string
 /** Someone an RFI goes to or is copied to -- a People contact, a staff member, or just a name and email. */
 export interface RfiContact { name: string; email?: string; company?: string; personId?: number }
 export interface RfiEvent { at: string; by: string; action: string; note?: string }
+/** Nov 27 (Weekly Sync): a note or update on an RFI, with photos / files / sketches -- in line, like a task's activity. */
+export interface RfiNote { id: string; at: string; by: string; byId?: string | null; text: string; attachmentIds?: string[] }
 
 /**
  * A Request for Information: a question to the architect / engineer / owner
@@ -2932,6 +2945,10 @@ export class RfiEntity {
   @Column({ nullable: true }) sourceTaskType!: string;
   @Column({ type: 'simple-json', nullable: true }) attachments!: TaskAttachment[] | null;
   @Column({ type: 'simple-json', nullable: true }) history!: RfiEvent[] | null;
+  /** Nov 27: notes & updates, in line with their photos. */
+  @Column({ type: 'simple-json', nullable: true }) notes!: RfiNote[] | null;
+  /** Nov 27: the short label (≤ 25 characters) shown with the number -- "RFI-012 · Toilet change". */
+  @Column({ type: 'nvarchar', length: 40, nullable: true }) shortLabel!: string | null;
   @Column({ ...TEXT, nullable: true }) voidReason!: string;
   @Column() createdAt!: string;
   @Column({ nullable: true }) createdBy!: string;
@@ -3066,6 +3083,14 @@ export class EstimateEntity extends FinanceStamped {
   @Column({ type: 'simple-json', nullable: true }) areas!: EstimateAreas | null;
   @Column({ type: 'simple-json', nullable: true }) columns!: EstimateColumn[] | null;
   @Column({ type: 'simple-json', nullable: true }) payments!: EstimatePayment[] | null;
+  /**
+   * Nov 23 (Edward p30, the roll-up): which building of the project this
+   * estimate prices (projects.structures key, e.g. Main house / ADU) and who
+   * pays for it (a funding source, e.g. the bank loan or owner cash). Kept on
+   * every revision of the number; null = the whole project / not set.
+   */
+  @Column({ type: 'nvarchar', length: 60, nullable: true }) structureKey!: string | null;
+  @Column({ type: 'nvarchar', length: 60, nullable: true }) fundingSourceId!: string | null;
 }
 
 @Entity('estimate_scopes')

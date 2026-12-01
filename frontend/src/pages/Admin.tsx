@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { api } from '../api';
+import { removeUserSafely } from '../data/userRemoval';
 import { useApp } from '../AppContext';
 import { useWindowWidth } from '../useWindowWidth';
 import { useTheme } from '../theme';
@@ -115,7 +116,12 @@ function UsersEditor({ readOnly }: { readOnly: boolean }) {
       .then(() => { refreshAccess(); toast('User updated'); })
       .catch((e: Error) => { toast('⚠ ' + (e.message || 'Failed to update')); refreshAccess(); });
   };
-  const del = (u: User) => { if (confirm(`Remove ${u.name}?`)) api.users.remove(u.id).then(() => { toast('User removed'); refreshAccess(); }).catch(() => toast('⚠ Failed')); };
+  // Nov 30: Suspend is offered first; deleting says what is still theirs (open tasks, project roles).
+  const del = (u: User) => void removeUserSafely(u, {
+    suspend: () => api.users.update(u.id, { ...u, status: 'suspended' }),
+    done: (msg) => { toast(msg); refreshAccess(); },
+    fail: (msg) => { toast('⚠ ' + msg); refreshAccess(); },
+  });
 
   return (
     <div>
