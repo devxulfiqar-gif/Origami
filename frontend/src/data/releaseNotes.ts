@@ -20,6 +20,7 @@ export const RELEASES: Release[] = [
     date: '2026-11-27',
     title: 'Nov 27 sync: safer deletes, moving tasks, who-sees-it, mail read',
     items: [
+      { area: 'Layout', kind: 'improved', text: 'Every page now fills the screen: the empty margins on the left and right are gone, and on wide monitors pages are no longer held to a centred column.', where: 'Every page' },
       { area: 'Settings', kind: 'improved', text: 'Removing a user now offers Suspend first — they can’t sign in, everything stays linked to them, and it can be undone. Deleting still keeps all their comments, history, files and reports, and now says first which open tasks are still theirs and which project roles they hold, so they can be reassigned.', where: 'Settings → Access → a user → Remove' },
       { area: 'Meetings', kind: 'improved', text: 'Tasks raised in a meeting now go on the project’s board (FYIs, observations and decisions stay FOR RECORD). Each item — in “Items from the notes” and in the add form — has its own Project: the meeting’s by default, any other project, or General. The meeting lists its board tasks with a Board pill.', where: 'Meetings → a meeting → Special actions' },
       { area: 'Meetings', kind: 'new', text: 'For administrators: open meeting Tasks still in the Request Log can be moved to their boards — Preview lists each with the board it goes to, Apply moves them with their history, comments and files, and closes each log entry with “Moved to the board → T-…”. Nothing is deleted.', where: 'Meetings (top of the page)' },

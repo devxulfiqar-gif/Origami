@@ -98,7 +98,7 @@ export function MassTexts() {
   };
 
   return (
-    <div style={{ display: 'grid', gap: 14, maxWidth: 1100 }}>
+    <div style={{ display: 'grid', gap: 14 }}>
       <div style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.6 }}>
         One message to many people — each gets their own text, never a group thread. Use <b>{'{first name}'}</b> to greet each by name. Every text ends with “Reply STOP to opt out” and a link to their text settings; people who opted out are skipped.
       </div>
