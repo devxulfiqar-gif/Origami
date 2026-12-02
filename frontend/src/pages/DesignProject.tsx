@@ -306,7 +306,7 @@ export function DesignProject() {
 
   return (
     <div style={{ background: PAPER, minHeight: '100%', padding: '24px 24px 60px' }}>
-      <div style={{ maxWidth: 1280, margin: '0 auto' }}>
+      <div>
         <BackLink onClick={() => navigate(board)} label={board === '/pm' ? 'Construction' : 'Design & Preconstruction'} />
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>

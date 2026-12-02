@@ -377,13 +377,14 @@
 .content {
   flex: 1;
   overflow: auto;
-  padding: 28px 32px;
+  padding: 16px 16px 28px;
 }
 
 .content-inner {
   min-width: 0;
-  max-width: 1440px;
-  margin: 0 auto;
+  /* Dec 2 (Edward): pages use the whole screen, however wide -- no centred 1440px column. */
+  max-width: none;
+  margin: 0;
 }
 
 /* ---------- Success toast ---------- */

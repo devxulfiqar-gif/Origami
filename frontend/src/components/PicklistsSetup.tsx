@@ -34,7 +34,7 @@ export function PicklistsSetup({ canManage }: { canManage: boolean }) {
   };
 
   return (
-    <div style={{ display: 'grid', gap: 14, maxWidth: 1000 }}>
+    <div style={{ display: 'grid', gap: 14 }}>
       <div style={{ fontSize: 12.5, color: 'var(--c-5c6b65)', lineHeight: 1.6 }}>
         The choices in the employee form’s <b>Department</b>, <b>Designation</b> and <b>Skills</b> fields — one per line. Anyone filling in the
         form can still pick “Other…” for something not listed. New worker IDs include the year they started, e.g. <b>W-{new Date().getFullYear()}-0012</b>.

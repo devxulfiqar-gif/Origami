@@ -123,7 +123,8 @@
   background: var(--surface);
   border-radius: 999px;
 }
-:root[data-theme="coterie"] .content { padding: 20px 32px 40px; }
+/* Dec 2 (Edward): pages fill the screen -- a slim gutter, not 32px each side. */
+:root[data-theme="coterie"] .content { padding: 16px 16px 32px; }
 
 /* ---------- Toast ---------- */
 :root[data-theme="coterie"] .success-toast {
