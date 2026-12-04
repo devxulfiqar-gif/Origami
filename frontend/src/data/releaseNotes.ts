@@ -20,6 +20,7 @@ export const RELEASES: Release[] = [
     date: '2026-12-04',
     title: 'Dec 4 sync: CRM stages you can change yourselves',
     items: [
+      { area: 'CRM', kind: 'new', text: 'Change dots: orange means a value was changed from what was first filled in; red means someone else changed it since you last looked. Open that section and it turns orange. Your own changes never show red.', where: 'CRM → a lead → Full Details' },
       { area: 'CRM', kind: 'new', text: '“+ Task” on every lead opens a new task for that lead straight away.', where: 'CRM → a lead → + Task' },
       { area: 'Tasks', kind: 'improved', text: 'Every new task starts in To Do and moves to Assigned as soon as someone is assigned — there’s no status to pick when creating one.', where: 'New task' },
       { area: 'CRM', kind: 'new', text: 'The welcome email that asks a new client for documents can be changed by an administrator or a principal: subject, opening line, closing, and a plain explanation next to each document (e.g. what an as-built is). Every explained document can be picked when sending, even if it wasn’t ticked on the lead.', where: 'Settings → Workspace → Client emails' },

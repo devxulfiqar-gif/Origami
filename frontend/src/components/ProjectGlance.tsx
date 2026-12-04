@@ -171,7 +171,7 @@ export function TasksAndRfis({ projectId, projectName, showRfis, view, onView, s
       {label}
       {count != null && <span style={{ fontSize: 10.5, padding: '0 6px', borderRadius: 999, background: cur === key ? 'rgba(255,255,255,0.2)' : 'var(--c-efede8)' }}>{count}</span>}
       {!!late && <span style={{ fontSize: 10.5, padding: '0 6px', borderRadius: 999, background: '#F2DFD4', color: DANGER }}>{late} late</span>}
-      {changed(key) && <span aria-hidden style={{ width: 7, height: 7, borderRadius: 999, background: '#E08A2E' }} />}
+      {changed(key) && <span aria-hidden style={{ width: 7, height: 7, borderRadius: 999, background: '#C62828' }} />}
     </button>
   );
   const canChanges = !!showChanges && !!rights && (rights.view || rights.viewChangeOrders);
