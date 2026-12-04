@@ -24,8 +24,8 @@ export function ContactEmail({ email, name, hideButton }: { email?: string | nul
         {!hideButton && <button type="button" onClick={() => navigate(`/mail?to=${encodeURIComponent(to)}`)} style={{ padding: '6px 14px', borderRadius: 999, border: 0, background: 'var(--forest)', color: '#fff', font: 'inherit', fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}>Email</button>}
       </div>
       {st && !st.connected && <div style={{ fontSize: 12, color: 'var(--muted)' }}>Connect your Gmail in My Mail to see your emails with them here.</div>}
-      {st?.connected && !st.threads.length && <div style={{ fontSize: 12, color: 'var(--muted)' }}>No emails with them in your mailbox.</div>}
-      {st?.threads.map((t) => (
+      {st?.connected && !(st.threads || []).length && <div style={{ fontSize: 12, color: 'var(--muted)' }}>No emails with them in your mailbox.</div>}
+      {(st?.threads || []).map((t) => (
         <button key={t.id} type="button" onClick={() => navigate(`/mail?thread=${encodeURIComponent(t.id)}`)} style={{ display: 'grid', gap: 1, textAlign: 'left', padding: '7px 10px', borderRadius: 10, border: '1px solid rgba(var(--rgb-shade), 0.08)', background: 'var(--surface)', font: 'inherit', cursor: 'pointer' }}>
           <span style={{ display: 'flex', gap: 8 }}><b style={{ flex: 1, fontSize: 12.5, color: 'var(--ink)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.subject}</b><span style={{ fontSize: 11, color: 'var(--muted)' }}>{when(t.date)}{t.count > 1 ? ` · ${t.count}` : ''}</span></span>
           <span style={{ fontSize: 11.5, color: 'var(--muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.snippet}</span>

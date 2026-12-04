@@ -318,3 +318,66 @@ export function slaState(
 
 /** Why a lead was lost -- asked on Cold / Lost and when the client passes; feeds marketing and training. Mirrors backend pipeline/dead-leads.ts. */
 export const LOSS_REASONS = ['Value proposition', 'Experience', 'Trust', 'Quality', 'Timeline', 'Other'] as const;
+
+// ---------------------------------------------------------------- Dec 4 sync: stage days and the proposal date
+const DAY_MS = 86400000;
+/** The stage a "Moved to <name>" timeline entry points at -- by today's name or the one it had when written. */
+function stageByName(name: string) {
+  const n = name.trim().toLowerCase();
+  return STAGES.find((s) => s.name.toLowerCase() === n || BASE_STAGE[s.key]?.name.toLowerCase() === n) || null;
+}
+
+/**
+ * How long the lead spent in each stage, from its timeline ("Moved to …"
+ * entries), the current stage counted to now. A stage visited twice adds up.
+ */
+export function stageDays(deal: Pick<Deal, 'stage' | 'timeline'> & { stageEnteredAt?: string }, now = Date.now()): Record<string, number> {
+  const events = (deal.timeline || []).filter((e) => e.at && !Number.isNaN(Date.parse(e.at))).sort((a, b) => Date.parse(a.at!) - Date.parse(b.at!));
+  const out: Record<string, number> = {};
+  if (!events.length) {
+    if (deal.stageEnteredAt) out[deal.stage] = Math.max(0, (now - Date.parse(deal.stageEnteredAt)) / DAY_MS);
+    return out;
+  }
+  let cur = 'new_lead'; let since = Date.parse(events[0].at!);
+  for (const e of events) {
+    const m = /^Moved to (.+?)(?: — .*)?$/.exec(e.action || '');
+    const to = m ? stageByName(m[1]) : null;
+    if (!to) continue;
+    const at = Date.parse(e.at!);
+    out[cur] = (out[cur] || 0) + Math.max(0, (at - since) / DAY_MS);
+    cur = to.key; since = at;
+  }
+  // The card is where it is (a move made before timelines existed): count from its own clock.
+  if (cur !== deal.stage) { cur = deal.stage; since = deal.stageEnteredAt ? Date.parse(deal.stageEnteredAt) : since; }
+  out[cur] = (out[cur] || 0) + Math.max(0, (now - since) / DAY_MS);
+  return out;
+}
+
+/** Days as Edward reads them: "1 day", "8 days" (part days round up once past a few hours). */
+export const dayCount = (d: number) => Math.max(d < 0.15 ? 0 : 1, Math.round(d));
+
+/**
+ * The proposal date (Dec 4 sync, Edward): planned = when the lead came in +
+ * every stage's target up to Proposal Sent; trending = today + what's left of
+ * the current stage's target (none if already late) + the targets ahead.
+ * Trending after planned → behind, shown red.
+ */
+export function proposalDates(deal: Pick<Deal, 'stage' | 'timeline'> & { stageEnteredAt?: string; createdAt?: string }, slaDays: Record<string, number>, now = Date.now()) {
+  const order = STAGE_KEYS;
+  const pIdx = order.indexOf('proposal');
+  const started = Date.parse((deal.timeline || []).map((e) => e.at).filter(Boolean).sort()[0] || deal.createdAt || deal.stageEnteredAt || '');
+  if (Number.isNaN(started) || pIdx < 0) return null;
+  const target = (k: string) => Number(slaDays[k]) || 0;
+  const planned = started + order.slice(0, pIdx).reduce((n, k) => n + target(k), 0) * DAY_MS;
+  const curIdx = order.indexOf(deal.stage);
+  if (curIdx < 0) return { planned, trending: null as number | null, behind: false, reached: false };
+  if (curIdx >= pIdx) {
+    const at = (deal.timeline || []).filter((e) => /^Moved to /.test(e.action || '') && stageByName(e.action.replace(/^Moved to /, '').replace(/ — .*$/, ''))?.key === 'proposal').map((e) => Date.parse(e.at || '')).filter((x) => !Number.isNaN(x)).pop();
+    const reachedAt = at ?? now;
+    return { planned, trending: reachedAt, behind: reachedAt - planned > DAY_MS / 2, reached: true };
+  }
+  const inStage = stageDays(deal, now)[deal.stage] || 0;
+  const left = Math.max(0, target(deal.stage) - inStage);
+  const trending = now + (left + order.slice(curIdx + 1, pIdx).reduce((n, k) => n + target(k), 0)) * DAY_MS;
+  return { planned, trending, behind: trending - planned > DAY_MS / 2, reached: false };
+}

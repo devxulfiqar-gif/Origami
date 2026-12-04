@@ -20,6 +20,9 @@ export const RELEASES: Release[] = [
     date: '2026-12-04',
     title: 'Dec 4 sync: CRM stages you can change yourselves',
     items: [
+      { area: 'CRM', kind: 'new', text: 'Click any stage in a lead’s progress bar to see what was collected there; the lead stays where it is, and “Move the lead back here” moves it back if needed. Each stage shows how many days the lead spent in it (red when over its target).', where: 'CRM → a lead → Pipeline progress' },
+      { area: 'CRM', kind: 'new', text: 'A lead’s header shows On schedule or Delayed, the contract type, and when the proposal is planned and trending (counted from the stage targets since the lead came in), with how many days behind.', where: 'CRM → a lead' },
+      { area: 'CRM', kind: 'improved', text: 'Lead tabs are now Selected stage, Comms (contact log, text and email the client), Special Actions, Client (profile, client card and files together), People and Full Details. The header stays at the top while you scroll, and “Edit lead” moved into Full Details.', where: 'CRM → a lead' },
       { area: 'Tasks', kind: 'improved', text: 'Internal is ticked on every task, including older ones that had no “who sees it” tag; tick Client or External to share it further. The line under the tags always says who sees it.', where: 'A task → Standard tags · who sees it' },
       { area: 'Daily reports', kind: 'improved', text: 'Deliveries list each item on its own line — item, quantity, condition, a note and a photo — then “+ Add item” for the next (e.g. Windows · 10 · Good, Sliding doors · 3 · Damaged). A damaged or short item can become a task. Earlier deliveries show as one line.', where: 'Daily report → VII Deliveries' },
       { area: 'Daily reports', kind: 'new', text: 'The weekly report can cover Monday–Sunday, Monday–Friday or Saturday–Friday; the choice is remembered, and the PDF and Excel follow it.', where: 'Daily Reports → Weekly report → Week' },
