@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { CountUp } from './CountUp';
 import './DashboardOverview.css';
 
@@ -46,6 +46,15 @@ const Arrow = ({ onClick, label }: { onClick: () => void; label: string }) => (
  */
 export function DashboardOverview(p: OverviewProps) {
   const [openFold, setOpenFold] = useState<'funnel' | 'team' | null>('funnel');
+  // Dec 4: on a desktop each day shows everything and the week scrolls in its own window.
+  const [wide, setWide] = useState(() => typeof window !== 'undefined' && window.matchMedia?.('(min-width: 1281px)').matches);
+  useEffect(() => {
+    const mq = window.matchMedia?.('(min-width: 1281px)');
+    if (!mq) return;
+    const on = () => setWide(mq.matches);
+    mq.addEventListener?.('change', on);
+    return () => mq.removeEventListener?.('change', on);
+  }, []);
   const cols = p.collections || [];
   const maxCol = Math.max(1, ...cols.map((c) => c.value));
   const avgCol = cols.length ? cols.reduce((a, c) => a + c.value, 0) / cols.length : 0;
@@ -162,7 +171,7 @@ export function DashboardOverview(p: OverviewProps) {
               </div>
             ))}
           </div>
-          <div className="do-attn">
+          <div className="do-attn do-scroll" aria-label="Needs attention list — drag the corner to make it taller">
             <div className="do-attn-head"><span>{p.attentionTitle}</span><b>{p.attention.filter((a) => a.past).length}/{p.attention.length}</b></div>
             {p.attention.length === 0 && <div className="do-attn-empty">Nothing on your plate. Nice.</div>}
             {p.attention.map((a, i) => (
@@ -212,7 +221,7 @@ export function DashboardOverview(p: OverviewProps) {
             {p.calendarConnected === false && <button type="button" className="do-week-connect" onClick={() => p.go('/my-calendar')}>Connect Google Calendar</button>}
             <Arrow label="Open My Calendar" onClick={() => p.go('/my-calendar')} />
           </div>
-          <div className="do-week-grid">
+          <div className="do-week-grid do-scroll">
             {days.map((d) => {
               const di = iso(d);
               const items = p.week.filter((w) => w.date === di).sort((a, b) => ((a.sort || '') < (b.sort || '') ? -1 : (a.sort || '') > (b.sort || '') ? 1 : 0));
@@ -220,7 +229,7 @@ export function DashboardOverview(p: OverviewProps) {
                 <div key={di} className={'do-day' + (di === todayIso ? ' is-today' : '')}>
                   <div className="do-day-head"><span>{d.toLocaleDateString('en-US', { weekday: 'short' })}</span><b>{d.getDate()}</b></div>
                   <div className="do-day-items">
-                    {items.slice(0, 4).map((w) => w.kind === 'meeting' ? (
+                    {items.slice(0, wide ? items.length : 4).map((w) => w.kind === 'meeting' ? (
                       <button type="button" key={w.id} className={'do-event is-meeting' + (di < todayIso ? ' is-past' : '')} title={`${w.time} · ${w.title}`}
                         onClick={() => (w.link ? window.open(w.link, '_blank', 'noopener') : p.go('/my-calendar'))}>
                         <span className="do-event-time">{w.time}</span><span className="do-event-title">{w.title}</span>
@@ -228,7 +237,7 @@ export function DashboardOverview(p: OverviewProps) {
                     ) : (
                       <button type="button" key={w.id} className={'do-event' + (w.done ? ' is-done' : di < todayIso ? ' is-late' : '')} title={`${w.title} · ${w.project}`} onClick={() => p.go(w.to || '/tasks')}>{w.title}</button>
                     ))}
-                    {items.length > 4 && <button type="button" className="do-more" onClick={() => p.go('/my-calendar')}>+{items.length - 4} more</button>}
+                    {!wide && items.length > 4 && <button type="button" className="do-more" onClick={() => p.go('/my-calendar')}>+{items.length - 4} more</button>}
                   </div>
                 </div>
               );

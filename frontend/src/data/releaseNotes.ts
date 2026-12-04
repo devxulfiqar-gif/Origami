@@ -20,6 +20,7 @@ export const RELEASES: Release[] = [
     date: '2026-12-04',
     title: 'Dec 4 sync: CRM stages you can change yourselves',
     items: [
+      { area: 'Dashboard', kind: 'improved', text: 'On a computer the greeting and numbers stay at the top while you scroll; “Needs attention” and This week scroll in their own windows with their headings frozen — drag a window’s corner to make it taller. The week is wider, each day shows everything, and titles wrap instead of being cut off. Phones are unchanged.', where: 'Dashboard' },
       { area: 'RFIs', kind: 'new', text: 'A new RFI is private: only whoever made it and its owner see it. “Ask to publish” shows it to administrators and principals, who publish it; then everyone on the project sees it and it can be sent. RFIs made before today stay as they are.', where: 'RFIs → an RFI → Ask to publish / Publish' },
       { area: 'RFIs', kind: 'new', text: 'RFI report: a contents page with what is on which page, then one RFI per page — location, question, answer, and its notes, photos and sketches in the order they were added. Click a photo to see it large; print or save it as a PDF.', where: 'RFIs → Report' },
       { area: 'RFIs', kind: 'improved', text: 'The RFI log shows each RFI’s short label (25 characters at most), so it fits without scrolling sideways; the full subject shows on hover.', where: 'RFIs' },
