@@ -12,6 +12,7 @@ import { newId } from '../manpower/workforce.util';
 import { SettingsService } from '../settings/settings.service';
 import { emailShell, loadEmailBrand } from '../email/shell';
 import { RFI_DISCIPLINES, rfiDocumentHtml, rfiEmailBody } from './rfi.document';
+import { canSeeRfi, isMine, isRfiApprover, privacyState } from './rfi-privacy';
 import { logCounts, rfiLogHtml } from './rfi-log';
 import { FileRoomFileEntity, PdfMarkupEntity, PersonEntity } from '../database/entities';
 import { appendReport, type ReportItem, type ReportPhoto } from './rfi-drawings';
@@ -158,7 +159,8 @@ export class RfisService {
     if (!(await this.google.isConnected())) throw new BadRequestException('No Google account is connected for sending mail (Settings → Integrations).');
     const p = await this.projects.findOneBy({ id: projectId });
     if (!p) throw new NotFoundException('Project not found');
-    const rows = await this.list(actor, projectId);
+    // Dec 4: never a private RFI -- this goes to people outside.
+    const rows = (await this.list(actor, projectId)).filter((r) => !r.isPrivate);
     const brand = await loadEmailBrand(this.settings);
     const day = today();
     const html = rfiLogHtml(rows as any, p.name, brand.companyName, day);
@@ -204,25 +206,26 @@ export class RfisService {
   // ------------------------------------------------------------------ reading
 
   private shape(r: RfiEntity) {
-    return { ...r, attachments: normalizeAttachments(r.attachments), history: r.history || [], notes: r.notes || [], label: rfiLabel(r), ballInCourt: ballInCourt(r) };
+    return { ...r, attachments: normalizeAttachments(r.attachments), history: r.history || [], notes: r.notes || [], label: rfiLabel(r), ballInCourt: ballInCourt(r), privacy: privacyState(r) };
   }
 
   async list(actor: Actor, projectId?: number) {
     await this.need(actor, 'view');
-    const rows = await this.repo.find({ where: projectId ? { projectId } : {}, order: { createdAt: 'DESC' } });
+    const rows = (await this.repo.find({ where: projectId ? { projectId } : {}, order: { createdAt: 'DESC' } })).filter((r) => canSeeRfi(r, actor));
     const names = new Map((await this.projects.find()).map((p) => [Number(p.id), p.name]));
     return rows.map((r) => ({ ...this.shape(r), projectName: names.get(Number(r.projectId)) || `Project ${r.projectId}` }));
   }
 
-  private async load(id: string) {
+  /** With an actor, a private RFI they may not see reads as not found (Dec 4). */
+  private async load(id: string, actor?: Actor) {
     const r = await this.repo.findOneBy({ id });
-    if (!r) throw new NotFoundException('RFI not found');
+    if (!r || (actor && !canSeeRfi(r, actor))) throw new NotFoundException('RFI not found');
     return r;
   }
 
   async get(id: string, actor: Actor) {
     await this.need(actor, 'view');
-    const r = await this.load(id);
+    const r = await this.load(id, actor);
     const p = await this.projects.findOneBy({ id: r.projectId });
     return { ...this.shape(r), projectName: p?.name || `Project ${r.projectId}` };
   }
@@ -271,7 +274,9 @@ export class RfisService {
         ownerId: owner?.id, ownerName: owner?.name || actor.name, priority: cleanPriority(dto.priority),
         dateDue: ISO.test(dto.dateDue || '') ? dto.dateDue : undefined,
         sourceTaskId: cleanText(dto.sourceTaskId, 100) || undefined, sourceTaskType: dto.sourceTaskType === 'log' ? 'log' : dto.sourceTaskId ? 'board' : undefined,
-        attachments: [], history: [], createdAt: now(), createdBy: actor.name, updatedAt: now(), updatedBy: actor.name,
+        attachments: [], history: [], createdAt: now(), createdBy: actor.name, createdById: actor.id || null, updatedAt: now(), updatedBy: actor.name,
+        // Dec 4: private until it's published.
+        isPrivate: true,
       });
       this.event(r, actor, dto.sourceTaskId ? 'created from a task' : 'created');
       try { saved = await this.repo.save(r); } catch (e) { if (attempt === 2) throw e; }
@@ -312,7 +317,7 @@ export class RfisService {
   /** Edit the record. Closed and void RFIs are read-only until reopened. */
   async update(id: string, dto: any, actor: Actor) {
     await this.need(actor, 'manage');
-    const r = await this.load(id);
+    const r = await this.load(id, actor);
     if (r.status === 'closed' || r.status === 'void') throw new BadRequestException(`${r.number} is ${r.status} — reopen it to make changes.`);
     const ownerBefore = r.ownerId;
     await this.applyFields(r, dto, actor);
@@ -325,7 +330,7 @@ export class RfisService {
   /** The RFI as a PDF (the same form the email attaches). */
   async pdf(id: string, actor: Actor) {
     await this.need(actor, 'view');
-    const r = await this.load(id);
+    const r = await this.load(id, actor);
     const project = await this.projects.findOneBy({ id: r.projectId });
     const brand = await loadEmailBrand(this.settings);
     const buffer = await this.withDrawings(r, await this.google.htmlToPdf(rfiDocumentHtml(r, { name: project?.name || '', location: project?.location }, brand.companyName), r.number));
@@ -339,8 +344,9 @@ export class RfisService {
    */
   async send(id: string, dto: { note?: string; by?: 'email' | 'notify' }, actor: Actor) {
     await this.need(actor, 'manage');
-    const r = await this.load(id);
+    const r = await this.load(id, actor);
     if (r.status !== 'draft' && r.status !== 'open') throw new BadRequestException(`${r.number} is ${r.status} — only a draft or an open RFI can be sent.`);
+    this.publishBeforeSending(r, actor);
     // Nov 27 (Weekly Sync): "send by" email or by notification -- shared in Odin for someone with a login.
     if (dto?.by === 'notify') {
       const who = await this.userByEmail(r.to?.email);
@@ -395,7 +401,7 @@ export class RfisService {
    */
   async addNote(id: string, dto: { text?: string; attachmentIds?: string[] }, actor: Actor) {
     await this.need(actor, 'view');
-    const r = await this.load(id);
+    const r = await this.load(id, actor);
     const text = cleanText(dto?.text, 4000) || '';
     const have = new Set(normalizeAttachments(r.attachments).map((a) => a.id));
     const attachmentIds = [...new Set((Array.isArray(dto?.attachmentIds) ? dto.attachmentIds : []).map(String))].filter((x) => have.has(x)).slice(0, 20);
@@ -406,11 +412,50 @@ export class RfisService {
     return this.get(id, actor);
   }
 
+  /** A private RFI can't go out: an approver's sending publishes it; anyone else asks first. */
+  private publishBeforeSending(r: RfiEntity, actor: Actor) {
+    if (!r.isPrivate) return;
+    if (!isRfiApprover(actor.roleKey)) throw new BadRequestException(`${r.number} is still private — ask to publish it, and an administrator or a principal will publish it.`);
+    r.isPrivate = false;
+    this.event(r, actor, 'published');
+  }
+
+  /** Dec 4: the maker or owner asks for it to be published; administrators and principals now see it and are told. */
+  async requestPublish(id: string, actor: Actor) {
+    await this.need(actor, 'view');
+    const r = await this.load(id, actor);
+    if (!r.isPrivate) throw new BadRequestException(`${r.number} is already published.`);
+    if (!isMine(r, actor) && !isRfiApprover(actor.roleKey)) throw new BadRequestException('Only whoever made it, or its owner, can ask to publish it.');
+    r.publishRequestedAt = now(); r.publishRequestedBy = actor.name;
+    this.event(r, actor, 'asked to publish');
+    r.updatedAt = now(); r.updatedBy = actor.name;
+    await this.repo.save(r);
+    const approvers = (await this.users.find()).filter((u) => isRfiApprover((u as any).roleKey) && u.status !== 'suspended' && u.id !== actor.id).map((u) => u.id);
+    await this.tellAssigned(r, approvers, actor, `${actor.name} asks to publish an RFI`);
+    return this.get(id, actor);
+  }
+
+  /** An administrator or a principal publishes it: everyone on the project sees it, and it can be sent. */
+  async publish(id: string, actor: Actor) {
+    await this.need(actor, 'view');
+    if (!isRfiApprover(actor.roleKey)) throw new BadRequestException('Only an administrator or a principal publishes an RFI.');
+    const r = await this.load(id, actor);
+    if (!r.isPrivate) throw new BadRequestException(`${r.number} is already published.`);
+    r.isPrivate = false;
+    this.event(r, actor, 'published');
+    r.updatedAt = now(); r.updatedBy = actor.name;
+    await this.repo.save(r);
+    const tell = [r.ownerId, r.createdById].filter((x) => x && x !== actor.id) as string[];
+    await this.tellAssigned(r, [...new Set(tell)], actor, 'Your RFI was published');
+    return this.get(id, actor);
+  }
+
   /** Mark it sent without emailing (sent some other way -- a portal, a meeting). */
   async markSent(id: string, actor: Actor) {
     await this.need(actor, 'manage');
-    const r = await this.load(id);
+    const r = await this.load(id, actor);
     if (r.status !== 'draft') throw new BadRequestException(`${r.number} has already been sent.`);
+    this.publishBeforeSending(r, actor);
     r.status = 'open'; r.dateSent = today(); if (!r.dateDue) r.dateDue = addWorkingDays(r.dateSent, 7);
     this.event(r, actor, 'marked as sent');
     r.updatedAt = now(); r.updatedBy = actor.name;
@@ -421,7 +466,7 @@ export class RfisService {
   /** Record the answer that came back (and, with it, any cost / schedule impact). */
   async answer(id: string, dto: any, actor: Actor) {
     await this.need(actor, 'manage');
-    const r = await this.load(id);
+    const r = await this.load(id, actor);
     if (r.status !== 'open' && r.status !== 'draft' && r.status !== 'answered') throw new BadRequestException(`${r.number} is ${r.status}.`);
     const text = cleanText(dto?.answer);
     if (!text) throw new BadRequestException('Paste or type the answer.');
@@ -441,7 +486,7 @@ export class RfisService {
 
   async close(id: string, dto: { note?: string }, actor: Actor) {
     await this.need(actor, 'manage');
-    const r = await this.load(id);
+    const r = await this.load(id, actor);
     if (r.status === 'closed' || r.status === 'void') return this.get(id, actor);
     if (r.status === 'draft') throw new BadRequestException('Send it (or void it) before closing.');
     r.status = 'closed'; r.dateClosed = today();
@@ -453,7 +498,7 @@ export class RfisService {
 
   async reopen(id: string, actor: Actor) {
     await this.need(actor, 'manage');
-    const r = await this.load(id);
+    const r = await this.load(id, actor);
     if (r.status !== 'closed' && r.status !== 'void') return this.get(id, actor);
     r.status = r.answer ? 'answered' : r.dateSent ? 'open' : 'draft';
     r.dateClosed = ''; r.voidReason = '';
@@ -465,7 +510,7 @@ export class RfisService {
 
   async void(id: string, dto: { reason?: string }, actor: Actor) {
     await this.need(actor, 'manage');
-    const r = await this.load(id);
+    const r = await this.load(id, actor);
     const reason = cleanText(dto?.reason, 1000);
     if (!reason) throw new BadRequestException('Say why it’s being voided.');
     if (r.status === 'void') return this.get(id, actor);
@@ -479,7 +524,7 @@ export class RfisService {
   /** A draft that was never sent can be deleted outright; anything sent is voided instead, so the numbering stays honest. */
   async remove(id: string, actor: Actor) {
     await this.need(actor, 'manage');
-    const r = await this.load(id);
+    const r = await this.load(id, actor);
     if (r.status !== 'draft' || r.dateSent) throw new BadRequestException(`${r.number} has been sent — void it instead.`);
     for (const a of normalizeAttachments(r.attachments)) await this.attachments?.discard(a).catch(() => undefined);
     await this.repo.remove(r);
@@ -489,7 +534,7 @@ export class RfisService {
   // ------------------------------------------------------------------ attachments
 
   async addAttachments(id: string, files: any[], actor: UploadActor) {
-    const r = await this.load(id);
+    const r = await this.load(id, actor);
     const added = await this.attachments!.upload(files, `Project ${r.projectId}`, actor);
     r.attachments = [...normalizeAttachments(r.attachments), ...added];
     await this.repo.save(r);
@@ -497,7 +542,7 @@ export class RfisService {
   }
 
   async addLink(id: string, name: string, url: string, actor: UploadActor) {
-    const r = await this.load(id);
+    const r = await this.load(id, actor);
     const att: TaskAttachment = { id: subId('att'), name: name || url, kind: 'link', url, uploadedBy: actor.name, uploadedById: actor.id, uploadedAt: now() };
     r.attachments = [...normalizeAttachments(r.attachments), att];
     await this.repo.save(r);

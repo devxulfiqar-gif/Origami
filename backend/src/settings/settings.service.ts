@@ -51,6 +51,12 @@ export const PUBLIC_KEYS = [
   'notifications.assignmentEmail',
   // Response-time target per pipeline stage, as JSON { stageKey: days }.
   'pipeline.slaDays',
+  // Dec 4 sync: renamed CRM stages {stageKey: name}, changed owners {stageKey: 'PC'|'PM'}, default first-meeting agenda.
+  'pipeline.stageNames',
+  'pipeline.stageOwners',
+  'pipeline.defaultAgenda',
+  'pipeline.siteVisitAgenda',
+  'pipeline.welcomeEmail',
   // The phase-and-task programme new projects are built from. 'programme.templates'
   // is the current library (JSON array of { key, name, phases }); 'programme.template'
   // is the legacy single-template shape, read as a fallback and migrated on first use.

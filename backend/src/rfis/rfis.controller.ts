@@ -96,6 +96,17 @@ export class RfisController {
     return this.rfis.send(id, dto || {}, await this.actor(a));
   }
 
+  /** Dec 4: a new RFI is private; its maker asks to publish it, and an administrator or a principal publishes it. */
+  @Post(':id/request-publish')
+  async requestPublish(@Param('id') id: string, @Headers('authorization') a?: string) {
+    return this.rfis.requestPublish(id, await this.actor(a));
+  }
+
+  @Post(':id/publish')
+  async publish(@Param('id') id: string, @Headers('authorization') a?: string) {
+    return this.rfis.publish(id, await this.actor(a));
+  }
+
   @Post(':id/mark-sent')
   async markSent(@Param('id') id: string, @Headers('authorization') a?: string) {
     return this.rfis.markSent(id, await this.actor(a));

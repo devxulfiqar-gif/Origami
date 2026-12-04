@@ -2949,6 +2949,11 @@ export class RfiEntity {
   @Column({ type: 'simple-json', nullable: true }) notes!: RfiNote[] | null;
   /** Nov 27: the short label (≤ 25 characters) shown with the number -- "RFI-012 · Toilet change". */
   @Column({ type: 'nvarchar', length: 40, nullable: true }) shortLabel!: string | null;
+  /** Dec 4: private until published -- only its maker and owner see it; asking to publish shows it to admins and principals. */
+  @Column({ type: 'bit', nullable: true }) isPrivate!: boolean | null;
+  @Column({ type: 'nvarchar', length: 40, nullable: true }) publishRequestedAt!: string | null;
+  @Column({ type: 'nvarchar', length: 120, nullable: true }) publishRequestedBy!: string | null;
+  @Column({ type: 'nvarchar', length: 64, nullable: true }) createdById!: string | null;
   @Column({ ...TEXT, nullable: true }) voidReason!: string;
   @Column() createdAt!: string;
   @Column({ nullable: true }) createdBy!: string;

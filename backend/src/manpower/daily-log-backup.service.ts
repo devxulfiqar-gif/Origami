@@ -1,3 +1,4 @@
+import { deliveryRows } from './delivery-lines';
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -42,7 +43,7 @@ export function dailyLogCsv(meta: { project: string; date: string; supervisor: s
   ];
   // VII and VIII, when filled in on the report.
   if (del.length) lines.push([], ['Transmittal (deliveries)'], ['Supplier', 'PO / ticket', 'Items', 'Qty', 'Received by', 'Condition', 'Notes'],
-    ...del.map((r: any) => [r.supplier || '', r.poRef || '', r.items || '', r.qty ?? '', r.receivedBy || '', r.condition || '', r.notes || '']));
+    ...del.flatMap((r: any) => deliveryRows(r).map((d) => [d.supplier, d.poRef, d.items, d.qty, d.receivedBy, d.condition, [d.notes, d.lineNotes].filter(Boolean).join(' — ')])));
   if (eq.length) lines.push([], ['Equipment utilization'], ['Equipment', 'Owned / rented', 'Rented from', 'Operator', 'Hours used', 'Hours idle', 'Notes'],
     ...eq.map((r: any) => [r.equipment || '', r.ownership || '', r.supplier || '', r.operator || '', r.hoursUsed ?? '', r.hoursIdle ?? '', r.notes || '']),
     ['Total', '', '', '', eq.reduce((a: number, r: any) => a + (Number(r.hoursUsed) || 0), 0), eq.reduce((a: number, r: any) => a + (Number(r.hoursIdle) || 0), 0)]);

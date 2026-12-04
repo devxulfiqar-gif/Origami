@@ -56,6 +56,8 @@ async function bootstrap() {
   app.enableCors(origins.length ? { origin: origins, credentials: true } : { origin: false });
   // Room for bulk saves (a People import of a few thousand rows, a long document) -- Express's default is 100kb.
   app.useBodyParser('json', { limit: '5mb' });
+  // Dec 4: a big file arrives in 8 MB pieces as raw bytes (File Room chunked upload).
+  app.useBodyParser('raw', { type: 'application/octet-stream', limit: '12mb' });
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
 
   const config = new DocumentBuilder()

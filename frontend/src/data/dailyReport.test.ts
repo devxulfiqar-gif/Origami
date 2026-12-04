@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { carriedCount, dayBefore, emptySections, inspectionTask, equipmentFormDone, equipmentHours, isCarried, isRowCarried, normalizeSections, templateOf, transmittalDone } from './dailyReport';
+import { linesOf, carriedCount, dayBefore, emptySections, inspectionTask, equipmentFormDone, equipmentHours, isCarried, isRowCarried, normalizeSections, templateOf, transmittalDone } from './dailyReport';
 
 describe('daily report helpers', () => {
   it('fills in a partial or old report so every section exists', () => {
@@ -80,5 +80,13 @@ describe('inspection requests (Nov 20)', () => {
     expect(t.description).toMatch(/Wanted on 2026-11-25 at 09:00/);
     expect(normalizeSections({ inspectors: { present: 'no', rows: [] } }).inspectors.requests).toEqual([]);
     expect(templateOf(normalizeSections({ inspectors: { present: 'no', rows: [], requests: [{ id: 'r' }] } })).inspectors.requests).toEqual([]);
+  });
+
+  it('Dec 4: a delivery lists its items as lines; an older one reads as one line', () => {
+    expect(linesOf({ id: 'd', items: '40 sheets ply', qty: 40, condition: 'good' })).toEqual([{ id: 'd-1', item: '40 sheets ply', qty: 40, condition: 'good', notes: '', photo: null }]);
+    expect(linesOf({ id: 'd' })).toEqual([{ id: 'd-1' }]);
+    const s = emptySections();
+    expect(transmittalDone({ ...s.deliveries, rows: [{ id: 'a', lines: [{ id: 'l1' }] }] })).toBe(false);
+    expect(transmittalDone({ ...s.deliveries, rows: [{ id: 'a', lines: [{ id: 'l1', item: 'Windows', qty: 10 }] }] })).toBe(true);
   });
 });

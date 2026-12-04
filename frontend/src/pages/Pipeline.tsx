@@ -16,7 +16,7 @@ import { askPerson } from '../components/AskPerson';
 import { ClientScore } from '../components/ClientScore';
 import { LeadFullDetails } from '../components/LeadFullDetails';
 import { deadReasonLabels, type DeadKind, type DeadReason } from '../data/deadReasons';
-import { STAGES, STAGE_KEYS, STATUS_STYLES, type Deal, stageBlockedFor, deliveryCode, DEFAULT_SLA_DAYS, slaState, slaExempt, previousStage } from '../data/pipeline';
+import { STAGES, STAGE_KEYS, STATUS_STYLES, type Deal, stageBlockedFor, deliveryCode, DEFAULT_SLA_DAYS, slaState, slaExempt, previousStage, applyStageConfig, stageDays, dayCount, proposalDates } from '../data/pipeline';
 import { PROJECT_TYPES, PROJECT_TYPE_GROUPS, projectTypeLabel, projectTypePatch, findProjectType, appendScope, CONTRACT_TYPES, contractTypeLabel, findContractType } from '../data/projectTypes';
 import { RoleAssignments } from '../components/RoleAssignments';
 import { ConvertLeadDialog } from '../components/ConvertLeadDialog';
@@ -236,12 +236,14 @@ const holdDue = (holdUntil?: string) => !!holdUntil && holdUntil <= todayISO();
 
 /** Starting point for a scheduled meeting's agenda -- standardized per the
  *  team's request, but always editable before or after scheduling. */
-const DEFAULT_MEETING_AGENDA = '5-minute introductions, then a walkthrough of the project and next steps.';
+const DEFAULT_MEETING_AGENDA = '5-minute introductions, then a walkthrough of the project and next steps.'; // until Settings → CRM stages loads
 
 /** The active pipeline, excluding hold/closed terminal stages -- used to
  *  label the end of the mini progress bar without hardcoding a stage name
  *  that can drift out of date when stages are added or removed. */
 const ACTIVE_STAGES = STAGES.filter((s) => !s.isHold && !s.isClosed);
+/** Dec 4 sync: the client's own sections of Full Details, shown on the Client tab instead. */
+const CLIENT_SECTIONS = ['contact', 'clientProfile'];
 
 /** The three ways a Project Fit Review rejection can go, each its own color so
  *  a "we said no" card reads differently from a "referred elsewhere" one. */
@@ -453,13 +455,16 @@ export function Pipeline() {
   // and reopening a lead recomputes nothing -- it just shows what was saved.
   const [formTab, setFormTab] = useState(1);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [detailTab, setDetailTab] = useState<'overview' | 'notes' | 'client' | 'details' | 'roles' | 'contacts' | 'tasks' | 'files' | 'programming'>('overview');
+  const [detailTab, setDetailTab] = useState<'overview' | 'notes' | 'client' | 'details' | 'roles' | 'contacts' | 'tasks' | 'files' | 'programming' | 'comms'>('overview');
+  // Dec 4 sync (Edward): click an earlier stage to see what was collected there, without moving the card.
+  const [viewStageKey, setViewStageKey] = useState<string | null>(null);
   // Edited in place; seeded from the intake fields the first time it is opened.
   const [contactsByDeal, setContactsByDeal] = useState<Record<string, LeadContact[]>>({});
   // The lead as last saved, so an edit can say which fields moved.
   const [leadBaseline, setLeadBaseline] = useState<Record<string, NewLead>>({});
   const [showArchived, setShowArchived] = useState(false);
   const [slaDays, setSlaDays] = useState<Record<string, number>>(DEFAULT_SLA_DAYS);
+  const [defaultAgenda, setDefaultAgenda] = useState(DEFAULT_MEETING_AGENDA);
   // Re-rendered on a timer so a countdown ticks down without a reload.
   const [, setTick] = useState(0);
   const [converting, setConverting] = useState<Deal | null>(null);
@@ -501,6 +506,9 @@ export function Pipeline() {
   const [visitTeam, setVisitTeam] = useState<Guest[] | null>(null);
   const [visitGuests, setVisitGuests] = useState<Guest[]>([]);
   const [visitNotes, setVisitNotes] = useState('');
+  const [addTaskNonce, setAddTaskNonce] = useState(0);
+  const [siteAgenda, setSiteAgenda] = useState('');
+  const [visitAgenda, setVisitAgenda] = useState<string | null>(null);
   const [visitZoning, setVisitZoning] = useState(false);
   const [creatingVisit, setCreatingVisit] = useState(false);
   const [scoringTemplate, setScoringTemplate] = useState<ScoringCriterion[]>([]);
@@ -544,13 +552,9 @@ export function Pipeline() {
   // Refetched on toggle, because whether archived deals come back is decided
   // by the server rather than filtered here.
   useEffect(() => {
-    api.settings.get()
-      .then((res: any) => {
-        try {
-          const parsed = JSON.parse(res?.['pipeline.slaDays'] || '{}');
-          if (parsed && typeof parsed === 'object') setSlaDays({ ...DEFAULT_SLA_DAYS, ...parsed });
-        } catch { /* keep the defaults */ }
-      })
+    // Dec 4: stage names, owners, response times and the default agenda come from Settings → CRM stages (readable by everyone on the CRM).
+    api.pipeline.config()
+      .then((cfg) => { applyStageConfig(cfg); setSlaDays({ ...DEFAULT_SLA_DAYS, ...(cfg?.slaDays || {}) }); if (cfg?.defaultAgenda) setDefaultAgenda(cfg.defaultAgenda); setSiteAgenda(cfg?.siteVisitAgenda || ''); })
       .catch(() => { });
     // Once a minute is enough for a countdown measured in hours.
     const t = setInterval(() => setTick((v) => v + 1), 60_000);
@@ -991,7 +995,7 @@ export function Pipeline() {
       const res: any = await api.scheduling.createEvent({
         eventId: existingEventId,
         summary: `${label} — ${deal.name}`,
-        description: [video ? 'Virtual F2F meeting via Origami CRM.' : 'Phone consultation via Origami CRM.', meetingAgenda.trim() ? `Agenda: ${meetingAgenda.trim()}` : ''].filter(Boolean).join('\n\n'),
+        description: [video ? 'Virtual meeting with Origami Design + Build.' : 'Phone consultation with Origami Design + Build.', meetingAgenda.trim() ? `Agenda: ${meetingAgenda.trim()}` : ''].filter(Boolean).join('\n\n'),
         start: start.toISOString(),
         end: end.toISOString(),
         attendees: deal.email ? [deal.email] : [],
@@ -1018,8 +1022,7 @@ export function Pipeline() {
     const ld = leadDetails[deal.id];
     return siteVisitDescription({
       lead: (ld || {}) as unknown as Record<string, unknown>, leadName: deal.name, address: leadAddress(ld), phone: deal.phone,
-      notes: visitNotes, zoning: visitZoning ? zoningSections(ZONING_FORM, parseZA(ld?.zoningAnalysis)) : undefined,
-      link: `${window.location.origin}/pipeline?lead=${encodeURIComponent(deal.id)}`,
+      notes: visitNotes, agenda: visitAgenda ?? siteAgenda, zoning: visitZoning ? zoningSections(ZONING_FORM, parseZA(ld?.zoningAnalysis)) : undefined,
     });
   };
 
@@ -1134,7 +1137,7 @@ export function Pipeline() {
     if (!visitFor) return;
     let live = true;
     const start = (team: Guest[]) => { if (live) setVisitGuests(inviteGuests(team, { name: visitFor.client || visitFor.name, email: visitFor.email })); };
-    setVisitNotes(''); setVisitZoning(false);
+    setVisitNotes(''); setVisitAgenda(null); setVisitZoning(false);
     if (visitTeam) start(visitTeam);
     else api.scheduling.siteVisitTeam().then((t) => { const team = Array.isArray(t) ? t : []; setVisitTeam(team); start(team); }).catch(() => start([]));
     return () => { live = false; };
@@ -1149,6 +1152,47 @@ export function Pipeline() {
     if (detailTab === 'programming' && selected?.stage !== 'zoning') setDetailTab('details');
   }, [selected?.stage, detailTab]);
   const selectedStage = selected ? STAGES.find((st) => st.key === selected.stage) : null;
+  useEffect(() => { setViewStageKey(null); }, [selected?.id]);
+  const shownStage = (selected && viewStageKey && STAGES.find((st) => st.key === viewStageKey)) || selectedStage;
+  const shownKey = shownStage?.key || selected?.stage || '';
+  const viewingPast = !!selected && !!shownStage && shownStage.key !== selected.stage;
+  /** The lead's details, section by section (Full Details; the client's part shows on the Client tab -- Dec 4). */
+  const leadSections = (selected: Deal) => {
+                const ld = leadDetails[selected.id];
+                const sections: { key: string; title: string; rows: [string, string, string?][] }[] = [
+                  { key: 'contact', title: '1. Contact', rows: [['Lead Name', selected.name], ['First Name', ld?.firstName || '', 'firstName'], ['Last Name', ld?.lastName || '', 'lastName'], ['Go-By Name', ld?.goByName || '', 'goByName'], ['Business / Project Name', ld?.businessName || '', 'businessName'], ['Pronouns', ld?.pronouns || '', 'pronouns'], ['Pronunciation', ld?.namePronunciation || '', 'namePronunciation'], ['Phone', selected.phone], ['Email', selected.email], ['Primary Point of Contact', ld?.primaryPointOfContact || '', 'primaryPointOfContact'], ['Preferred Contact Method', contactMatrixSummary(ld?.preferredContactMatrix) || ld?.preferredContactMethod || '', 'preferredContactMatrix'],
+                    ...(ld?.additionalContacts || []).flatMap((c, i) => ([
+                      [`Contact ${i + 2} — Name`, [c.firstName, c.lastName].filter(Boolean).join(' ') || c.goByName || '', 'additionalContacts'],
+                      [`Contact ${i + 2} — Phone`, c.phone || '', 'additionalContacts'],
+                      [`Contact ${i + 2} — Email`, c.email || '', 'additionalContacts'],
+                      [`Contact ${i + 2} — Preferred Contact Method`, c.preferredContactMethod || '', 'additionalContacts'],
+                    ] as [string, string, string?][])),
+                  ] },
+                  { key: 'source', title: '2. Source', rows: [['Lead Source', ld?.leadSource || selected.source || '', 'leadSource'], ['Referred By', ld?.leadSourceReferrerName || '', 'leadSourceReferrerName'], ['Referrer Phone', ld?.leadSourceReferrerPhone || '', 'leadSourceReferrerPhone'], ['Where It Was', ld?.leadSourceEventDetail || '', 'leadSourceEventDetail']] },
+                  { key: 'location', title: '3. Location', rows: [['Street Address', ld?.projectStreetAddress || '', 'projectStreetAddress'], ['Street Name', ld?.projectStreetName || '', 'projectStreetName'], ['City', ld?.projectCity || '', 'projectCity'], ['ZIP', ld?.projectZipCode || '', 'projectZipCode'], ['Address 2', ld?.projectAddress2 || '', 'projectAddress2'], ['Owner or Tenant', ld?.occupancyStatus || '', 'occupancyStatus'], ['County', ld?.countyLocation || '', 'countyLocation'], ['HOA', ld?.hasHOA || '', 'hasHOA'],
+                    ...(ld?.addresses?.businessMailing ? ([
+                      ['Business Mailing — Street', ld.addresses.businessMailing.street || '', 'addresses'],
+                      ['Business Mailing — Unit', ld.addresses.businessMailing.unit || '', 'addresses'],
+                      ['Business Mailing — City', ld.addresses.businessMailing.city || '', 'addresses'],
+                      ['Business Mailing — State', ld.addresses.businessMailing.state || '', 'addresses'],
+                      ['Business Mailing — ZIP', ld.addresses.businessMailing.zip || '', 'addresses'],
+                      ['Business Mailing — County', ld.addresses.businessMailing.county || '', 'addresses'],
+                    ] as [string, string, string?][]) : []),
+                  ] },
+                  { key: 'project', title: '4. Project', rows: [['Property Type', ld?.propertyType || '', 'propertyType'], ['Potential Project Type', ld?.potentialProjectType || '', 'potentialProjectType'], ['Contract Type', ld?.contractType || '', 'contractType'], ['Homework Completed', (ld?.homeworkCompleted || []).join(', '), 'homeworkCompleted'], ['Vision / Scope', ld?.projectVision || selected.notes || '', 'projectVision'], ['Website', ld?.website || '', 'website']] },
+                  { key: 'budget', title: '5. Budget & Timeline', rows: [['Reason for Project', ld?.reasonForProject || '', 'reasonForProject'], ['Budget Position', ld?.budgetPosition || '', 'budgetPosition'], ['Funding Status', ld?.fundingStatus || '', 'fundingStatus'], ['Desired Start', ld?.desiredStart || '', 'desiredStart'], ['Expected Duration', ld?.expectedDuration || '', 'expectedDuration'], ['Length of Ownership', ld?.expectedLengthOfOwnership || '', 'expectedLengthOfOwnership']] },
+                  { key: 'clientProfile', title: '6. Client Profile', rows: [['Decision Makers', ld?.decisionMakers || '', 'decisionMakers'], ['Client Personality', ld?.clientPersonality || '', 'clientPersonality']] },
+                ].map((s) => ({
+                  key: s.key,
+                  title: s.title,
+                  rows: [
+                    ...s.rows.filter(([, val]) => val && String(val).trim()),
+                    ...(ld?.sectionNotes?.[s.key] ? [['Notes', ld.sectionNotes[s.key, 'sectionNotes']]] : []),
+                    ...(ld?.sectionCustomFields?.[s.key] || []).filter((f) => f.label || f.value).map((f) => [f.label || 'Custom field', f.value || '', 'sectionCustomFields']),
+                  ] as [string, string, string?][],
+                })).filter((s) => s.rows.length > 0);
+    return sections;
+  };
   // Opening a lead re-reads its saved details, so the panel (e.g. the Site
   // Visit address) never shows a stale or partial copy from page load.
   useEffect(() => {
@@ -1368,7 +1412,7 @@ export function Pipeline() {
                       // board says at a glance where a lead is likely to go next.
                       const delivery = findContractType(leadDetails[d.id]?.contractType);
                       return (
-                        <div key={d.id} className={d.status === 'accepted' ? 'deal-accepted' : sla?.overdue ? 'sla-overdue' : undefined} draggable onDragStart={(e) => onDragStart(e, d.id)} onDragEnd={() => { setDragging(null); setDragOver(null); }} onClick={() => { setSelectedId(d.id); setDetailTab('overview'); setNoteDraft(''); setEditingNoteId(null); setMeetWhen(meetByDeal[d.id]?.when || ''); setVisitWhen(visitByDeal[d.id]?.when || ''); setMeetingType((leadDetails[d.id]?.meetingType as 'video' | 'phone') || 'video'); setMeetingAgenda(leadDetails[d.id]?.meetingAgenda || DEFAULT_MEETING_AGENDA); setRejectChoice(null); }} style={{ background: isSelected ? 'var(--mist)' : 'var(--surface)', borderRadius: 8, padding: 10, border: '1px solid ' + (isSelected ? 'var(--muted)' : 'rgba(var(--rgb-shade), 0.05)'), borderLeft: outcomeOf(d) ? `3px solid ${REJECTION_STYLE[outcomeOf(d)]?.c || 'rgba(var(--rgb-shade), 0.05)'}` : undefined, cursor: 'grab', boxShadow: isSelected ? '0 0 0 2px rgba(210,130,46,0.15)' : '0 1px 3px rgba(var(--rgb-shade), 0.04)', opacity: isDraggingCard ? 0.4 : 1, transition: 'opacity 0.15s' }}>
+                        <div key={d.id} className={d.status === 'accepted' ? 'deal-accepted' : sla?.overdue ? 'sla-overdue' : undefined} draggable onDragStart={(e) => onDragStart(e, d.id)} onDragEnd={() => { setDragging(null); setDragOver(null); }} onClick={() => { setSelectedId(d.id); setDetailTab('overview'); setNoteDraft(''); setEditingNoteId(null); setMeetWhen(meetByDeal[d.id]?.when || ''); setVisitWhen(visitByDeal[d.id]?.when || ''); setVisitAgenda(null); setMeetingType((leadDetails[d.id]?.meetingType as 'video' | 'phone') || 'video'); setMeetingAgenda(leadDetails[d.id]?.meetingAgenda || defaultAgenda); setRejectChoice(null); }} style={{ background: isSelected ? 'var(--mist)' : 'var(--surface)', borderRadius: 8, padding: 10, border: '1px solid ' + (isSelected ? 'var(--muted)' : 'rgba(var(--rgb-shade), 0.05)'), borderLeft: outcomeOf(d) ? `3px solid ${REJECTION_STYLE[outcomeOf(d)]?.c || 'rgba(var(--rgb-shade), 0.05)'}` : undefined, cursor: 'grab', boxShadow: isSelected ? '0 0 0 2px rgba(210,130,46,0.15)' : '0 1px 3px rgba(var(--rgb-shade), 0.04)', opacity: isDraggingCard ? 0.4 : 1, transition: 'opacity 0.15s' }}>
                           <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--ink)', lineHeight: 1.3, marginBottom: 6 }}>{d.name}</div>
                           <div style={{ fontSize: 10, color: 'var(--muted)', marginBottom: 6 }}>{[leadDetails[d.id]?.firstName, leadDetails[d.id]?.lastName].filter(Boolean).join(' ') || d.client}</div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap', marginBottom: 6 }}>
@@ -1437,6 +1481,8 @@ export function Pipeline() {
           )}
           {/* Scrollable content region */}
           <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
+          {/* Dec 4 sync (Edward): on a computer the top of the lead (stages, name, tabs) stays put and only the rest scrolls; on a phone it scrolls away as before. */}
+          <div className="lead-head" style={isMobile ? undefined : { position: 'sticky', top: 0, zIndex: 4, background: 'var(--surface)' }}>
           {/* Top bar */}
           <div style={{ padding: '14px 20px 0', display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
             <div style={{ fontSize: 10, fontWeight: 600, color: 'var(--muted)' }}>{selected.id} {DOT} {selected.source}</div>
@@ -1445,25 +1491,42 @@ export function Pipeline() {
             </div>
           </div>
 
-          {/* Pipeline progress — above name */}
-          <div style={{ padding: '10px 20px 14px', borderBottom: '1px solid rgba(var(--rgb-shade), 0.06)' }}>
-            <div style={{ fontSize: 10, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--muted)', marginBottom: 8 }}>Pipeline Progress</div>
-            <div style={{ display: 'flex', gap: 3, marginBottom: 6 }}>
-              {STAGES.map((s, i) => {
-                // An earlier active stage can be clicked to move the lead back to it.
-                const back = i < selected.stageIdx && selected.stageIdx < STAGE_KEYS.length && i < STAGE_KEYS.length && !blockedFor(selected.id, s.key);
-                return (
-                  <div key={s.key} title={back ? `Move back to ${s.name}` : s.name} onClick={back ? () => moveBack(selected, { key: s.key, idx: i, name: s.name }) : undefined}
-                    style={{ flex: 1, height: 6, borderRadius: 3, background: i <= selected.stageIdx ? s.color : 'var(--c-d6e0d7)', cursor: back ? 'pointer' : 'default' }} />
-                );
-              })}
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 9, color: 'var(--muted)' }}>
-              <span>{STAGES[0]?.name}</span>
-              <span style={{ fontWeight: 700, color: selectedStage.color }}>{STAGES[selected.stageIdx]?.name || `Stage ${selected.stageIdx + 1}`}</span>
-              <span>{ACTIVE_STAGES[ACTIVE_STAGES.length - 1]?.name}</span>
-            </div>
-          </div>
+          {/* Pipeline progress — Dec 4 sync (Edward): thicker stage buttons; click one to see what was
+              collected there (the card stays put); each shows its days, red when over its target. */}
+          {(() => {
+            const days = stageDays(selected);
+            const active = ACTIVE_STAGES;
+            const curIdx = STAGE_KEYS.indexOf(selected.stage);
+            return (
+              <div style={{ padding: '10px 20px 12px', borderBottom: '1px solid rgba(var(--rgb-shade), 0.06)' }}>
+                <div style={{ fontSize: 10, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--muted)', marginBottom: 8 }}>Pipeline progress</div>
+                <div className="lead-stages" style={{ display: 'flex', gap: 3, marginBottom: 6 }}>
+                  {active.map((st, i) => {
+                    const reached = curIdx < 0 ? i <= selected.stageIdx : i <= curIdx;
+                    const d = days[st.key];
+                    const target = Number(slaDays[st.key]) || 0;
+                    const late = d != null && target > 0 && d > target;
+                    const shown = shownKey === st.key;
+                    return (
+                      <button key={st.key} type="button" disabled={!reached} aria-pressed={shown}
+                        title={`${st.name}${d != null ? ` — ${dayCount(d)} day${dayCount(d) === 1 ? '' : 's'}${target ? ` (target ${target})` : ''}` : ''}${reached ? ' · click to see what was collected' : ''}`}
+                        onClick={() => { setViewStageKey(st.key === selected.stage ? null : st.key); setDetailTab('overview'); }}
+                        style={{ flex: 1, minWidth: 0, padding: 0, border: 0, background: 'none', cursor: reached ? 'pointer' : 'default', display: 'grid', gap: 3 }}>
+                        <span style={{ fontSize: 9.5, fontWeight: 700, color: late ? '#B3261E' : 'var(--muted)', height: 12, lineHeight: '12px' }}>{d != null && reached ? `${dayCount(d)}d` : ''}</span>
+                        <span style={{ display: 'block', height: 14, borderRadius: 4, background: reached ? st.color : 'var(--c-d6e0d7)', outline: shown ? '2px solid var(--ink)' : 'none', outlineOffset: 1, opacity: reached ? 1 : 0.6 }} />
+                      </button>
+                    );
+                  })}
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 9.5, color: 'var(--muted)', gap: 6 }}>
+                  <span>{active[0]?.name}</span>
+                  <span style={{ fontWeight: 700, color: (shownStage || selectedStage).color }}>{viewingPast ? `Viewing: ${shownStage!.name}` : STAGES[selected.stageIdx]?.name || selectedStage.name}</span>
+                  <span>{active[active.length - 1]?.name}</span>
+                </div>
+                <div style={{ fontSize: 10.5, color: 'var(--c-9aa39d)', marginTop: 4 }}>Select a stage to see what was collected there — the lead stays where it is.</div>
+              </div>
+            );
+          })()}
 
           {/* Name + client + pills */}
           <div style={{ padding: '14px 20px', borderBottom: '1px solid rgba(var(--rgb-shade), 0.06)' }}>
@@ -1479,7 +1542,15 @@ export function Pipeline() {
               );
             })()}
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-              <span style={{ padding: '3px 10px', borderRadius: 999, fontSize: 11, fontWeight: 600, background: (STATUS_STYLES[selected.status] || { bg: '#E8E8E8', color: '#555' }).bg, color: (STATUS_STYLES[selected.status] || { bg: '#E8E8E8', color: '#555' }).color }}>{(STATUS_STYLES[selected.status] || { label: selected.status || 'Active' }).label}</span>
+              {/* Dec 4 sync (Edward): on schedule or delayed -- "in progress" didn't say much. Then the contract type. */}
+              {(() => {
+                const pd = proposalDates({ ...selected, createdAt: (selected as any).createdAt }, slaDays);
+                const sla = slaState(selected, slaDays, selectedStage);
+                if (selectedStage.isHold || selectedStage.isClosed) return <span style={{ padding: '3px 10px', borderRadius: 999, fontSize: 11, fontWeight: 600, background: (STATUS_STYLES[selected.status] || { bg: '#E8E8E8' }).bg, color: (STATUS_STYLES[selected.status] || { color: '#555' }).color }}>{(STATUS_STYLES[selected.status] || { label: selected.status }).label}</span>;
+                const late = !!sla?.overdue || !!pd?.behind;
+                return <span className="lead-schedule" title={late ? 'Behind the stage targets' : 'Within the stage targets'} style={{ padding: '3px 10px', borderRadius: 999, fontSize: 11, fontWeight: 700, background: late ? '#F6DCD7' : 'var(--c-d2ead3)', color: late ? '#B3261E' : 'var(--success-deep)' }}>{late ? 'Delayed' : 'On schedule'}</span>;
+              })()}
+              {leadDetails[selected.id]?.contractType && <span title="Contract type" style={{ padding: '3px 10px', borderRadius: 999, fontSize: 11, fontWeight: 600, background: 'var(--c-efede8)', color: 'var(--ink)' }}>{leadDetails[selected.id]?.contractType}</span>}
               <span style={{ padding: '3px 10px', borderRadius: 999, fontSize: 11, fontWeight: 600, background: selectedStage.colorBg, color: selectedStage.color }}>{selectedStage.owner}: {selectedStage.name}</span>
               <span style={{ padding: '3px 10px', borderRadius: 999, fontSize: 11, fontWeight: 700, background: 'var(--sand)', color: 'var(--ink)' }}>{selected.value}</span>
               {outcomeOf(selected) && REJECTION_STYLE[outcomeOf(selected)] && (
@@ -1494,21 +1565,19 @@ export function Pipeline() {
                 <span style={{ padding: '3px 10px', borderRadius: 999, fontSize: 11, fontWeight: 600, background: 'var(--c-efede8)', color: 'var(--muted)' }}>Archived</span>
               )}
               <ClientScore compact score={(leadDetails[selected.id] as any)?.fitScore} />
+              {/* Dec 4 sync (Edward): "right now I don't know how to add a task" -- one button on every lead. */}
+              <button type="button" onClick={() => { setDetailTab('tasks'); setAddTaskNonce((n) => n + 1); }} title="New task on this lead — starts in To Do"
+                style={{ marginLeft: 'auto', padding: '3px 12px', borderRadius: 999, border: 0, fontSize: 11.5, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer', background: 'var(--forest)', color: '#fff' }}>+ Task</button>
             </div>
-            {/* Nov 19 (Edward): who's on this lead -- stage tasks go to the Project Coordinator / Project Manager set here. */}
+            {/* Dec 4 sync (Edward): the PC / PM chips were the same as the People tab -- removed. Instead, the proposal date: planned, and where it's trending. */}
             {(() => {
-              const r = (selected.roles || {}) as Record<string, string>;
-              const nameOf = (id?: string) => (id ? users.find((u) => u.id === id)?.name || 'Someone' : '');
-              const team = [['PC', 'projectCoordinator'], ['PM', 'projectManager']].map(([short, key]) => ({ short, key, name: nameOf(r[key]) }));
+              const pd = proposalDates({ ...selected, createdAt: (selected as any).createdAt }, slaDays);
+              if (!pd || selectedStage.isHold || selectedStage.isClosed) return null;
+              const f = (ms: number) => new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
               return (
-                <div className="lead-team" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: 8 }}>
-                  {team.map((t) => (
-                    <button key={t.key} type="button" onClick={() => setDetailTab('roles')} title={t.name ? `${t.short === 'PC' ? 'Project Coordinator' : 'Project Manager'}: ${t.name} — their stages’ tasks go to them` : `No ${t.short === 'PC' ? 'Project Coordinator' : 'Project Manager'} yet — set one so this lead’s tasks find them`}
-                      style={{ padding: '3px 10px', borderRadius: 999, border: '1px solid ' + (t.name ? 'rgba(var(--rgb-shade), .14)' : '#E3B26B'), background: t.name ? 'var(--surface)' : '#FBEFD5', fontFamily: 'inherit', fontSize: 11.5, fontWeight: 700, color: t.name ? 'var(--body)' : '#7A4B00', cursor: 'pointer' }}>
-                      {t.short} · {t.name || 'not set'}
-                    </button>
-                  ))}
-                  <button type="button" className="ak-link" onClick={() => setDetailTab('roles')} style={{ fontSize: 11.5 }}>Team & roles →</button>
+                <div className="lead-proposal" style={{ display: 'flex', gap: '4px 14px', flexWrap: 'wrap', marginTop: 8, fontSize: 11.5, color: 'var(--body)' }}>
+                  <span title="When the lead came in plus each stage's target, up to Proposal Sent">Proposal planned <b>{f(pd.planned)}</b></span>
+                  {pd.trending != null && <span title={pd.reached ? 'When it reached Proposal Sent' : 'Today plus what is left of this stage and the stages ahead'} style={{ color: pd.behind ? '#B3261E' : 'var(--success-deep)' }}>{pd.reached ? 'Sent' : 'Trending'} <b>{f(pd.trending)}</b>{pd.behind ? ` · ${Math.round((pd.trending - pd.planned) / 86400000)} day${Math.round((pd.trending - pd.planned) / 86400000) === 1 ? '' : 's'} behind` : ''}</span>}
                 </div>
               );
             })()}
@@ -1517,21 +1586,25 @@ export function Pipeline() {
           {/* Tabs -- Project Programming only while the lead is actually on that
               stage; otherwise Full Details takes its place, as before. */}
           <div style={{ display: 'flex', gap: 0, borderBottom: '1px solid rgba(var(--rgb-shade), 0.06)', padding: '0 12px', overflowX: 'auto', scrollbarWidth: 'thin' }}>
-            {(['overview', 'tasks', 'client', 'files', ...(selected.stage === 'zoning' ? ['programming' as const] : []), 'roles', 'details'] as const).map((t) => {
+            {(['overview', 'comms', 'tasks', 'client', ...(selected.stage === 'zoning' ? ['programming' as const] : []), 'roles', 'details'] as const).map((t) => {
               // Special Actions holds the lead's tasks and its FYI notes (Oct 26 review notes).
-              const on = detailTab === t || (t === 'tasks' && detailTab === 'notes');
-              const count = t === 'tasks' ? (notesByDeal[selected.id] || []).length : t === 'files' ? leadFiles.files.length : 0;
+              const on = detailTab === t || (t === 'tasks' && detailTab === 'notes') || (t === 'client' && detailTab === 'files');
+              const count = t === 'tasks' ? (notesByDeal[selected.id] || []).length : t === 'client' ? leadFiles.files.length : 0;
               return (
                 <div key={t} onClick={() => setDetailTab(t)} style={{ flexShrink: 0, padding: '11px 9px', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', borderBottom: '2px solid ' + (on ? 'var(--forest)' : 'transparent'), color: on ? 'var(--ink)' : 'var(--muted)', display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}>
-                  {t === 'overview' ? 'Current Stage' : t === 'client' ? 'Client Card' : t === 'tasks' ? 'Special Actions' : t === 'files' ? 'CRM Files' : t === 'programming' ? 'Project Programming' : t === 'roles' ? 'Team & roles' : 'Full Details'}
+                  {t === 'overview' ? 'Selected stage' : t === 'comms' ? 'Comms' : t === 'client' ? 'Client' : t === 'tasks' ? 'Special Actions' : t === 'programming' ? 'Project Programming' : t === 'roles' ? 'People' : 'Full Details'}
                   {count > 0 && <span title={`${count} FYI note${count === 1 ? '' : 's'}`} style={{ fontSize: 10, fontWeight: 700, padding: '1px 6px', borderRadius: 999, background: on ? 'var(--forest)' : 'var(--c-efede8)', color: on ? 'white' : 'var(--muted)' }}>{count}</span>}
                 </div>
               );
             })}
           </div>
 
-          {detailTab === 'client' ? (
+          </div>
+          {detailTab === 'client' || detailTab === 'files' ? (
             <>
+            {/* Dec 4 sync (Edward): one place for the client -- contact and profile (from Full Details), the client card, and the CRM files. */}
+            <div style={{ padding: '14px 20px 0' }}><LeadFullDetails leadId={selected.id} stamp={leadDetails[selected.id]?.updatedAt} sections={leadSections(selected).filter((x) => CLIENT_SECTIONS.includes(x.key))} /></div>
+
             <div style={{ padding: '14px 20px 0' }}><ClientScore score={(leadDetails[selected.id] as any)?.fitScore} /></div>
             <ClientBackgroundPanel
               leadId={selected.id}
@@ -1540,7 +1613,38 @@ export function Pipeline() {
               version={() => leadStamp(selected.id, leadDetailsRef.current[selected.id]?.updatedAt)}
               onSaved={(bg, updatedAt) => setLeadDetails((p) => ({ ...p, [selected.id]: { ...(p[selected.id] || baseLead(selected)), clientBackground: bg, ...(updatedAt ? { updatedAt } : {}) } as NewLead }))}
             />
-            </>
+                        <div style={{ padding: '18px 20px 0', fontFamily: 'var(--font-display)', fontSize: 15, fontWeight: 700, color: 'var(--ink)' }}>CRM files</div>
+
+            <div style={{ padding: '16px 20px 0' }}><ClientWelcomeCard leadId={selected.id} defaultTo={leadDetails[selected.id]?.email || selected.email} homework={leadDetails[selected.id]?.homeworkCompleted || []} /></div>
+            <div style={{ padding: '14px 20px 0' }}>
+              <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--ink)', marginBottom: 8 }}>Every file on this lead</div>
+              <AllFiles leadId={selected.id} reloadKey={leadFiles.files.length} />
+            </div>
+            <div style={{ padding: '18px 20px 0', fontSize: 12.5, fontWeight: 700, color: 'var(--ink)' }}>Add files by stage</div>
+            <LeadFilesTab leadId={selected.id} files={leadFiles.files} onChange={leadFiles.setFiles} stages={STAGES.map((s) => ({ key: s.key, name: s.name }))} currentStage={selected.stage} />
+                        </>
+          ) : detailTab === 'comms' ? (
+            <div className="lead-comms">
+              {/* Dec 4 sync (Edward): talking to the client happens all along, not only at Contact Attempted --
+                  every contact is logged here, with texting and emailing the client and the linked emails. */}
+              <FollowUpPanel
+                dealId={selected.id}
+                followUps={(selected.followUps as FollowUp[]) || []}
+                users={users}
+                onLogged={(followUps, assignee) => {
+                  setDeals((prev) => prev.map((d) => (d.id === selected.id
+                    ? { ...d, followUps, ...(assignee ? { assignee, assignedRole: 'PM', status: 'awaiting_pm' as const } : {}) }
+                    : d)));
+                  toast(assignee ? `Handed to ${assignee}` : 'Contact logged');
+                }}
+              />
+              <div style={{ padding: '14px 20px', display: 'grid', gap: 10 }}>
+                <TextClient entityType="lead" entityId={selected.id} phone={leadDetails[selected.id]?.phone || selected.phone}
+                  clientName={leadDetails[selected.id]?.goByName || leadDetails[selected.id]?.firstName || selected.client} projectTitle={selected.name} />
+                <ContactEmail email={leadDetails[selected.id]?.email || (selected as any).email} name={leadDetails[selected.id]?.goByName || selected.client} />
+                <LinkedMail entityType="lead" entityId={selected.id} />
+              </div>
+            </div>
           ) : detailTab === 'notes' ? (
             <>
             <div role="tablist" aria-label="Special actions" style={{ display: 'flex', gap: 6, padding: '12px 20px 0' }}>
@@ -1591,16 +1695,6 @@ export function Pipeline() {
               </div>
             </div>
             </>
-          ) : detailTab === 'files' ? (
-            <>
-            <div style={{ padding: '16px 20px 0' }}><ClientWelcomeCard leadId={selected.id} defaultTo={leadDetails[selected.id]?.email || selected.email} homework={leadDetails[selected.id]?.homeworkCompleted || []} /></div>
-            <div style={{ padding: '14px 20px 0' }}>
-              <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--ink)', marginBottom: 8 }}>Every file on this lead</div>
-              <AllFiles leadId={selected.id} reloadKey={leadFiles.files.length} />
-            </div>
-            <div style={{ padding: '18px 20px 0', fontSize: 12.5, fontWeight: 700, color: 'var(--ink)' }}>Add files by stage</div>
-            <LeadFilesTab leadId={selected.id} files={leadFiles.files} onChange={leadFiles.setFiles} stages={STAGES.map((s) => ({ key: s.key, name: s.name }))} currentStage={selected.stage} />
-            </>
           ) : detailTab === 'tasks' ? (
             <>
             <div role="tablist" aria-label="Special actions" style={{ display: 'flex', gap: 6, padding: '12px 20px 0' }}>
@@ -1609,7 +1703,7 @@ export function Pipeline() {
                   style={{ padding: '5px 12px', borderRadius: 999, border: '1px solid ' + (detailTab === k ? 'var(--forest)' : 'rgba(var(--rgb-shade), 0.12)'), background: detailTab === k ? 'var(--forest)' : 'var(--surface)', color: detailTab === k ? '#fff' : 'var(--body)', fontFamily: 'inherit', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>{label}</button>
               ))}
             </div>
-            <DealTasksPanel dealId={selected.id} dealName={selected.name} currentStageName={selectedStage.name} stages={STAGES.map((s) => s.name)} openTaskId={convertedTaskId} />
+            <DealTasksPanel dealId={selected.id} dealName={selected.name} currentStageName={selectedStage.name} stages={STAGES.map((s) => s.name)} openTaskId={convertedTaskId} addNonce={addTaskNonce} />
             </>
           ) : detailTab === 'contacts' ? (
             (() => {
@@ -1653,7 +1747,16 @@ export function Pipeline() {
             </div>
           ) : detailTab === 'overview' ? (
             <>
-              {selected.stage === 'initial_questions' ? (
+              {viewingPast && (
+                <div role="status" style={{ margin: '12px 20px 0', padding: '10px 12px', borderRadius: 10, background: shownStage!.colorBg, color: shownStage!.color, fontSize: 12.5, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <span style={{ flex: '1 1 200px' }}>Showing what was collected at <b>{shownStage!.name}</b>. The lead stays in <b>{selectedStage?.name}</b>.</span>
+                  <button type="button" className="ak-btn" style={{ height: 28 }} onClick={() => setViewStageKey(null)}>Back to {selectedStage?.name}</button>
+                  {STAGE_KEYS.indexOf(shownStage!.key) >= 0 && STAGE_KEYS.indexOf(shownStage!.key) < STAGE_KEYS.indexOf(selected.stage) && !blockedFor(selected.id, shownStage!.key) && (
+                    <button type="button" className="ak-btn" style={{ height: 28 }} onClick={() => { if (window.confirm(`Move ${selected.name} back to ${shownStage!.name}?`)) { moveBack(selected, { key: shownStage!.key, idx: STAGE_KEYS.indexOf(shownStage!.key), name: shownStage!.name }); setViewStageKey(null); } }}>Move the lead back here</button>
+                  )}
+                </div>
+              )}
+              {shownKey === 'initial_questions' ? (
                 (() => {
                   const ld = leadDetails[selected.id] || baseLead(selected);
                   const up = (k: keyof NewLead, v: string | string[]) => setLeadDetails((p) => {
@@ -1867,7 +1970,7 @@ export function Pipeline() {
                     </div>
                   );
                 })()
-              ) : selected.stage === 'virtual_ff' ? (
+              ) : shownKey === 'virtual_ff' ? (
                 <div style={{ padding: '14px 20px', borderBottom: '1px solid rgba(var(--rgb-shade), 0.06)', background: 'var(--mist)' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
                     <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#173326" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="M23 7l-7 5 7 5V7z" /><rect x={1} y={5} width={15} height={14} rx={2} ry={2} /></svg>
@@ -1965,7 +2068,7 @@ export function Pipeline() {
                       : 'Creates a real calendar event and invites the lead — no video link, no location. Logged to Activity.'}
                   </div>
                 </div>
-              ) : selected.stage === 'site_visit' ? (
+              ) : shownKey === 'site_visit' ? (
                 (() => {
                   const ld = leadDetails[selected.id];
                   const addr = leadAddress(ld);
@@ -1981,6 +2084,8 @@ export function Pipeline() {
                       <input type="datetime-local" value={visitWhen} onChange={(e) => setVisitWhen(e.target.value)} aria-label="Site visit date and time" style={{ ...inputStyle, marginBottom: 10 }} />
                       <div style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--muted)', marginBottom: 6 }}>Who's invited</div>
                       <SiteVisitGuests guests={visitGuests} onChange={setVisitGuests} lockedEmail={selected.email} />
+                      <div style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--muted)', margin: '12px 0 6px' }}>Agenda</div>
+                      <textarea value={visitAgenda ?? siteAgenda} onChange={(e) => setVisitAgenda(e.target.value)} rows={2} aria-label="Site visit agenda" style={{ ...inputStyle, resize: 'vertical' }} />
                       <div style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--muted)', margin: '12px 0 6px' }}>Preliminary info (optional)</div>
                       <textarea value={visitNotes} onChange={(e) => setVisitNotes(e.target.value)} rows={2} placeholder="Gate code, parking, what to bring…" aria-label="Preliminary info" style={{ ...inputStyle, resize: 'vertical' }} />
                       {(() => {
@@ -2006,10 +2111,10 @@ export function Pipeline() {
                     </div>
                   );
                 })()
-              ) : selected.stage === 'proposal' ? (
+              ) : shownKey === 'proposal' ? (
                 <ProposalPanel dealId={selected.id} dealName={selected.name} dealEmail={selected.email}
                   onAmountSaved={(value) => setDeals((prev) => prev.map((d) => (d.id === selected.id ? { ...d, value } : d)))} />
-              ) : selected.stage === 'project_fit' ? (
+              ) : shownKey === 'project_fit' ? (
                 (() => {
                   const sel = fitByDeal[selected.id] || {};
                   const score = scoreFor(scoringTemplate, sel);
@@ -2044,7 +2149,7 @@ export function Pipeline() {
                     </div>
                   );
                 })()
-              ) : selected.stage === 'contact_attempted' || selected.stage === 'new_lead' ? (
+              ) : shownKey === 'contact_attempted' || shownKey === 'new_lead' ? (
                 // While a lead is being chased, the chase is the useful thing
                 // to see — the client grid is mostly blanks at this point.
                 <FollowUpPanel
@@ -2120,7 +2225,7 @@ export function Pipeline() {
               })()}
 
               {/* Zoning Analysis — image uploads */}
-              {selected.stage === 'zoning' && (() => {
+              {shownKey === 'zoning' && (() => {
                 const imgs = parseImgs(leadDetails[selected.id]?.zoningImages);
                 return (
                   <div style={{ padding: '14px 20px', borderBottom: '1px solid rgba(var(--rgb-shade), 0.06)', background: 'var(--mist)' }}>
@@ -2145,7 +2250,7 @@ export function Pipeline() {
               })()}
 
               {/* Zoning Code Analysis — structured research form */}
-              {selected.stage === 'zoning' && (() => {
+              {shownKey === 'zoning' && (() => {
                 const za = parseZA(leadDetails[selected.id]?.zoningAnalysis);
                 return (
                   <div style={{ padding: '14px 20px', borderBottom: '1px solid rgba(var(--rgb-shade), 0.06)' }}>
@@ -2182,14 +2287,14 @@ export function Pipeline() {
               })()}
 
               {/* Files for the stage it's on (Site Visit photos, surveys, plans) */}
-              {(selected.stage === 'initial_questions' || selected.stage === 'virtual_ff') && (
+              {(shownKey === 'initial_questions' || shownKey === 'virtual_ff') && (
                 <div style={{ padding: '14px 20px 0' }}>
                   <ClientWelcomeCard leadId={selected.id} defaultTo={leadDetails[selected.id]?.email || selected.email} homework={leadDetails[selected.id]?.homeworkCompleted || []} />
                 </div>
               )}
               {selectedStage && (
                 <div style={{ paddingTop: 14, borderBottom: '1px solid rgba(var(--rgb-shade), 0.06)' }}>
-                  <LeadStageFiles leadId={selected.id} stage={selectedStage.key} stageName={selectedStage.name} files={leadFiles.files} onChange={leadFiles.setFiles} onShowAll={() => setDetailTab('files')} />
+                  <LeadStageFiles leadId={selected.id} stage={shownStage!.key} stageName={shownStage!.name} files={leadFiles.files} onChange={leadFiles.setFiles} onShowAll={() => setDetailTab('files')} />
                 </div>
               )}
 
@@ -2310,40 +2415,12 @@ export function Pipeline() {
             </>
           ) : (
             <div style={{ padding: '14px 20px' }}>
+              {/* Dec 4 sync (Edward): editing the lead lives here, with its details. */}
+              <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}><button type="button" className="ak-btn" onClick={() => openEdit(selected)}>Edit lead</button></div>
               {(() => {
                 const ld = leadDetails[selected.id];
-                const sections: { key: string; title: string; rows: [string, string, string?][] }[] = [
-                  { key: 'contact', title: '1. Contact', rows: [['Lead Name', selected.name], ['First Name', ld?.firstName || '', 'firstName'], ['Last Name', ld?.lastName || '', 'lastName'], ['Go-By Name', ld?.goByName || '', 'goByName'], ['Business / Project Name', ld?.businessName || '', 'businessName'], ['Pronouns', ld?.pronouns || '', 'pronouns'], ['Pronunciation', ld?.namePronunciation || '', 'namePronunciation'], ['Phone', selected.phone], ['Email', selected.email], ['Primary Point of Contact', ld?.primaryPointOfContact || '', 'primaryPointOfContact'], ['Preferred Contact Method', contactMatrixSummary(ld?.preferredContactMatrix) || ld?.preferredContactMethod || '', 'preferredContactMatrix'],
-                    ...(ld?.additionalContacts || []).flatMap((c, i) => ([
-                      [`Contact ${i + 2} — Name`, [c.firstName, c.lastName].filter(Boolean).join(' ') || c.goByName || '', 'additionalContacts'],
-                      [`Contact ${i + 2} — Phone`, c.phone || '', 'additionalContacts'],
-                      [`Contact ${i + 2} — Email`, c.email || '', 'additionalContacts'],
-                      [`Contact ${i + 2} — Preferred Contact Method`, c.preferredContactMethod || '', 'additionalContacts'],
-                    ] as [string, string, string?][])),
-                  ] },
-                  { key: 'source', title: '2. Source', rows: [['Lead Source', ld?.leadSource || selected.source || '', 'leadSource'], ['Referred By', ld?.leadSourceReferrerName || '', 'leadSourceReferrerName'], ['Referrer Phone', ld?.leadSourceReferrerPhone || '', 'leadSourceReferrerPhone'], ['Where It Was', ld?.leadSourceEventDetail || '', 'leadSourceEventDetail']] },
-                  { key: 'location', title: '3. Location', rows: [['Street Address', ld?.projectStreetAddress || '', 'projectStreetAddress'], ['Street Name', ld?.projectStreetName || '', 'projectStreetName'], ['City', ld?.projectCity || '', 'projectCity'], ['ZIP', ld?.projectZipCode || '', 'projectZipCode'], ['Address 2', ld?.projectAddress2 || '', 'projectAddress2'], ['Owner or Tenant', ld?.occupancyStatus || '', 'occupancyStatus'], ['County', ld?.countyLocation || '', 'countyLocation'], ['HOA', ld?.hasHOA || '', 'hasHOA'],
-                    ...(ld?.addresses?.businessMailing ? ([
-                      ['Business Mailing — Street', ld.addresses.businessMailing.street || '', 'addresses'],
-                      ['Business Mailing — Unit', ld.addresses.businessMailing.unit || '', 'addresses'],
-                      ['Business Mailing — City', ld.addresses.businessMailing.city || '', 'addresses'],
-                      ['Business Mailing — State', ld.addresses.businessMailing.state || '', 'addresses'],
-                      ['Business Mailing — ZIP', ld.addresses.businessMailing.zip || '', 'addresses'],
-                      ['Business Mailing — County', ld.addresses.businessMailing.county || '', 'addresses'],
-                    ] as [string, string, string?][]) : []),
-                  ] },
-                  { key: 'project', title: '4. Project', rows: [['Property Type', ld?.propertyType || '', 'propertyType'], ['Potential Project Type', ld?.potentialProjectType || '', 'potentialProjectType'], ['Contract Type', ld?.contractType || '', 'contractType'], ['Homework Completed', (ld?.homeworkCompleted || []).join(', '), 'homeworkCompleted'], ['Vision / Scope', ld?.projectVision || selected.notes || '', 'projectVision'], ['Website', ld?.website || '', 'website']] },
-                  { key: 'budget', title: '5. Budget & Timeline', rows: [['Reason for Project', ld?.reasonForProject || '', 'reasonForProject'], ['Budget Position', ld?.budgetPosition || '', 'budgetPosition'], ['Funding Status', ld?.fundingStatus || '', 'fundingStatus'], ['Desired Start', ld?.desiredStart || '', 'desiredStart'], ['Expected Duration', ld?.expectedDuration || '', 'expectedDuration'], ['Length of Ownership', ld?.expectedLengthOfOwnership || '', 'expectedLengthOfOwnership']] },
-                  { key: 'clientProfile', title: '6. Client Profile', rows: [['Decision Makers', ld?.decisionMakers || '', 'decisionMakers'], ['Client Personality', ld?.clientPersonality || '', 'clientPersonality']] },
-                ].map((s) => ({
-                  key: s.key,
-                  title: s.title,
-                  rows: [
-                    ...s.rows.filter(([, val]) => val && String(val).trim()),
-                    ...(ld?.sectionNotes?.[s.key] ? [['Notes', ld.sectionNotes[s.key, 'sectionNotes']]] : []),
-                    ...(ld?.sectionCustomFields?.[s.key] || []).filter((f) => f.label || f.value).map((f) => [f.label || 'Custom field', f.value || '', 'sectionCustomFields']),
-                  ] as [string, string, string?][],
-                })).filter((s) => s.rows.length > 0);
+                // Dec 4: the client's contact and profile moved to the Client tab.
+                const sections = leadSections(selected).filter((x) => !CLIENT_SECTIONS.includes(x.key));
                 if (sections.length === 0) return <div style={{ fontSize: 12, color: 'var(--c-9aa39d)', fontStyle: 'italic' }}>No additional details captured yet. Use "Edit Lead" to complete the intake form.</div>;
                 return <LeadFullDetails leadId={selected.id} stamp={ld?.updatedAt} sections={sections} />;
               })()}
@@ -2427,16 +2504,9 @@ export function Pipeline() {
                   Converted — open project #{selected.convertedProjectId}
                 </div>
               )}
-              <div style={{ flex: '1 1 100%', display: 'flex', justifyContent: 'center' }}>
-                <TextClient entityType="lead" entityId={selected.id} phone={leadDetails[selected.id]?.phone || selected.phone}
-                  clientName={leadDetails[selected.id]?.goByName || leadDetails[selected.id]?.firstName || selected.client} projectTitle={selected.name} />
-              </div>
-              <div style={{ flex: '1 1 100%' }}><ContactEmail email={leadDetails[selected.id]?.email || (selected as any).email} name={leadDetails[selected.id]?.goByName || selected.client} /></div>
-              <div style={{ flex: '1 1 100%' }}><LinkedMail entityType="lead" entityId={selected.id} /></div>
               {/* Nov 23 ("organize buttons"): Edit shown, the rest under More ▾. */}
               <div style={{ flex: '1 1 100%', display: 'flex', justifyContent: 'flex-end' }}>
                 <ButtonBar
-                  primary={<button type="button" className="ak-btn" onClick={() => openEdit(selected)}>Edit lead</button>}
                   items={[
                     { label: `← Back to ${prevStageFor(selected)?.name || ''}`, title: 'Move this lead back a stage', hidden: !(prevStageFor(selected) && selected.stage !== 'referred_monitoring'), onClick: () => moveBack(selected, prevStageFor(selected)) },
                     { label: selected.archived ? 'Restore from archive' : 'Archive', hidden: !(selectedStage.isHold || selectedStage.isClosed), onClick: () => archiveDeal(selected, !selected.archived) },

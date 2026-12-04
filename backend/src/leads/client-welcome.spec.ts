@@ -1,6 +1,6 @@
 import { ClientWelcomeService, intakeSummary } from './client-welcome.service';
 
-function setup() {
+function setup(template = '') {
   const fileRows: any[] = [];
   const files = {
     findOneBy: async (w: any) => fileRows.find((r) => r.leadId === w.leadId) ?? null,
@@ -19,7 +19,7 @@ function setup() {
   const attachments = { upload: async (fs: any[]) => fs.map((f, i) => { const a = { id: 'a' + (uploaded.length + i), name: f.originalname, kind: 'drive', uploadedAt: '2026-09-26T10:00:00Z' }; uploaded.push(a); return a; }) };
   const sent: any[] = [];
   const google = { isConnected: async () => true, sendMail: async (m: any) => { sent.push(m); return {}; } };
-  const settings = { jwtSecret: async () => 'test-secret', baseUrl: async () => 'https://app.test', getMany: async () => ({}), get: async () => '' };
+  const settings = { jwtSecret: async () => 'test-secret', baseUrl: async () => 'https://app.test', getMany: async () => ({}), get: async (k: string) => (k === 'pipeline.welcomeEmail' ? template : '') };
   const service = new ClientWelcomeService(files as any, leads as any, users as any, attachments as any, google as any, settings as any);
   return { service, sent, fileRows };
 }
@@ -37,9 +37,26 @@ describe('client welcome email + upload link (F11)', () => {
     expect(sent[0].html).toContain('Kitchen remodel');
     expect(sent[0].html).not.toContain('N/A');
     expect(sent[0].html).toContain('&lt;b&gt;between&lt;/b&gt;');
-    expect(sent[0].html).toContain('<li>As-Builts</li>');
+    expect(sent[0].html).toContain('<b>As-Builts</b>');
+    expect(sent[0].html).toContain('Drawings of the property as it stands today');
+    expect(sent[0].html).toContain('works for 30 days');
     expect(out.url).toMatch(/^https:\/\/app\.test\/upload\?token=/);
     expect(out).toMatchObject({ linkLive: true, sentTo: 'maria@client.test', sentBy: 'Astrid Rivas', items: ['As-Builts', 'Survey'] });
+  });
+
+  it('uses the office’s own template: subject, intro, document explanations, closing (Dec 4)', async () => {
+    const { service, sent } = setup(JSON.stringify({
+      subject: 'Documents for {project}', intro: 'Here is what we need.', documentsHeading: 'Please send',
+      definitions: { 'as-builts': 'Plans of the house as built — not the original design.', Survey: '' }, moreDocuments: '', closing: 'Thanks! The link lasts {days} days.',
+    }));
+    await service.send('PL-7', { note: '' }, actor);
+    expect(sent[0].subject).toBe('Documents for Aquino Kitchen');
+    expect(sent[0].html).toContain('Here is what we need.');
+    expect(sent[0].html).toContain('Please send');
+    expect(sent[0].html).toContain('Plans of the house as built — not the original design.');
+    expect(sent[0].html).toContain('<b>Survey</b></li>');
+    expect(sent[0].html).toContain('Thanks! The link lasts 30 days.');
+    expect(sent[0].html).not.toContain('Anything else you have');
   });
 
   it('the page shows the project and what was asked for; uploads are filed under the item', async () => {

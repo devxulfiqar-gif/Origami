@@ -1,3 +1,4 @@
+import { publicRfis } from '../rfis/rfi-privacy';
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -55,7 +56,7 @@ export class DailyReportSummaryService {
     const [project, tasks, rfis, cos] = await Promise.all([
       this.projects.findOneBy({ id: projectId }),
       this.tasks.find({ where: { projectId } }),
-      this.rfis.find({ where: { projectId } }),
+      this.rfis.find({ where: { projectId } }).then(publicRfis), // Dec 4: not private RFIs
       this.cos.find({ where: { projectId } }),
     ]);
 

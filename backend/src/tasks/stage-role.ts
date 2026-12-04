@@ -1,4 +1,4 @@
-import { STAGES } from '../seed-data/pipeline';
+import { stageOfSection, type PipelineConfig } from '../pipeline/pipeline-config';
 
 /**
  * Nov 19 (Edward: "we still need to assign roles at CRM ... so that as this
@@ -9,12 +9,12 @@ import { STAGES } from '../seed-data/pipeline';
  */
 const ROLE_OF: Record<string, string> = { PC: 'projectCoordinator', PM: 'projectManager' };
 
-export function stageRoleKey(labels: string[] | null | undefined): string | null {
+export function stageRoleKey(labels: string[] | null | undefined, cfg?: Pick<PipelineConfig, 'stageNames' | 'stageOwners'> | null): string | null {
   const section = (labels || []).find((l) => /^section:/i.test(String(l)));
   if (!section) return null;
-  const name = section.slice('section:'.length).trim().toLowerCase();
-  const stage = STAGES.find((s) => s.name.toLowerCase() === name || s.key === name);
-  return stage ? ROLE_OF[stage.owner] || null : null;
+  // Dec 4: a renamed stage, or one handed to the other role, is found by its key, either name, and its owner today.
+  const stage = stageOfSection(section.slice('section:'.length), cfg);
+  return stage ? ROLE_OF[cfg?.stageOwners?.[stage.key] || stage.owner] || null : null;
 }
 
 export const roleLabel = (key: string) => (key === 'projectCoordinator' ? 'Project Coordinator' : key === 'projectManager' ? 'Project Manager' : key);

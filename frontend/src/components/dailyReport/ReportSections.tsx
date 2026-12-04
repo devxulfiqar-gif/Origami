@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import {
-  AUTHORITIES, DELIVERY_CONDITIONS, NO_WORK_REASONS, OPS_DELAYS, OUTCOMES, STOP_BY, VISITOR_TYPES, equipmentFormDone, equipmentHours, isRowCarried, rowId, transmittalDone,
+  AUTHORITIES, DELIVERY_CONDITIONS, linesOf, type DeliveryLine, NO_WORK_REASONS, OPS_DELAYS, OUTCOMES, STOP_BY, VISITOR_TYPES, equipmentFormDone, equipmentHours, isRowCarried, rowId, transmittalDone,
   type Delay, type DeliveryRow, type EquipmentRow, type FileRef, type InspectionRequest, type OpsKey, type Sections, type YesNo,
 } from '../../data/dailyReport';
 import {
@@ -415,27 +415,41 @@ export function DeliveriesSection({ s, set, na, convert, upload, contractors, ba
               <div style={{ flex: '1 1 150px' }}><Label>Received by</Label><input disabled={!editable} value={r.receivedBy || ''} onChange={(e) => setRow(r.id, { receivedBy: e.target.value })} style={input} /></div>
               <RemoveRow onClick={() => setD({ rows: d.rows.filter((x) => x.id !== r.id) })} label="Remove delivery" />
             </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'flex-end' }}>
-              <div style={{ flex: '3 1 240px' }}><Label>Items delivered</Label><textarea disabled={!editable} value={r.items || ''} onChange={(e) => setRow(r.id, { items: e.target.value })} rows={2} placeholder="e.g. 40 sheets 3/4 ply, 2 pallets 2x6x16" style={area} /></div>
-              <div style={{ flex: '0 1 100px' }}><Label>Quantity</Label><input type="number" min={0} disabled={!editable} value={r.qty ?? ''} onChange={(e) => setRow(r.id, { qty: e.target.value === '' ? '' : Math.max(0, Number(e.target.value)) })} style={input} /></div>
-            </div>
-            <div>
-              <Label>Condition on arrival</Label>
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                {DELIVERY_CONDITIONS.map(([k, l]) => (
-                  <button key={k} type="button" disabled={!editable} onClick={() => setRow(r.id, { condition: r.condition === k ? '' : k })} style={pill(r.condition === k, !editable)}>{l}</button>
-                ))}
-              </div>
-            </div>
-            <div><Label>Notes</Label><textarea disabled={!editable} value={r.notes || ''} onChange={(e) => setRow(r.id, { notes: e.target.value })} rows={2} style={area} /></div>
-            {(r.condition === 'damaged' || r.condition === 'short') && (
-              <ConvertButton taskId={r.taskId} text={[r.items, r.notes].filter(Boolean).join('\n') || `${r.condition === 'damaged' ? 'Damaged' : 'Short'} delivery`}
-                onConvert={(t) => convert(`${r.condition === 'damaged' ? 'Damaged' : 'Short'} delivery${r.supplier ? ` — ${r.supplier}` : ''}${r.poRef ? ` (${r.poRef})` : ''}`, t)}
-                onDone={(id) => setRow(r.id, { taskId: id })} />
-            )}
-            <div><Label>Photo of the ticket or the delivery</Label>
-              <Attachments files={r.photo ? [r.photo] : []} onChange={(f) => setRow(r.id, { photo: f[f.length - 1] || null })} upload={upload} label={r.photo ? 'Replace photo' : '+ Attach photo'} />
-            </div>
+            {/* Dec 4 sync (Edward): each item on its own line -- item, quantity, condition, note, photo -- then "+ Add item". */}
+            {(() => {
+              const lines = linesOf(r);
+              const setLines = (next: DeliveryLine[]) => setRow(r.id, { lines: next, items: undefined, qty: undefined, condition: undefined, photo: next[0]?.photo ?? null });
+              const setLine = (id: string, p: Partial<DeliveryLine>) => setLines(lines.map((l) => (l.id === id ? { ...l, ...p } : l)));
+              const bad = lines.filter((l) => l.condition === 'damaged' || l.condition === 'short');
+              return (
+                <div style={{ display: 'grid', gap: 8 }}>
+                  <Label hint="One line per item: e.g. Windows · 10 · Good, then Sliding doors · 3">Items delivered</Label>
+                  {lines.map((l, i) => (
+                    <div key={l.id} className="dr-line" style={{ display: 'grid', gap: 8, padding: 10, borderRadius: 10, background: 'var(--panel)' }}>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'flex-end' }}>
+                        <div style={{ flex: '3 1 180px' }}><Label>Item {lines.length > 1 ? i + 1 : ''}</Label><input aria-label={`Item ${i + 1}`} disabled={!editable} value={l.item || ''} onChange={(e) => setLine(l.id, { item: e.target.value })} placeholder="e.g. Windows" style={input} /></div>
+                        <div style={{ flex: '0 1 90px' }}><Label>Quantity</Label><input aria-label={`Quantity ${i + 1}`} type="number" min={0} disabled={!editable} value={l.qty ?? ''} onChange={(e) => setLine(l.id, { qty: e.target.value === '' ? '' : Math.max(0, Number(e.target.value)) })} style={input} /></div>
+                        {lines.length > 1 && editable && <RemoveRow onClick={() => setLines(lines.filter((x) => x.id !== l.id))} label="Remove item" />}
+                      </div>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }} role="group" aria-label={`Condition of item ${i + 1}`}>
+                        {DELIVERY_CONDITIONS.map(([k, lbl]) => (
+                          <button key={k} type="button" disabled={!editable} onClick={() => setLine(l.id, { condition: l.condition === k ? '' : k })} style={pill(l.condition === k, !editable)}>{lbl}</button>
+                        ))}
+                      </div>
+                      <input aria-label={`Note for item ${i + 1}`} disabled={!editable} value={l.notes || ''} onChange={(e) => setLine(l.id, { notes: e.target.value })} placeholder="Note (optional)" style={input} />
+                      <Attachments files={l.photo ? [l.photo] : []} onChange={(f) => setLine(l.id, { photo: f[f.length - 1] || null })} upload={upload} label={l.photo ? 'Replace photo' : '+ Photo of this item'} />
+                    </div>
+                  ))}
+                  {editable && <AddRow onClick={() => setLines([...lines, { id: rowId() }])}>+ Add item</AddRow>}
+                  {bad.length > 0 && (
+                    <ConvertButton taskId={r.taskId} text={[...bad.map((l) => `${l.item || 'Item'}${l.qty !== '' && l.qty != null ? ` × ${l.qty}` : ''} — ${l.condition === 'damaged' ? 'damaged' : 'short'}${l.notes ? `: ${l.notes}` : ''}`), r.notes].filter(Boolean).join('\n')}
+                      onConvert={(t) => convert(`${bad.some((l) => l.condition === 'damaged') ? 'Damaged' : 'Short'} delivery${r.supplier ? ` — ${r.supplier}` : ''}${r.poRef ? ` (${r.poRef})` : ''}`, t)}
+                      onDone={(id) => setRow(r.id, { taskId: id })} />
+                  )}
+                </div>
+              );
+            })()}
+            <div><Label>Notes about this delivery</Label><textarea disabled={!editable} value={r.notes || ''} onChange={(e) => setRow(r.id, { notes: e.target.value })} rows={2} style={area} /></div>
           </div>
         </Carry>
       ))}

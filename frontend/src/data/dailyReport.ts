@@ -101,6 +101,15 @@ export interface NoteRow { id: string; text?: string; taskId?: string }
 export interface DeliveryRow {
   id: string; contractorId?: string; supplier?: string; poRef?: string; items?: string; qty?: number | '';
   receivedBy?: string; condition?: 'good' | 'damaged' | 'short' | ''; notes?: string; photo?: FileRef | null; taskId?: string;
+  /** Dec 4 sync: each item on its own line -- windows · 10 · good · note · photo, then the next item. */
+  lines?: DeliveryLine[];
+}
+export interface DeliveryLine { id: string; item?: string; qty?: number | ''; condition?: 'good' | 'damaged' | 'short' | ''; notes?: string; photo?: FileRef | null }
+/** A delivery's item lines; one saved before Dec 4 reads its single items / quantity / condition / photo as one line. */
+export function linesOf(r: DeliveryRow): DeliveryLine[] {
+  if (r.lines?.length) return r.lines;
+  if (r.items || (r.qty !== '' && r.qty != null) || r.condition || r.photo) return [{ id: r.id + '-1', item: r.items || '', qty: r.qty ?? '', condition: r.condition || '', notes: '', photo: r.photo || null }];
+  return [{ id: r.id + '-1' }];
 }
 /** VIII. One piece of equipment on the utilization form. */
 export interface EquipmentRow {
@@ -187,7 +196,9 @@ export function templateOf(s: Sections): Sections {
 
 // ------------------------------------------------------------------ VII / VIII forms
 
-const filled = (r: object) => Object.entries(r).some(([k, v]) => k !== 'id' && v !== '' && v != null && !(Array.isArray(v) && !v.length));
+const filled = (r: object): boolean => Object.entries(r).some(([k, v]) => k !== 'id' && v !== '' && v != null && !(Array.isArray(v) && !v.length)
+  // Dec 4: a delivery's item lines count only when one has something in it.
+  && !(k === 'lines' && Array.isArray(v) && !v.some((l) => l && typeof l === 'object' && filled(l))));
 /** The transmittal counts as done once a delivery is written up or a signed copy is attached. */
 export const transmittalDone = (d: Sections['deliveries']) => d.rows.some(filled) || d.files.length > 0;
 /** Same for the Equipment Utilization form. */

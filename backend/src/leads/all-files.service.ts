@@ -1,3 +1,4 @@
+import { publicRfis } from '../rfis/rfi-privacy';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -82,7 +83,7 @@ export class AllFilesService {
     if (project) {
       const [tasks, phases, rfis, rooms] = await Promise.all([
         this.boardTasks.find({ where: { projectId: project.id } }), this.phases.find({ where: { projectId: project.id } }),
-        this.rfis.find({ where: { projectId: project.id } }), this.fileRoom.find({ where: { projectId: project.id } }),
+        this.rfis.find({ where: { projectId: project.id } }).then(publicRfis), this.fileRoom.find({ where: { projectId: project.id } }),
       ]);
       const phaseName = new Map(phases.map((p) => [p.id, p.name]));
       for (const t of tasks) {

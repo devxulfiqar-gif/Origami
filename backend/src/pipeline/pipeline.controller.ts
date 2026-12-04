@@ -8,6 +8,9 @@ import { AuthService } from '../auth/auth.service';
 import { CreateDealDto } from './dto/create-deal.dto';
 import { Perm, ManageWrites } from '../auth/guards/perm.guard';
 import { ClientContactScope } from '../auth/client-contact.interceptor';
+import { BadRequestException } from '@nestjs/common';
+import { SettingsService } from '../settings/settings.service';
+import { CONFIG_KEYS, cleanConfig, readConfig } from './pipeline-config';
 
 @Tiers('internal')
 @Perm('pipeline', 'crm_holding')
@@ -19,6 +22,7 @@ export class PipelineController {
     private readonly pipelineService: PipelineService,
     private readonly auth: AuthService,
     private readonly access: ProjectAccessService,
+    private readonly settings: SettingsService,
   ) {}
 
   /** "Assigned projects" holds for CRM too (Nov 3 sync): only leads tied to the caller's projects or to them. */
@@ -43,6 +47,27 @@ export class PipelineController {
   applyTeamBackfill(@Body() body: { confirm?: boolean }, @Claims() claims?: SessionClaims | null) {
     if (claims?.roleKey !== 'admin') throw new ForbiddenException('Administrators only.');
     return this.pipelineService.applyTeamBackfill(body?.confirm === true);
+  }
+
+  /** Dec 4: the CRM stage settings -- names, owners, response times, default agenda. Everyone on the CRM reads them. */
+  @Get('config')
+  async config() {
+    const keys = Object.values(CONFIG_KEYS);
+    const vals = await Promise.all(keys.map((k) => this.settings.get(k).catch(() => null)));
+    return readConfig(Object.fromEntries(keys.map((k, i) => [k, vals[i]])));
+  }
+
+  /** Changed by an administrator or a principal (I1 / I2) -- no developer needed. */
+  @Put('config')
+  async setConfig(@Body() body: Record<string, unknown>, @Claims() claims?: SessionClaims | null) {
+    if (!['admin', 'principal'].includes(String(claims?.roleKey || ''))) throw new ForbiddenException('Only an administrator or a principal changes the CRM stages.');
+    let clean;
+    try { clean = cleanConfig(body || {}); } catch (e) { throw new BadRequestException((e as Error).message); }
+    for (const [k, v] of Object.entries(clean)) {
+      const key = CONFIG_KEYS[k as keyof typeof CONFIG_KEYS];
+      await this.settings.set(key, v === null ? '' : typeof v === 'string' ? v : JSON.stringify(v));
+    }
+    return this.config();
   }
 
   @Get('stages')

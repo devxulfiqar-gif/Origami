@@ -1,3 +1,4 @@
+import { canSeeRfi } from '../rfis/rfi-privacy';
 import { Controller, Get, Optional, Query } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
@@ -42,7 +43,7 @@ export class DashboardController {
     const log = onMyProjects(scopeTasks(logAll, claims), await this.access.allowedNames(claims), claims!);
     const ids = [...new Set(board.map((t: any) => t.projectId).filter((x: any) => x != null))] as number[];
     const names = new Map((ids.length ? await this.projects.find({ where: { id: In(ids) }, select: { id: true, name: true } }) : []).map((p) => [p.id, p.name]));
-    const rfis = this.rfis && (await this.access.canView(claims, 'rfis')) ? await this.access.filter(claims, await this.rfis.find({ where: { status: In(['draft', 'open', 'answered']) } as any }), (r) => r.projectId) : [];
+    const rfis = this.rfis && (await this.access.canView(claims, 'rfis')) ? await this.access.filter(claims, (await this.rfis.find({ where: { status: In(['draft', 'open', 'answered']) } as any })).filter((r) => canSeeRfi(r, { id: claims?.sub, roleKey: claims?.roleKey })), (r) => r.projectId) : [];
     const me = this.users && claims?.sub ? await this.users.findOneBy({ id: claims.sub }) : null;
     const day = /^\d{4}-\d{2}-\d{2}$/.test(today || '') ? today! : localToday();
     return todayPanel(board as any[], log as any[], rfis as any, { id: claims?.sub || '', email: me?.email || claims?.email || '', altEmails: (me as any)?.altEmails || [], name: (claims?.name || '').trim() }, {

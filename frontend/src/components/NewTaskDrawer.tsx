@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { taskHeadline } from '../data/tasks';
-import { useLogStatuses } from '../data/logStatuses';
 import { api } from '../api';
 import { useLinkTargets } from '../data/linkTargets';
 import { LeadSelect } from './LeadSelect';
@@ -48,7 +47,6 @@ export function NewTaskDrawer({
   defaultDueDate?: string;
   defaultDueTime?: string;
 }) {
-  const statuses = useLogStatuses();
   const { toast, users } = useApp();
   const [nt, setNt] = useState<NewTask>(() => ({ ...blank(
     fixedProject?.id || '',
@@ -103,7 +101,8 @@ export function NewTaskDrawer({
           </>
           )}
           <Fld label="Topic Type"><select value={nt.topicType} onChange={(e) => setNt({ ...nt, topicType: e.target.value })} style={inputStyle}>{['Task', 'FYI', 'Observation', 'Decision', 'RFI'].map((o) => <option key={o}>{o}</option>)}</select></Fld>
-          <Fld label="Status"><select value={nt.status} onChange={(e) => setNt({ ...nt, status: e.target.value })} style={inputStyle}>{statuses.map((s) => s.name).map((o) => <option key={o}>{o}</option>)}</select></Fld>
+          {/* Dec 4 sync (Edward): every new task starts in To Do, and moves to Assigned once someone is assigned -- no status to pick here. */}
+          <Fld label="Status"><div style={{ ...inputStyle, background: 'var(--mist)', color: 'var(--body)' }} title="Changes from the task once work starts">{nt.assignedTo ? 'Assigned' : 'To Do'}</div></Fld>
           {!fixedProject && (
             <Fld label="Meeting Type"><select value={nt.meetingType} onChange={(e) => setNt({ ...nt, meetingType: e.target.value })} style={inputStyle}>{['Internal', 'Owner', 'Subcontractor'].map((o) => <option key={o}>{o}</option>)}</select></Fld>
           )}

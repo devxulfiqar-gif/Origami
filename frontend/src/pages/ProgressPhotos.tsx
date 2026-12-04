@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { ButtonBar } from '../components/ButtonBar';
 import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
-import { api } from '../api';
+import { api, type UploadProgress } from '../api';
+import { UploadProgressBar } from '../components/UploadProgressBar';
 import { useApp } from '../AppContext';
 import { AkPage, AkSeg, AkStats, akToday } from '../components/ActionKit';
 import { Drawer } from '../components/manpowerUi';
@@ -289,6 +290,7 @@ function Upload({ projectId, cats, defaultTrack, defaultCategory, onClose, onDon
   const [busy, setBusy] = useState(false);
   // Optionally, a progress update for the same category alongside the photos.
   const [prog, setProg] = useState<{ on: boolean; percent: number; description: string }>({ on: false, percent: 50, description: '' });
+  const [progress, setProgress] = useState<UploadProgress | null>(null);
   useEffect(() => () => files.forEach((f) => URL.revokeObjectURL(f.url)), [files]);
   const add = async (list: FileList | null) => {
     const picked = Array.from(list || []).filter((f) => f.type.startsWith('image/') || /\.(heic|heif)$/i.test(f.name));
@@ -299,14 +301,19 @@ function Upload({ projectId, cats, defaultTrack, defaultCategory, onClose, onDon
     if (!files.length || !meta.category) return;
     setBusy(true);
     try {
-      const r = await api.progressPhotos.upload(projectId, files.map((f) => f.file), { ...meta, takenOn: files[0].date }, files.map((f) => f.date));
+      const total = files.reduce((n, f) => n + f.file.size, 0);
+      setProgress({ sent: 0, total, file: files.length === 1 ? files[0].file.name : `${files.length} photos`, done: 0, count: files.length });
+      const r = await api.progressPhotos.upload(projectId, files.map((f) => f.file), { ...meta, takenOn: files[0].date }, files.map((f) => f.date),
+        (sent) => setProgress((p) => (p ? { ...p, sent: Math.min(total, sent) } : p)));
       if (prog.on) await api.progressPhotos.addNote({ projectId, track: meta.track, category: meta.category, percent: prog.percent, description: prog.description, date: files.map((f) => f.date).sort().pop(), clientVisible: meta.clientVisible });
       toast(`${r.uploaded} photo${r.uploaded === 1 ? '' : 's'} added to ${meta.category}${prog.on ? ` · progress ${prog.percent}%` : ''}`);
       onDone();
     } catch (e) { toast('⚠ ' + ((e as Error).message || 'Upload failed')); }
-    finally { setBusy(false); }
+    finally { setBusy(false); setProgress(null); }
   };
   return (
+    <>
+    {progress && <UploadProgressBar p={progress} />}
     <Drawer title="Add progress photos" subtitle="Up to 20 at a time. Each photo keeps the date it was taken (from the camera) — change it if needed." width={560} onClose={onClose}
       footer={<div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
         <button type="button" className="ak-btn" onClick={onClose}>Cancel</button>
@@ -340,6 +347,7 @@ function Upload({ projectId, cats, defaultTrack, defaultCategory, onClose, onDon
         </div>
       </div>
     </Drawer>
+    </>
   );
 }
 
@@ -351,7 +359,10 @@ function Viewer({ photo, cats, canManage, onPrev, onNext, onClose, onChanged, on
   const { toast } = useApp();
   const [meta, setMeta] = useState<Meta>({ track: photo.track, category: photo.category, area: photo.area, caption: photo.caption, clientVisible: photo.clientVisible, takenOn: photo.takenOn });
   const [busy, setBusy] = useState(false);
-  useEffect(() => setMeta({ track: photo.track, category: photo.category, area: photo.area, caption: photo.caption, clientVisible: photo.clientVisible, takenOn: photo.takenOn }), [photo.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Dec 4 sync (Edward: "image 36"): the photo's file name, editable.
+  const baseName = (n: string) => n.replace(/\.[a-z0-9]{2,5}$/i, '');
+  const [name, setName] = useState(baseName(photo.name || ''));
+  useEffect(() => { setMeta({ track: photo.track, category: photo.category, area: photo.area, caption: photo.caption, clientVisible: photo.clientVisible, takenOn: photo.takenOn }); setName(baseName(photo.name || '')); }, [photo.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.closest?.('input, textarea, select')) return;
@@ -360,10 +371,11 @@ function Viewer({ photo, cats, canManage, onPrev, onNext, onClose, onChanged, on
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   }, [onClose, onPrev, onNext]);
-  const dirty = meta.track !== photo.track || meta.category !== photo.category || meta.area !== photo.area || meta.caption !== photo.caption || meta.clientVisible !== photo.clientVisible || meta.takenOn !== photo.takenOn;
+  const renamed = !!name.trim() && name.trim() !== baseName(photo.name || '');
+  const dirty = renamed || meta.track !== photo.track || meta.category !== photo.category || meta.area !== photo.area || meta.caption !== photo.caption || meta.clientVisible !== photo.clientVisible || meta.takenOn !== photo.takenOn;
   const save = async () => {
     setBusy(true);
-    try { onChanged(await api.progressPhotos.update(photo.id, { ...meta })); toast('Photo saved'); }
+    try { onChanged(await api.progressPhotos.update(photo.id, { ...meta, ...(renamed ? { name: name.trim() } : {}) })); toast('Photo saved'); }
     catch (e) { toast('⚠ ' + ((e as Error).message || 'Not saved')); }
     finally { setBusy(false); }
   };
@@ -390,6 +402,13 @@ function Viewer({ photo, cats, canManage, onPrev, onNext, onClose, onChanged, on
           </div>
           <button type="button" className="ak-btn" style={{ height: 32 }} onClick={onClose} aria-label="Close">✕</button>
         </div>
+        {canManage && (
+          <label style={{ display: 'grid', gap: 4, fontSize: 11, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.06em' }}>
+            File name
+            <input aria-label="File name" value={name} onChange={(e) => setName(e.target.value)} maxLength={140}
+              style={{ padding: '8px 10px', borderRadius: 9, border: '1px solid rgba(var(--rgb-shade), .14)', font: 'inherit', fontSize: 13, textTransform: 'none', letterSpacing: 0, fontWeight: 500, color: 'var(--ink)', background: 'var(--surface)' }} />
+          </label>
+        )}
         {canManage ? <MetaFields meta={meta} set={setMeta} cats={cats} withDate /> : (
           <div style={{ fontSize: 13, color: 'var(--body)', lineHeight: 1.6 }}>{[photo.area, photo.caption].filter(Boolean).join(' — ') || 'No caption'}</div>
         )}

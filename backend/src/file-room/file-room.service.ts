@@ -76,6 +76,9 @@ const BLOCKED_EXTENSIONS = [
 
 export const MAX_FILE_BYTES = 100 * 1024 * 1024;
 export const MAX_FILES_PER_UPLOAD = 20;
+/** Dec 4: big files go up in pieces (startChunked / putChunk) -- up to 2 GB, 8 MB a piece (Drive wants multiples of 256 KB). */
+export const MAX_CHUNKED_BYTES = 2 * 1024 * 1024 * 1024;
+export const CHUNK_BYTES = 8 * 1024 * 1024;
 
 const pathOf = (f: FileRoomFileEntity) => (f.folderPath ?? []).join('>');
 
@@ -428,34 +431,8 @@ export class FileRoomService {
         buffer: file.buffer,
         parentId,
       });
-
-      // Same name, same folder → a new revision of that document.
-      const sibling = photo ? undefined : inFolder.find((f) => f.name === file.originalname);
-      const groupId = sibling ? sibling.groupId || subId('grp') : null;
-      if (sibling && groupId) {
-        await this.files.update({ groupId }, { isLatest: false });
-        if (!sibling.groupId) await this.files.update({ id: sibling.id }, { groupId, isLatest: false });
-      }
-
-      const row = this.files.create({
-        id: subId('fr'),
-        projectId,
-        folderPath,
-        // Nov 17: a new revision keeps its document's tag; otherwise the build set is for the client, the rest internal.
-        access: sibling?.access ?? (await this.defaultAccess(projectId, folderPath)),
-        name: fileName,
-        ext: extOf(fileName),
-        size: drive.size ? Number(drive.size) : file.size,
-        mimeType: drive.mimeType || file.mimetype,
-        driveId: drive.id,
-        uploadedBy: actor.name,
-        uploadedById: actor.id,
-        updatedAt: new Date().toISOString(),
-        groupId: groupId ?? undefined,
-        isLatest: true,
-        previewState: 'pending',
-      } as Partial<FileRoomFileEntity>);
-      saved.push(await this.files.save(row));
+      const row = await this.record(projectId, folderPath, { originalname: file.originalname, mimetype: file.mimetype, size: file.size }, fileName, photo, drive, actor, inFolder);
+      saved.push(row);
       existing.push(row);
       this.log.log(`Stored ${fileName} in ${[name, ...folderPath].join('/')}`);
     }
@@ -463,6 +440,86 @@ export class FileRoomService {
     void this.previews?.tick().catch(() => undefined);
     return saved.map((f) => this.hydrate(f));
   }
+
+  /** The File Room row for a file now in Drive: a new revision of a same-named document, or a new file. */
+  private async record(projectId: number, folderPath: string[], file: { originalname: string; mimetype: string; size: number }, fileName: string, photo: boolean,
+    drive: { id: string; size?: string | number; mimeType?: string }, actor: UploadActor, inFolder: FileRoomFileEntity[]) {
+    // Same name, same folder → a new revision of that document.
+    const sibling = photo ? undefined : inFolder.find((f) => f.name === file.originalname);
+    const groupId = sibling ? sibling.groupId || subId('grp') : null;
+    if (sibling && groupId) {
+      await this.files.update({ groupId }, { isLatest: false });
+      if (!sibling.groupId) await this.files.update({ id: sibling.id }, { groupId, isLatest: false });
+    }
+    const row = this.files.create({
+      id: subId('fr'),
+      projectId,
+      folderPath,
+      // Nov 17: a new revision keeps its document's tag; otherwise the build set is for the client, the rest internal.
+      access: sibling?.access ?? (await this.defaultAccess(projectId, folderPath)),
+      name: fileName,
+      ext: extOf(fileName),
+      size: drive.size ? Number(drive.size) : file.size,
+      mimeType: drive.mimeType || file.mimetype,
+      driveId: drive.id,
+      uploadedBy: actor.name,
+      uploadedById: actor.id,
+      updatedAt: new Date().toISOString(),
+      groupId: groupId ?? undefined,
+      isLatest: true,
+      previewState: 'pending',
+    } as Partial<FileRoomFileEntity>);
+    return this.files.save(row);
+  }
+
+  // ---------------------------------------------------------------- Dec 4: large files, a piece at a time
+  /**
+   * Edward (Dec 4 sync): construction drawings of 230 MB+ failed. They now go
+   * up in 8 MB pieces through a resumable Drive upload: no request holds the
+   * whole file or runs long, and the browser shows progress as each piece lands.
+   */
+  private chunked = new Map<string, { id: string; session: string; projectId: number; folderPath: string[]; originalname: string; fileName: string; mimetype: string; size: number; photo: boolean; received: number; actorId?: string; at: number }>();
+
+  async startChunked(projectId: number, folderPath: string[], f: { name: string; size: number; mimeType?: string }, actor: UploadActor) {
+    if (!(await this.google.isConnected())) throw new BadRequestException('No Google account is connected, so files cannot be stored. Connect one under Settings -> Integrations -> Google Workspace.');
+    const size = Number(f.size);
+    if (!f.name || !Number.isFinite(size) || size <= 0) throw new BadRequestException('Pick a file to upload.');
+    if (size > MAX_CHUNKED_BYTES) throw new BadRequestException(`${f.name} is larger than ${MAX_CHUNKED_BYTES / 1024 / 1024 / 1024} GB.`);
+    this.assertAllowed(f.name);
+    // Old sessions (a closed tab) are dropped after a day.
+    for (const [k, v] of this.chunked) if (Date.now() - v.at > 864e5) this.chunked.delete(k);
+    const name = await this.projectName(projectId);
+    const parentId = await this.google.folderForPath(DRIVE_ROOT, [name, ...folderPath]);
+    const inFolder = (await this.files.find()).filter((x) => Number(x.projectId) === projectId && (x.folderPath ?? []).join('>') === folderPath.join('>'));
+    const mimetype = f.mimeType || 'application/octet-stream';
+    const photo = isImageUpload({ originalname: f.name, mimetype });
+    const fileName = photo ? freeName(f.name, inFolder.map((x) => x.name)) : f.name;
+    const session = await this.google.startResumable({ name: fileName, mimeType: mimetype, size, parentId });
+    const id = subId('up');
+    this.chunked.set(id, { id, session, projectId, folderPath, originalname: f.name, fileName, mimetype, size, photo, received: 0, actorId: actor.id, at: Date.now() });
+    return { id, chunkSize: CHUNK_BYTES, fileName };
+  }
+
+  /** One piece, in order. The last one stores the file and returns it. */
+  async putChunk(id: string, offset: number, chunk: Buffer, actor: UploadActor) {
+    const up = this.chunked.get(id);
+    if (!up) throw new NotFoundException('That upload has expired — start it again.');
+    if (up.actorId && actor.id && up.actorId !== actor.id) throw new BadRequestException('That upload belongs to someone else.');
+    if (!chunk?.length) throw new BadRequestException('Nothing was sent.');
+    if (offset !== up.received) return { done: false, received: up.received }; // the browser resends from here
+    if (offset + chunk.length > up.size) throw new BadRequestException('More was sent than the file holds.');
+    const r = await this.google.putResumableChunk(up.session, chunk, offset, up.size);
+    up.at = Date.now();
+    if (!r.done) { up.received = r.received || offset + chunk.length; return { done: false, received: up.received }; }
+    this.chunked.delete(id);
+    const inFolder = (await this.files.find()).filter((x) => Number(x.projectId) === up.projectId && (x.folderPath ?? []).join('>') === up.folderPath.join('>'));
+    const row = await this.record(up.projectId, up.folderPath, { originalname: up.originalname, mimetype: up.mimetype, size: up.size }, up.fileName, up.photo, r.file, actor, inFolder);
+    this.log.log(`Stored ${up.fileName} (${Math.round(up.size / 1048576)} MB, in pieces)`);
+    void this.previews?.tick().catch(() => undefined);
+    return { done: true, received: up.size, file: this.hydrate(row) };
+  }
+
+  chunkedProject(id: string) { const up = this.chunked.get(id); return up ? { projectId: up.projectId, folderPath: up.folderPath } : null; }
 
   // ------------------------------------------------------------------ files
 

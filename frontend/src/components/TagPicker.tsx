@@ -1,4 +1,4 @@
-import { ACTION_TAGS, audienceOf, toggleTag } from '../data/actionTags';
+import { ACTION_TAGS, audienceOf, toggleTag, withInternal } from '../data/actionTags';
 import { useApp } from '../AppContext';
 
 /** Nov 20 (Edward): who a task is for -- only i-1 / i-2 change these. */
@@ -8,12 +8,14 @@ const ACCESS = ['internal', 'client', 'external', 'financial'];
 export function TagPicker({ tags, onChange, disabled, compact, leadOnlyAccess }: { tags: string[]; onChange: (t: string[]) => void; disabled?: boolean; compact?: boolean; leadOnlyAccess?: boolean }) {
   const { authUser } = useApp();
   const locked = !!leadOnlyAccess && !['admin', 'principal'].includes(String(authUser?.roleKey || ''));
+  // Dec 4 notes: Internal is ticked on every task (one with no audience yet is our team's).
+  const shown = withInternal(tags);
   return (
     <div>
       {!compact && <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.09em', color: 'var(--muted)', marginBottom: 6 }}>Standard tags · who sees it</div>}
       <div role="group" aria-label="Access tags" style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
         {ACTION_TAGS.map(([k, l]) => {
-          const on = tags.includes(k);
+          const on = shown.includes(k);
           const off = disabled || (locked && ACCESS.includes(k));
           return (
             <button key={k} type="button" aria-pressed={on} disabled={off} onClick={() => onChange(toggleTag(tags, k))}
@@ -23,7 +25,7 @@ export function TagPicker({ tags, onChange, disabled, compact, leadOnlyAccess }:
         })}
       </div>
       {/* Nov 27: tick = who sees it, in any combination. */}
-      {!compact && tags.some((t) => ACCESS.includes(t)) && <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 5 }}>Seen by: {audienceOf(tags)}</div>}
+      {!compact && <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 5 }}>Seen by: {audienceOf(shown)}</div>}
     </div>
   );
 }

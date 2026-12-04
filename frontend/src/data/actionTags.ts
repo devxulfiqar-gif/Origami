@@ -16,7 +16,17 @@ export const tagLabel = (k: string) => ACTION_TAGS.find(([x]) => x === k)?.[1] |
  * Internal and Client / External are added as it's shared. Financial still
  * brings Internal with it.
  */
-export function toggleTag(tags: string[], key: string): string[] {
+/**
+ * Dec 4 notes (Edward): Internal is ticked on every task. One from before the
+ * tags, with no audience at all, is our team's -- it reads (and saves) as Internal.
+ */
+export function withInternal(tags: string[] | null | undefined): string[] {
+  const t = tags || [];
+  return t.some((x) => x === 'internal' || x === 'client' || x === 'external') ? t : ['internal', ...t];
+}
+
+export function toggleTag(raw: string[], key: string): string[] {
+  const tags = withInternal(raw);
   const on = tags.includes(key);
   const next = on ? tags.filter((t) => t !== key) : [...tags, key];
   if (!on && key === 'financial' && !next.includes('internal')) next.push('internal');

@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
+import { useApp } from '../AppContext';
+import { CHANGE_DOT, NEW_DOT, isNewChange, markSeen, readSeen } from '../data/changeDots';
 
 type Row = [label: string, value: string, field?: string];
 type Version = { id: number; at: string; by?: string; changes: Record<string, { from: unknown; to: unknown }> };
@@ -14,6 +16,13 @@ const show = (v: unknown): string => {
 const when = (iso: string) => new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 const filled = (v: unknown) => !(v === null || v === undefined || v === '' || (Array.isArray(v) && !v.length));
 
+// Taken once each time a lead is opened, so the panel re-rendering or remounting doesn't turn red to orange mid-look.
+let opened: { leadId: string; seen: Record<string, string> } | null = null;
+function seenWhenOpened(leadId: string) {
+  if (opened?.leadId !== leadId) opened = { leadId, seen: readSeen('lead.' + leadId) };
+  return opened.seen;
+}
+
 /**
  * Full Details (Oct 26 review notes): everything collected on the lead, latest
  * values only, a tab per section. A value that was changed after it was first
@@ -24,6 +33,9 @@ export function LeadFullDetails({ leadId, stamp, sections }: { leadId: string; s
   const [tab, setTab] = useState(sections[0]?.key || '');
   const [versions, setVersions] = useState<Version[] | null>(null);
   const [showAll, setShowAll] = useState(false);
+  const { authUser } = useApp();
+  // What you had seen when the lead opened -- red stays while you're looking, and is orange next time.
+  const seen = seenWhenOpened(leadId);
   useEffect(() => {
     let live = true;
     api.leads.history(leadId).then((v) => { if (live) setVersions(Array.isArray(v) ? v : []); }).catch(() => { if (live) setVersions([]); });
@@ -31,6 +43,7 @@ export function LeadFullDetails({ leadId, stamp, sections }: { leadId: string; s
   }, [leadId, stamp]);
   const current = sections.find((s) => s.key === tab) || sections[0];
   useEffect(() => { setShowAll(false); }, [tab]);
+  useEffect(() => { if (current?.key && versions) markSeen('lead.' + leadId, current.key); }, [leadId, current?.key, versions]);
 
   // The latest real change (not the first time it was filled in) for each field.
   const lastChange = useMemo(() => {
@@ -49,23 +62,31 @@ export function LeadFullDetails({ leadId, stamp, sections }: { leadId: string; s
       <div role="tablist" aria-label="Sections" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
         {sections.map((s) => {
           const changed = s.rows.some((r) => r[2] && lastChange.has(r[2]));
+          const fresh = s.rows.some((r) => r[2] && isNewChange(lastChange.get(r[2]), seen[s.key], authUser?.name));
           const on = s.key === current.key;
           return (
             <button key={s.key} type="button" role="tab" aria-selected={on} onClick={() => setTab(s.key)}
               style={{ padding: '5px 11px', borderRadius: 999, border: '1px solid ' + (on ? 'var(--forest)' : 'rgba(var(--rgb-shade), 0.12)'), background: on ? 'var(--forest)' : 'var(--surface)', color: on ? '#fff' : 'var(--body)', fontFamily: 'inherit', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
               {s.title.replace(/^\d+\.\s*/, '')}
-              {changed && <span title="Something here was changed" style={{ width: 7, height: 7, borderRadius: 999, background: '#E08A2E' }} />}
+              {changed && <span className={fresh ? 'dot-new' : 'dot-changed'} title={fresh ? 'Changed since you last looked — take a look' : 'Something here was changed'} style={{ width: 7, height: 7, borderRadius: 999, background: fresh ? NEW_DOT : CHANGE_DOT, boxShadow: on ? '0 0 0 1.5px #fff' : undefined }} />}
             </button>
           );
         })}
       </div>
 
+      {lastChange.size > 0 && (
+        <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', fontSize: 11, color: 'var(--muted)', marginBottom: 8 }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><span style={{ width: 7, height: 7, borderRadius: 999, background: CHANGE_DOT }} />Changed from the original</span>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><span style={{ width: 7, height: 7, borderRadius: 999, background: NEW_DOT }} />New change since you last looked</span>
+        </div>
+      )}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         {current.rows.map(([label, value, field], i) => {
           const ch = field ? lastChange.get(field) : undefined;
+          const fresh = isNewChange(ch, seen[current.key], authUser?.name);
           return (
-            <div key={label + i} title={ch ? `Changed ${when(ch.at)}${ch.by ? ` by ${ch.by}` : ''} — was: ${show(ch.from)}` : undefined}
-              style={{ display: 'flex', gap: 10, padding: '8px 10px', background: ch ? '#FBE3C6' : 'var(--panel)', border: ch ? '1px solid #E8A55C' : '1px solid transparent', borderRadius: 8 }}>
+            <div key={label + i} className={fresh ? 'row-new' : undefined} title={ch ? `${fresh ? 'New change — ' : ''}Changed ${when(ch.at)}${ch.by ? ` by ${ch.by}` : ''} — was: ${show(ch.from)}` : undefined}
+              style={{ display: 'flex', gap: 10, padding: '8px 10px', background: fresh ? '#FBDCD8' : ch ? '#FBE3C6' : 'var(--panel)', border: fresh ? '1px solid #D9645A' : ch ? '1px solid #E8A55C' : '1px solid transparent', borderRadius: 8 }}>
               <span style={{ fontSize: 11, color: ch ? '#8A4B0F' : 'var(--muted)', fontWeight: 600, flex: '0 0 44%' }}>{label}</span>
               <span style={{ fontSize: 12, color: ch ? '#5A300A' : 'var(--ink)', flex: 1, wordBreak: 'break-word', whiteSpace: 'pre-wrap' }}>{value}</span>
             </div>

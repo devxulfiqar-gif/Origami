@@ -1,3 +1,4 @@
+import { publicRfis } from '../rfis/rfi-privacy';
 import { personOnProject } from '../people/person-projects';
 import { rfiLogs, rfiDueNotices } from '../rfis/rfi-alerts';
 import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy, Optional } from '@nestjs/common';
@@ -260,7 +261,8 @@ export class NotifyHub implements OnApplicationBootstrap, OnModuleDestroy {
     if (!monday) return;
     // Nov 19: the weekly RFI Log for the projects each person is on.
     if (this.rfis) {
-      const all = await this.rfis.find().catch(() => [] as RfiEntity[]);
+      // Dec 4: private RFIs stay out of the weekly log.
+      const all = publicRfis(await this.rfis.find().catch(() => [] as RfiEntity[]));
       if (all.length) {
         const users = (await this.users.find()).filter((u) => u.status !== 'suspended' && (u as any).tier !== 'client' && (u as any).tier !== 'consultant').map((u) => ({ id: u.id, email: u.email, altEmails: (u as any).altEmails || [] }));
         const roles = new Map(((await this.projects?.find({ select: { id: true, roles: true } as any }).catch(() => [])) || []).map((p) => [p.id, Object.values(p.roles || {}) as string[]]));

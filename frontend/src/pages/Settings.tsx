@@ -11,6 +11,7 @@ import { BrandingSettings } from './BrandingSettings';
 import { NotificationSettings } from './NotificationSettings';
 import { TwoStepSettings } from '../components/TwoStepSettings';
 import { PipelineSlaSettings } from './PipelineSlaSettings';
+import { ClientEmailSettings } from './ClientEmailSettings';
 import { UsageSettings } from './UsageSettings';
 import { SmsSettings } from './SmsSettings';
 import { SchedulingSettings } from './SchedulingSettings';
@@ -51,7 +52,8 @@ const SECTIONS: { group: string; items: { key: string; label: string }[] }[] = [
     { key: 'cost-codes', label: 'Cost Codes (CSI)' },
   ] },
   { group: 'Pipeline', items: [
-    { key: 'sla', label: 'CRM Response Times' },
+    { key: 'sla', label: 'CRM stages' },
+    { key: 'client-emails', label: 'Client emails' },
     { key: 'scheduling', label: 'Calendars' },
   ] },
   { group: 'Personal', items: [
@@ -95,7 +97,8 @@ export function Settings() {
       { key: 'my-calendar', tab: 'account', label: 'My Calendar', hint: 'Your Google Calendar', render: () => <MyCalendarSettings /> },
       { key: 'branding', tab: 'workspace', label: 'Branding & letterhead', hint: 'Logo, colours and letterhead', render: () => <BrandingSettings /> },
       { key: 'cost-codes', tab: 'workspace', label: 'Cost codes (CSI)', hint: 'Codes used on budgets and costs', render: () => <CostCodesSettings canManage={canCodes} /> },
-      { key: 'sla', tab: 'workspace', label: 'CRM response times', hint: 'How fast each lead stage should move', render: () => <PipelineSlaSettings /> },
+      { key: 'sla', tab: 'workspace', label: 'CRM stages', hint: 'Stage names, who is responsible, response times, meeting agenda', render: () => <PipelineSlaSettings /> },
+      { key: 'client-emails', tab: 'workspace', label: 'Client emails', hint: 'The welcome email asking for as-builts and documents', render: () => <ClientEmailSettings /> },
       { key: 'scheduling', tab: 'workspace', label: 'Calendars', hint: 'Whose calendars booking checks', render: () => <SchedulingSettings /> },
       { key: 'request-log-statuses', tab: 'workspace', label: 'Special Actions Log statuses', hint: 'The statuses a request can have', render: () => <RequestLogStatusSettings /> },
       { key: 'checklists', tab: 'workspace', label: 'Checklist templates', hint: 'Checklists to add to tasks', render: () => <ChecklistTemplateSettings /> },
@@ -139,6 +142,7 @@ export function Settings() {
         <div style={{ flex: 1, minWidth: 0, width: isMobile ? '100%' : 'auto' }}>
           {active === 'branding' && <BrandingSettings />}
           {active === 'sla' && <PipelineSlaSettings />}
+          {active === 'client-emails' && <ClientEmailSettings />}
           {active === 'scheduling' && <SchedulingSettings />}
           {active === 'notifications' && <NotificationSettings />}
           {active === 'my-calendar' && <MyCalendarSettings />}

@@ -10,6 +10,7 @@ import { emailShell, escapeHtml, loadEmailBrand } from '../email/shell';
 import { readState, signState } from '../auth/crypto.util';
 import { normalizeAttachments } from '../database/task.types';
 import { leadStreetAddress } from './lead-address';
+import { CONFIG_KEYS, fillTemplate, readWelcome } from '../pipeline/pipeline-config';
 
 export const UPLOAD_LINK_DAYS = 30;
 export const CLIENT_UPLOAD_STAGE = 'client_upload';
@@ -29,6 +30,36 @@ export function intakeSummary(l: Partial<LeadEntity>): [string, string][] {
     ['What you have in mind', na((l as any).projectVision).slice(0, 700)],
   ];
   return rows.filter(([, v]) => !!v);
+}
+
+const para = (t: string) => escapeHtml(t).replace(/\n/g, '<br>');
+const LABEL = 'font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.1em;color:#2F6F68;margin-bottom:6px;';
+
+/**
+ * The welcome email's body from the office's template (Settings → Client
+ * emails): the intro (or this send's own note), what the client told us, the
+ * documents with a line on what each one is, "anything else", the closing.
+ */
+export function welcomeBody({ tpl, vars, note, summary, items }: {
+  tpl: import('../pipeline/pipeline-config').WelcomeEmailTemplate; vars: Record<string, string | number>; note: string; summary: [string, string][]; items: string[];
+}) {
+  const def = (i: string) => {
+    const hit = Object.entries(tpl.definitions || {}).find(([k]) => k.trim().toLowerCase() === i.trim().toLowerCase());
+    return hit?.[1] ? fillTemplate(hit[1], vars) : '';
+  };
+  return `
+      <p style="margin:0 0 16px;font-size:13.5px;line-height:1.6;color:#43514D;">Thank you for taking the time to walk us through your project. ${note ? para(note) : para(fillTemplate(tpl.intro, vars))}</p>
+      ${summary.length ? `<div style="${LABEL}">What you told us</div>
+      <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 18px;font-size:13px;color:#0B1A12;">
+        ${summary.map(([k, v]) => `<tr><td style="padding:3px 16px 3px 0;color:#7E9B93;vertical-align:top;white-space:nowrap;">${escapeHtml(k)}</td><td style="padding:3px 0;line-height:1.5;">${para(v)}</td></tr>`).join('')}
+      </table>` : ''}
+      ${items.length ? `<div style="${LABEL}">${escapeHtml(fillTemplate(tpl.documentsHeading, vars))}</div>
+      <ul style="margin:0 0 ${tpl.moreDocuments ? 8 : 16}px;padding-left:18px;font-size:13px;line-height:1.6;color:#0B1A12;">${items.map((i) => {
+        const d = def(i);
+        return `<li style="margin-bottom:4px;"><b>${escapeHtml(i)}</b>${d ? `<span style="color:#43514D;"> — ${para(d)}</span>` : ''}</li>`;
+      }).join('')}</ul>` : ''}
+      ${tpl.moreDocuments ? `<p style="margin:0 0 16px;font-size:13px;line-height:1.6;color:#43514D;">${para(fillTemplate(tpl.moreDocuments, vars))}</p>` : ''}
+      <p style="margin:0;font-size:13px;line-height:1.6;color:#43514D;">${para(fillTemplate(tpl.closing, vars))}</p>`;
 }
 
 /**
@@ -93,18 +124,12 @@ export class ClientWelcomeService {
     const first = na(lead.goByName) || na(lead.firstName) || (na(lead.leadName) || '').split(/\s+/)[0] || 'there';
     const note = String(dto.note || '').trim().slice(0, 3000);
     const summary = intakeSummary(lead);
-    const body = `
-      <p style="margin:0 0 16px;font-size:13.5px;line-height:1.6;color:#43514D;">Thank you for taking the time to walk us through your project. ${note ? escapeHtml(note).replace(/\n/g, '<br>') : 'Here’s a summary of what you told us, and what would help us most next.'}</p>
-      ${summary.length ? `<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.1em;color:#2F6F68;margin-bottom:6px;">What you told us</div>
-      <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 18px;font-size:13px;color:#0B1A12;">
-        ${summary.map(([k, v]) => `<tr><td style="padding:3px 16px 3px 0;color:#7E9B93;vertical-align:top;white-space:nowrap;">${escapeHtml(k)}</td><td style="padding:3px 0;line-height:1.5;">${escapeHtml(v).replace(/\n/g, '<br>')}</td></tr>`).join('')}
-      </table>` : ''}
-      ${items.length ? `<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.1em;color:#2F6F68;margin-bottom:6px;">Documents that would help</div>
-      <ul style="margin:0 0 16px;padding-left:18px;font-size:13px;line-height:1.7;color:#0B1A12;">${items.map((i) => `<li>${escapeHtml(i)}</li>`).join('')}</ul>` : ''}
-      <p style="margin:0;font-size:13px;line-height:1.6;color:#43514D;">Upload whatever you have with the button below — photos from your phone are fine. The link is private to you and works for ${UPLOAD_LINK_DAYS} days; no account needed.</p>`;
+    const tpl = readWelcome(await this.settings.get(CONFIG_KEYS.welcomeEmail).catch(() => null));
+    const vars = { project: na(lead.leadName) || 'your project', days: UPLOAD_LINK_DAYS };
+    const body = welcomeBody({ tpl, vars, note, summary, items });
     await this.google.sendMail({
       to, replyTo: actor.id ? (await this.users.findOneBy({ id: actor.id }))?.email || undefined : undefined,
-      subject: `Thank you — next steps for ${na(lead.leadName) || 'your project'}`,
+      subject: fillTemplate(tpl.subject, vars),
       html: emailShell({ brand, eyebrow: 'Welcome', title: `Hi ${escapeHtml(first)},`, body, cta: { label: 'Upload your documents', url }, footer: `Sent by ${escapeHtml(actor.name)} at ${escapeHtml(brand.companyName)}.` }),
     });
     Object.assign(r, { welcomeSentAt: new Date().toISOString(), welcomeSentTo: to, welcomeSentBy: actor.name, welcomeSentById: actor.id || '', updatedAt: new Date().toISOString() });

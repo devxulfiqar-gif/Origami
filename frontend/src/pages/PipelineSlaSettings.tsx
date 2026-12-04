@@ -1,39 +1,49 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { useApp } from '../AppContext';
-import { STAGES, DEFAULT_SLA_DAYS, slaExempt } from '../data/pipeline';
+import { STAGES, BASE_STAGE, DEFAULT_SLA_DAYS, slaExempt, applyStageConfig, type PipelineConfig } from '../data/pipeline';
 import { Skeleton } from '../components/Skeleton';
 
 const BG = 'var(--font-display)';
+const DEFAULT_AGENDA = '5-minute introductions, then a walkthrough of the project and next steps.';
+const input = { boxSizing: 'border-box', padding: '7px 9px', borderRadius: 8, border: '1px solid rgba(var(--rgb-shade), 0.12)', background: 'var(--surface)', fontSize: 13, fontFamily: 'inherit', color: 'var(--ink)', outline: 'none' } as const;
 
 /**
- * Settings → Response Times.
+ * Settings → CRM stages (was "Response Times").
  *
- * How long a lead may sit in each stage before its card starts asking for
- * attention. Hold and closed stages are left out: parked work is not late.
+ * Dec 4 sync (Edward): an administrator or a principal changes the CRM board
+ * without a developer -- each bucket's name (e.g. "Contact attempted" → "First
+ * contact"), who is responsible (PC or PM), how long a lead may sit there,
+ * and the default agenda for a first meeting. Renaming keeps the stage's
+ * key, so leads, tasks and files filed under it stay put.
  */
 export function PipelineSlaSettings() {
-  const { toast } = useApp();
+  const { toast, authUser } = useApp();
+  const canEdit = ['admin', 'principal'].includes(String(authUser?.roleKey || ''));
   const [days, setDays] = useState<Record<string, number>>(DEFAULT_SLA_DAYS);
+  const [names, setNames] = useState<Record<string, string>>({});
+  const [owners, setOwners] = useState<Record<string, 'PC' | 'PM'>>({});
+  const [agenda, setAgenda] = useState(DEFAULT_AGENDA);
+  const [siteAgenda, setSiteAgenda] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
   const tracked = STAGES.filter((s) => !slaExempt(s));
+  const others = STAGES.filter((s) => slaExempt(s));
 
+  const take = (cfg: PipelineConfig) => {
+    setDays({ ...DEFAULT_SLA_DAYS, ...(cfg.slaDays || {}) });
+    setNames({ ...(cfg.stageNames || {}) });
+    setOwners({ ...(cfg.stageOwners || {}) });
+    setAgenda(cfg.defaultAgenda || DEFAULT_AGENDA);
+    setSiteAgenda(cfg.siteVisitAgenda || '');
+  };
   useEffect(() => {
-    api.settings.get()
-      .then((res: any) => {
-        try {
-          const parsed = JSON.parse(res?.['pipeline.slaDays'] || '{}');
-          if (parsed && typeof parsed === 'object') setDays({ ...DEFAULT_SLA_DAYS, ...parsed });
-        } catch { /* keep the defaults */ }
-      })
-      .catch((e: Error) => setError(e.message))
-      .finally(() => setLoading(false));
+    api.pipeline.config().then(take).catch((e: Error) => setError(e.message)).finally(() => setLoading(false));
   }, []);
 
-  const set = (key: string, value: string) => {
+  const setDay = (key: string, value: string) => {
     const num = Number(value);
     setDays((prev) => ({ ...prev, [key]: Number.isFinite(num) && num >= 0 ? num : 0 }));
   };
@@ -41,23 +51,53 @@ export function PipelineSlaSettings() {
   const save = () => {
     setSaving(true);
     setError('');
-    api.settings.save({ 'pipeline.slaDays': JSON.stringify(days) })
-      .then(() => toast('Response times saved'))
+    api.pipeline.setConfig({ slaDays: days, stageNames: names, stageOwners: owners, defaultAgenda: agenda, siteVisitAgenda: siteAgenda })
+      .then((cfg) => { take(cfg); applyStageConfig(cfg); toast('CRM stages saved'); })
       .catch((e: Error) => setError(e.message))
       .finally(() => setSaving(false));
   };
 
-  const reset = () => { setDays({ ...DEFAULT_SLA_DAYS }); toast('Back to the defaults — save to apply'); };
+  const reset = () => { setDays({ ...DEFAULT_SLA_DAYS }); setNames({}); setOwners({}); setAgenda(DEFAULT_AGENDA); setSiteAgenda(''); toast('Back to the defaults — save to apply'); };
 
   if (loading) return <Skeleton label="Loading…" />;
+
+  const row = (stage: (typeof STAGES)[number], i: number, tracked: boolean) => {
+    const base = BASE_STAGE[stage.key];
+    const owner = owners[stage.key] || base.owner;
+    return (
+      <div key={stage.key} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 12px', borderTop: i ? '1px solid rgba(var(--rgb-shade), 0.05)' : 'none', flexWrap: 'wrap' }}>
+        <span style={{ width: 8, height: 8, borderRadius: 2, background: stage.color, flexShrink: 0 }} />
+        <div style={{ flex: '1 1 220px', minWidth: 0 }}>
+          {canEdit
+            ? <input aria-label={`Name of ${base.name}`} value={names[stage.key] ?? base.name} maxLength={40}
+                onChange={(e) => setNames((p) => ({ ...p, [stage.key]: e.target.value }))} style={{ ...input, width: '100%', fontWeight: 600 }} />
+            : <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink)' }}>{names[stage.key] || base.name}</div>}
+          {(names[stage.key] && names[stage.key] !== base.name) && <div style={{ fontSize: 10.5, color: 'var(--c-9aa39d)', marginTop: 2 }}>was “{base.name}”</div>}
+        </div>
+        <select aria-label={`Who is responsible for ${base.name}`} disabled={!canEdit} value={owner}
+          onChange={(e) => setOwners((p) => ({ ...p, [stage.key]: e.target.value as 'PC' | 'PM' }))} style={{ ...input, width: 190 }}>
+          <option value="PC">PC · Coordinator</option>
+          <option value="PM">PM · Project Manager</option>
+        </select>
+        {tracked ? (
+          <>
+            <input type="number" min={0} max={90} step={0.5} disabled={!canEdit} aria-label={`Target days for ${base.name}`}
+              value={days[stage.key] ?? 0} onChange={(e) => setDay(stage.key, e.target.value)} style={{ ...input, width: 70, textAlign: 'right' }} />
+            <span style={{ fontSize: 11.5, color: 'var(--muted)', width: 64 }}>{(days[stage.key] ?? 0) === 1 ? 'day target' : 'days target'}</span>
+          </>
+        ) : <span style={{ fontSize: 11.5, color: 'var(--muted)', width: 142 }}>not timed</span>}
+      </div>
+    );
+  };
 
   return (
     <div>
       <div style={{ marginBottom: 18 }}>
-        <div style={{ fontFamily: BG, fontWeight: 700, fontSize: 18, color: 'var(--ink)' }}>CRM Response Times</div>
-        <div style={{ fontSize: 12.5, color: 'var(--c-5c6b65)', marginTop: 4, maxWidth: 640, lineHeight: 1.6 }}>
-          How long a lead may sit in each stage before its card starts asking for attention. Each card shows the time
-          left; once the target passes it turns red and pulses until somebody acts. Set a stage to 0 to stop tracking it.
+        <div style={{ fontFamily: BG, fontWeight: 700, fontSize: 18, color: 'var(--ink)' }}>CRM stages</div>
+        <div style={{ fontSize: 12.5, color: 'var(--c-5c6b65)', marginTop: 4, maxWidth: 680, lineHeight: 1.6 }}>
+          Rename a stage, choose who is responsible for it, and set how long a lead may sit there before its card asks for
+          attention (0 stops the timer). Renaming keeps every lead, task and file where it is.
+          {!canEdit && <b> Only an administrator or a principal changes these.</b>}
         </div>
       </div>
 
@@ -67,47 +107,34 @@ export function PipelineSlaSettings() {
         </div>
       )}
 
+      <div style={{ background: 'var(--surface)', border: '1px solid rgba(var(--rgb-shade), 0.08)', borderRadius: 'var(--r-12)', padding: 6, marginBottom: 12 }}>
+        {tracked.map((s, i) => row(s, i, true))}
+      </div>
+      <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.08em', margin: '14px 0 6px' }}>Hold and closed (not timed — parked work is not late)</div>
       <div style={{ background: 'var(--surface)', border: '1px solid rgba(var(--rgb-shade), 0.08)', borderRadius: 'var(--r-12)', padding: 6, marginBottom: 16 }}>
-        {tracked.map((stage, i) => (
-          <div
-            key={stage.key}
-            style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', borderTop: i ? '1px solid rgba(var(--rgb-shade), 0.05)' : 'none' }}
-          >
-            <span style={{ width: 8, height: 8, borderRadius: 2, background: stage.color, flexShrink: 0 }} />
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink)' }}>{stage.name}</div>
-              <div style={{ fontSize: 10.5, color: 'var(--c-9aa39d)', marginTop: 1 }}>
-                {stage.owner === 'PC' ? 'Client Coordinator' : 'Project Manager'}
-                {days[stage.key] === DEFAULT_SLA_DAYS[stage.key] ? '' : ` · default ${DEFAULT_SLA_DAYS[stage.key] ?? 0}d`}
-              </div>
-            </div>
-            <input
-              type="number"
-              min={0}
-              step={0.5}
-              value={days[stage.key] ?? 0}
-              onChange={(e) => set(stage.key, e.target.value)}
-              style={{ width: 74, boxSizing: 'border-box', padding: '7px 9px', borderRadius: 8, border: '1px solid rgba(var(--rgb-shade), 0.12)', background: 'var(--surface)', fontSize: 13, fontFamily: 'inherit', color: 'var(--ink)', outline: 'none', textAlign: 'right' }}
-            />
-            <span style={{ fontSize: 11.5, color: 'var(--muted)', width: 30 }}>
-              {(days[stage.key] ?? 0) === 1 ? 'day' : 'days'}
-            </span>
-          </div>
-        ))}
+        {others.map((s, i) => row(s, i, false))}
       </div>
 
-      <div style={{ fontSize: 11.5, color: 'var(--c-9aa39d)', marginBottom: 16, lineHeight: 1.5 }}>
-        Hold and closed stages are not tracked — parked work is not late. Half days are allowed, so 0.5 is twelve hours.
-      </div>
+      <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.08em', marginBottom: 6 }}>Default agenda for a first meeting</div>
+      <textarea aria-label="Default meeting agenda" disabled={!canEdit} value={agenda} onChange={(e) => setAgenda(e.target.value)} rows={3} maxLength={1000}
+        style={{ ...input, width: '100%', resize: 'vertical', lineHeight: 1.5, marginBottom: 6 }} />
+      <div style={{ fontSize: 11.5, color: 'var(--c-9aa39d)', marginBottom: 16 }}>Fills the agenda when someone schedules a virtual or phone meeting with a lead; it can still be changed for each meeting.</div>
 
-      <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-        <div onClick={saving ? undefined : save} style={{ padding: '10px 20px', borderRadius: 999, fontSize: 13, fontWeight: 700, cursor: saving ? 'default' : 'pointer', background: saving ? 'var(--c-9ab0a4)' : 'var(--forest)', color: 'white' }}>
-          {saving ? 'Saving…' : 'Save response times'}
+      <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.08em', marginBottom: 6 }}>Default agenda for a site visit</div>
+      <textarea aria-label="Default site visit agenda" disabled={!canEdit} value={siteAgenda} onChange={(e) => setSiteAgenda(e.target.value)} rows={3} maxLength={1000}
+        style={{ ...input, width: '100%', resize: 'vertical', lineHeight: 1.5, marginBottom: 6 }} />
+      <div style={{ fontSize: 11.5, color: 'var(--c-9aa39d)', marginBottom: 16 }}>Goes on the site-visit calendar invite the client receives; it can still be changed for each visit. The welcome email asking for documents is under Client emails.</div>
+
+      {canEdit && (
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <button type="button" onClick={save} disabled={saving} style={{ padding: '10px 20px', borderRadius: 999, border: 0, fontSize: 13, fontWeight: 700, fontFamily: 'inherit', cursor: saving ? 'default' : 'pointer', background: saving ? 'var(--c-9ab0a4)' : 'var(--forest)', color: 'white' }}>
+            {saving ? 'Saving…' : 'Save CRM stages'}
+          </button>
+          <button type="button" onClick={reset} style={{ padding: '10px 16px', borderRadius: 999, fontSize: 12.5, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer', border: '1px solid rgba(var(--rgb-shade), 0.12)', background: 'transparent', color: 'var(--forest)' }}>
+            Restore defaults
+          </button>
         </div>
-        <div onClick={reset} style={{ padding: '10px 16px', borderRadius: 999, fontSize: 12.5, fontWeight: 600, cursor: 'pointer', border: '1px solid rgba(var(--rgb-shade), 0.12)', color: 'var(--forest)' }}>
-          Restore defaults
-        </div>
-      </div>
+      )}
     </div>
   );
 }

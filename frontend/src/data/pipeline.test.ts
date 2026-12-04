@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { deliveryCode, previousStage, slaState, stageBlockedFor, STAGE_KEYS } from './pipeline';
+import { deliveryCode, previousStage, slaState, stageBlockedFor, STAGE_KEYS, stageDays, dayCount, proposalDates } from './pipeline';
 
 describe('deliveryCode', () => {
   it('reads the code in brackets at the end', () => {
@@ -50,5 +50,32 @@ describe('previousStage', () => {
     expect(previousStage(0)).toBeNull();
     expect(previousStage(STAGE_KEYS.length)).toBeNull();
     expect(previousStage(14)).toBeNull();
+  });
+});
+
+describe('Dec 4: stage days and the proposal date', () => {
+  const day = 86400000;
+  const t0 = Date.parse('2026-12-01T09:00:00Z');
+  const at = (d: number) => new Date(t0 + d * day).toISOString();
+  const deal = { stage: 'initial_questions', stageEnteredAt: at(3), timeline: [
+    { date: '', at: at(0), action: 'New lead created — Addition', role: 'System', type: 'auto' as const },
+    { date: '', at: at(1), action: 'Moved to Contact Attempted', role: 'Astrid', type: 'auto' as const },
+    { date: '', at: at(3), action: 'Moved to Initial Questions', role: 'Astrid', type: 'auto' as const },
+  ] };
+  it('adds up the days in each stage from the timeline', () => {
+    const d = stageDays(deal, t0 + 5 * day);
+    expect(Math.round(d.new_lead)).toBe(1);
+    expect(Math.round(d.contact_attempted)).toBe(2);
+    expect(Math.round(d.initial_questions)).toBe(2);
+    expect(dayCount(0.05)).toBe(0); expect(dayCount(0.4)).toBe(1); expect(dayCount(7.6)).toBe(8);
+  });
+  it('plans the proposal from the targets, and trends it later when a stage runs over', () => {
+    const sla = { new_lead: 1, contact_attempted: 2, initial_questions: 3, virtual_ff: 5, project_fit: 3, site_visit: 5, zoning: 7, proposal: 7, client_approval: 10 };
+    const onTime = proposalDates(deal, sla, t0 + 4 * day)!;
+    expect(new Date(onTime.planned).toISOString().slice(0, 10)).toBe('2026-12-27'); // 1+2+3+5+3+5+7 = 26 days
+    expect(onTime.behind).toBe(false);
+    const late = proposalDates(deal, sla, t0 + 9 * day)!; // 6 days in a 3-day stage
+    expect(late.behind).toBe(true);
+    expect(Math.round((late.trending! - late.planned) / day)).toBe(3);
   });
 });
