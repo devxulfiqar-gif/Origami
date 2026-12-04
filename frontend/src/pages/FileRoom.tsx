@@ -5,7 +5,8 @@ import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
 import { PdfMarkupViewer } from '../components/markup/PdfMarkupViewer';
 import { sketchFile } from '../data/sketch';
-import { api } from '../api';
+import { api, uploadToFileRoom, type UploadProgress } from '../api';
+import { UploadProgressBar } from '../components/UploadProgressBar';
 import { isPhotoFile } from '../data/markup';
 import { RecipientPicker } from '../components/RecipientPicker';
 import { ShareHistory } from '../components/ShareHistory';
@@ -123,6 +124,8 @@ export function FileRoom() {
   const [newFolderName, setNewFolderName] = useState('');
   const [uploadOpen, setUploadOpen] = useState(false);
   const [uploading, setUploading] = useState<string[]>([]);
+  // Dec 4 sync: how much has gone up -- big drawings take a while.
+  const [progress, setProgress] = useState<UploadProgress | null>(null);
   const [selectedFileId, setSelectedFileId] = useState<string | null>(null);
   const [renaming, setRenaming] = useState('');
   const [shareUrl, setShareUrl] = useState('');
@@ -318,8 +321,9 @@ export function FileRoom() {
     if (atRoot || !projectId) { toast('⚠ Open a project first — files belong to one'); return; }
     if (!storageReady) { toast('⚠ Connect a Google account under Settings → Integrations to store files'); return; }
     setUploading(files.map((f) => f.name));
+    setProgress({ sent: 0, total: files.reduce((n, f) => n + f.size, 0), file: files[0].name, done: 0, count: files.length });
     try {
-      await api.fileRoom.upload(projectId, folder, files);
+      await uploadToFileRoom(projectId, folder, files, setProgress);
       toast(files.length === 1 ? 'File uploaded' : `${files.length} files uploaded`);
       load();
       setUploadOpen(false);
@@ -327,6 +331,7 @@ export function FileRoom() {
       toast('⚠ ' + ((e as Error).message || 'Upload failed'));
     } finally {
       setUploading([]);
+      setProgress(null);
     }
   };
 
@@ -749,6 +754,7 @@ export function FileRoom() {
               <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--ink)' }}>
                 {uploading.length ? `Uploading ${uploading.length}…` : 'Drop files here or click to attach'}
               </div>
+              {!uploading.length && <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 2 }}>Large drawings are fine — up to 2 GB each, sent in pieces.</div>}
               <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>
                 {atRoot ? 'Open a project first — files belong to one' : ['All Files', project?.name, ...folder].filter(Boolean).join(' › ')}
               </div>
@@ -1035,6 +1041,7 @@ export function FileRoom() {
           </div>
         </div>
       )}
+      {progress && <UploadProgressBar p={progress} />}
       {auditOpen && <DrawingAuditDialog files={visibleFiles} title={drawTab === 'all' ? 'Drawings' : DRAWING_TAB_LABEL[drawTab]} onClose={() => setAuditOpen(false)} />}
       {markingUp && (() => {
         const f = known[markingUp.id];

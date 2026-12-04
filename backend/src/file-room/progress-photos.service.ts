@@ -128,6 +128,14 @@ export class ProgressPhotosService {
     const patch = cleanPhotoMeta(dto, true);
     const next = { ...row, ...patch, updatedAt: new Date().toISOString() } as ProgressPhotoEntity;
     if (next.track !== row.track || next.category !== row.category) await this.fileRoom.move(id, photoFolder(next.track as PhotoTrack, next.category));
+    // Dec 4 sync (Edward: "image 36"): a photo can be renamed; its file type stays.
+    if (typeof dto?.name === 'string' && dto.name.trim()) {
+      const file = await this.files.findOneBy({ id });
+      const ext = (file?.name.match(/\.[a-z0-9]{2,5}$/i) || [''])[0];
+      let name = dto.name.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 150);
+      if (ext && !name.toLowerCase().endsWith(ext.toLowerCase())) name += ext;
+      if (file && name !== file.name) await this.fileRoom.update(id, { name });
+    }
     const saved = await this.repo.save(next);
     return this.view(saved, (await this.files.findOneBy({ id })) || undefined);
   }

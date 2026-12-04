@@ -413,6 +413,53 @@ export class GoogleService {
   }
 
   /**
+   * Dec 4 sync (large drawings, 230 MB+): start a resumable Drive upload and
+   * return its session URL; the file then arrives a piece at a time
+   * (putResumableChunk), so no request holds the whole file or runs long.
+   */
+  async startResumable(opts: { name: string; mimeType: string; size: number; parentId: string }): Promise<string> {
+    const token = await this.workspaceToken();
+    const start = await fetch(`${DRIVE_UPLOAD_URL}?uploadType=resumable&supportsAllDrives=true&fields=${DRIVE_FILE_FIELDS}`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json; charset=UTF-8',
+        'X-Upload-Content-Type': opts.mimeType || 'application/octet-stream',
+        'X-Upload-Content-Length': String(opts.size),
+      },
+      body: JSON.stringify({ name: opts.name, parents: [opts.parentId] }),
+    });
+    const session = start.headers.get('location');
+    if (!start.ok || !session) throw new BadRequestException('Drive would not start the upload session.');
+    return session;
+  }
+
+  /**
+   * Send one piece of a resumable upload. Drive answers 308 while more is
+   * expected (with the bytes it holds in Range) and 200/201 with the file once
+   * the last piece lands.
+   */
+  async putResumableChunk(session: string, chunk: Buffer, offset: number, total: number): Promise<{ done: true; file: DriveFile } | { done: false; received: number }> {
+    const end = offset + chunk.length - 1;
+    const res = await fetch(session, {
+      method: 'PUT',
+      headers: { 'Content-Length': String(chunk.length), 'Content-Range': `bytes ${offset}-${end}/${total}` },
+      body: chunk as any,
+    });
+    if (res.status === 308) {
+      const range = res.headers.get('range');
+      const m = range ? /bytes=0-(\d+)/.exec(range) : null;
+      return { done: false, received: m ? Number(m[1]) + 1 : 0 };
+    }
+    const out: any = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      this.log.error(`Drive chunk upload failed (${res.status}): ${JSON.stringify(out)}`);
+      throw new BadRequestException(out?.error?.message || 'Drive rejected part of the upload.');
+    }
+    return { done: true, file: out as DriveFile };
+  }
+
+  /**
    * Stream a Drive file's bytes back. Callers must have already established that
    * the requester is entitled to this particular file — see the task-scoped
    * content endpoints, which look the id up on the task first.

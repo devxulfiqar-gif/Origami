@@ -307,6 +307,86 @@ async function sendForm<T>(path: string, form: FormData): Promise<T> {
   return res.json();
 }
 
+/**
+ * Dec 4 sync (Edward: big drawings fail, and no progress while photos upload):
+ * a multipart upload that reports how much has gone up.
+ */
+function sendFormWithProgress<T>(path: string, form: FormData, onBytes: (sent: number) => void): Promise<T> {
+  const token = session.get();
+  return new Promise<T>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `${API_BASE}${path}`);
+    if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    for (const [k, v] of Object.entries(viewAsHeader(path) as Record<string, string>)) xhr.setRequestHeader(k, v);
+    xhr.upload.onprogress = (e) => { if (e.lengthComputable) onBytes(e.loaded); };
+    xhr.onload = () => {
+      let body: any = null;
+      try { body = JSON.parse(xhr.responseText); } catch { /* not JSON */ }
+      if (xhr.status >= 200 && xhr.status < 300) return resolve(body as T);
+      const msg = body && (Array.isArray(body.message) ? body.message[0] : body.message);
+      noteSignedOut(xhr.status, path, !!token);
+      reject(Object.assign(new Error(msg || `Upload failed: ${xhr.status}`), { status: xhr.status }));
+    };
+    xhr.onerror = () => reject(new Error('The connection dropped during the upload — try again.'));
+    xhr.send(form);
+  });
+}
+
+/** Files bigger than this go up in pieces (server: File Room chunked upload). */
+export const CHUNKED_FROM_BYTES = 20 * 1024 * 1024;
+
+export interface UploadProgress { sent: number; total: number; file: string; done: number; count: number }
+
+/**
+ * Put files in a File Room folder with progress. Small files go together in
+ * one request; big ones (construction drawings of hundreds of MB) a piece at
+ * a time, each piece retried if the connection blips.
+ */
+export async function uploadToFileRoom(projectId: number, path: string[], list: File[] | FileList, onProgress?: (p: UploadProgress) => void) {
+  const files = Array.from(list);
+  const total = files.reduce((n, f) => n + f.size, 0) || 1;
+  let base = 0; let done = 0;
+  const report = (sent: number, file: string) => onProgress?.({ sent: Math.min(total, base + sent), total, file, done, count: files.length });
+  const saved: any[] = [];
+  clearReadCache();
+  try {
+    const small = files.filter((f) => f.size <= CHUNKED_FROM_BYTES);
+    for (let i = 0; i < small.length; i += 20) {
+      const group = small.slice(i, i + 20);
+      const form = new FormData();
+      form.append('projectId', String(projectId));
+      form.append('path', JSON.stringify(path));
+      group.forEach((f) => form.append('files', f, f.name));
+      const label = group.length === 1 ? group[0].name : `${group.length} files`;
+      const out = await sendFormWithProgress<any[]>('/file-room/upload', form, (sent) => report(Math.min(sent, group.reduce((n, f) => n + f.size, 0)), label));
+      saved.push(...(Array.isArray(out) ? out : []));
+      base += group.reduce((n, f) => n + f.size, 0); done += group.length; report(0, label);
+    }
+    for (const f of files.filter((x) => x.size > CHUNKED_FROM_BYTES)) {
+      const start = await request<{ id: string; chunkSize: number }>('/file-room/chunked', { method: 'POST', body: JSON.stringify({ projectId, path, name: f.name, size: f.size, mimeType: f.type || 'application/octet-stream' }) });
+      let offset = 0;
+      for (;;) {
+        const piece = f.slice(offset, Math.min(f.size, offset + start.chunkSize));
+        let r: { done: boolean; received: number; file?: any } | null = null;
+        for (let attempt = 1; attempt <= 4; attempt++) {
+          try {
+            r = await request<{ done: boolean; received: number; file?: any }>(`/file-room/chunked/${encodeURIComponent(start.id)}?offset=${offset}`, { method: 'PUT', body: piece, headers: { 'Content-Type': 'application/octet-stream' } });
+            break;
+          } catch (e) {
+            if (attempt === 4 || (e as { status?: number }).status === 404) throw e;
+            await new Promise((ok) => setTimeout(ok, 1500 * attempt));
+          }
+        }
+        if (r!.done) { if (r!.file) saved.push(r!.file); break; }
+        offset = r!.received;
+        report(offset, f.name);
+      }
+      base += f.size; done += 1; report(0, f.name);
+    }
+    return saved;
+  } finally { clearReadCache(); }
+}
+
 /** A file's bytes, signed in (for the PDF markup viewer and marked-up downloads). */
 async function requestBytes(path: string): Promise<ArrayBuffer> {
   const token = session.get();
@@ -1046,12 +1126,14 @@ export const api = {
     addNote: (d: Record<string, unknown>) => request<import('./data/progressPhotos').ProgressNote>('/progress-photos/notes', { method: 'POST', body: JSON.stringify(d) }),
     updateNote: (id: string, d: Record<string, unknown>) => request<import('./data/progressPhotos').ProgressNote>(`/progress-photos/notes/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(d) }),
     removeNote: (id: string) => request(`/progress-photos/notes/${encodeURIComponent(id)}`, { method: 'DELETE' }),
-    upload: (projectId: number, files: File[], meta: Record<string, unknown>, dates: string[]) => {
+    upload: (projectId: number, files: File[], meta: Record<string, unknown>, dates: string[], onBytes?: (sent: number) => void) => {
       const form = new FormData();
       form.append('projectId', String(projectId));
       form.append('meta', JSON.stringify(meta));
       form.append('dates', JSON.stringify(dates));
       files.forEach((f) => form.append('files', f, f.name));
+      // Dec 4: progress while several photos go up.
+      if (onBytes) { clearReadCache(); return sendFormWithProgress<{ uploaded: number }>('/progress-photos/upload', form, onBytes).finally(clearReadCache); }
       return requestForm<{ uploaded: number }>('/progress-photos/upload', form);
     },
     classify: (fileIds: string[], meta: Record<string, unknown>) => request<{ sorted: number }>('/progress-photos/classify', { method: 'POST', body: JSON.stringify({ fileIds, meta }) }),

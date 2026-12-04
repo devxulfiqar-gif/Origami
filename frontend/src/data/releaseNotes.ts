@@ -20,6 +20,9 @@ export const RELEASES: Release[] = [
     date: '2026-12-04',
     title: 'Dec 4 sync: CRM stages you can change yourselves',
     items: [
+      { area: 'Files', kind: 'fixed', text: 'Large construction drawings upload now — up to 2 GB per file (the old limit was 100 MB). Big files go up in pieces, so a slow connection or a blip doesn’t lose the upload.', where: 'Plan & File Room → Upload' },
+      { area: 'Files', kind: 'new', text: 'A progress bar shows how much has gone up — for files and for a batch of progress photos.', where: 'Plan & File Room · Progress photos' },
+      { area: 'Files', kind: 'new', text: 'Photos can be renamed (e.g. “image 36” → “Kitchen east wall”); the file type stays.', where: 'Progress photos → open a photo → File name' },
       { area: 'CRM', kind: 'new', text: 'An administrator or a principal can rename each CRM stage (e.g. “Contact attempted” → “First contact”), choose who is responsible (PC or PM), set its response-time target and the default agenda for a first meeting — no developer needed. Renaming keeps every lead, task and file where it is, and the new names show everywhere.', where: 'Settings → Workspace → CRM stages' },
       { area: 'CRM', kind: 'fixed', text: 'Calendar invites sent to a client no longer include the internal “Open the lead in Origami” link or “via Origami CRM” wording.', where: 'CRM → a lead → schedule a meeting or site visit' },
       { area: 'CRM', kind: 'fixed', text: 'Custom response-time targets now show for everyone on the CRM board, not only administrators.', where: 'CRM board' },

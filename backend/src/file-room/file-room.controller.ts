@@ -1,6 +1,6 @@
 import { leadsMarkups } from './markups';
 import { FolderAccessService } from './folder-access.service';
-import { BadRequestException, ForbiddenException, Optional,
+import { BadRequestException, ForbiddenException, Optional, Req,
   Body, Controller, Delete, Get, Headers, Param, Post, Put, Query, Res, UploadedFiles, UseInterceptors,
 } from '@nestjs/common';
 import { Claims } from '../auth/guards/claims.decorator';
@@ -261,6 +261,36 @@ export class FileRoomController {
     const saved = await this.service.upload(Number(projectId), Array.isArray(folderPath) ? folderPath : [], files, actor);
     // ...and each is numbered as the architect's next revision (Rev 1.0, 2.0).
     return this.sets ? this.sets.stampUploads(saved as any, actor) : saved;
+  }
+
+  /**
+   * Dec 4 sync: large files (construction drawings of 230 MB+) go up in pieces.
+   * Start: the same checks as a normal upload, then a resumable Drive session.
+   */
+  @Tiers('internal')
+  @Post('chunked')
+  async startChunked(@Body() body: { projectId?: number | string; path?: string[]; name?: string; size?: number; mimeType?: string }, @Headers('authorization') auth?: string) {
+    const projectId = Number(body?.projectId);
+    const folderPath = Array.isArray(body?.path) ? body.path.map(String) : [];
+    const claims = await this.auth.verify(auth);
+    await this.access.assert(claims ?? null, projectId);
+    const top = String(folderPath[0] || '');
+    if (top && (await this.service.buildSetOf(projectId)).some((f) => f.toLowerCase() === top.toLowerCase())) await this.assertManage(claims);
+    await this.folders.assertFile(claims, { projectId, folderPath });
+    await this.sets?.assertBaseUpload(claims, projectId, folderPath);
+    const actor = await this.auth.requireActor(auth);
+    return this.service.startChunked(projectId, folderPath, { name: String(body?.name || ''), size: Number(body?.size), mimeType: body?.mimeType }, actor);
+  }
+
+  /** One piece (raw bytes, ?offset=). The last piece stores the file, numbered like any upload. */
+  @Tiers('internal')
+  @Put('chunked/:id')
+  async putChunk(@Param('id') id: string, @Query('offset') offset: string, @Req() req: any, @Headers('authorization') auth?: string) {
+    const actor = await this.auth.requireActor(auth);
+    const body: Buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+    const r = await this.service.putChunk(id, Number(offset) || 0, body, actor);
+    if (r.done && r.file && this.sets) { const [stamped] = await this.sets.stampUploads([r.file as any], actor); return { ...r, file: stamped || r.file }; }
+    return r;
   }
 
   /** Files emailed from the File Room: for a project (?projectId=) or one file (?fileId=). */
