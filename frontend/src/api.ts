@@ -764,7 +764,7 @@ export const api = {
   pipeline: {
     /** Dec 4: CRM stage names, owners, response times and the default first-meeting agenda. */
     config: () => request<import('./data/pipeline').PipelineConfig>('/pipeline/config', { cache: 'no-store' } as any),
-    setConfig: (c: Partial<import('./data/pipeline').PipelineConfig>) => request<import('./data/pipeline').PipelineConfig>('/pipeline/config', { method: 'PUT', body: JSON.stringify(c) }),
+    setConfig: (c: Partial<Omit<import('./data/pipeline').PipelineConfig, 'welcomeEmail'>> & { welcomeEmail?: import('./data/pipeline').WelcomeEmailTemplate | null }) => request<import('./data/pipeline').PipelineConfig>('/pipeline/config', { method: 'PUT', body: JSON.stringify(c) }),
     teamBackfill: () => request<{ projectId: number; projectName: string; dealName: string; roles: Record<string, string> }[]>('/pipeline/team-backfill', { cache: 'no-store' } as any),
     applyTeamBackfill: () => request<{ applied: boolean; changed?: number; filled?: number }>('/pipeline/team-backfill', { method: 'POST', body: JSON.stringify({ confirm: true }) }),
     /** Archived deals are excluded unless asked for. */

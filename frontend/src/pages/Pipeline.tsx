@@ -506,6 +506,8 @@ export function Pipeline() {
   const [visitTeam, setVisitTeam] = useState<Guest[] | null>(null);
   const [visitGuests, setVisitGuests] = useState<Guest[]>([]);
   const [visitNotes, setVisitNotes] = useState('');
+  const [siteAgenda, setSiteAgenda] = useState('');
+  const [visitAgenda, setVisitAgenda] = useState<string | null>(null);
   const [visitZoning, setVisitZoning] = useState(false);
   const [creatingVisit, setCreatingVisit] = useState(false);
   const [scoringTemplate, setScoringTemplate] = useState<ScoringCriterion[]>([]);
@@ -551,7 +553,7 @@ export function Pipeline() {
   useEffect(() => {
     // Dec 4: stage names, owners, response times and the default agenda come from Settings → CRM stages (readable by everyone on the CRM).
     api.pipeline.config()
-      .then((cfg) => { applyStageConfig(cfg); setSlaDays({ ...DEFAULT_SLA_DAYS, ...(cfg?.slaDays || {}) }); if (cfg?.defaultAgenda) setDefaultAgenda(cfg.defaultAgenda); })
+      .then((cfg) => { applyStageConfig(cfg); setSlaDays({ ...DEFAULT_SLA_DAYS, ...(cfg?.slaDays || {}) }); if (cfg?.defaultAgenda) setDefaultAgenda(cfg.defaultAgenda); setSiteAgenda(cfg?.siteVisitAgenda || ''); })
       .catch(() => { });
     // Once a minute is enough for a countdown measured in hours.
     const t = setInterval(() => setTick((v) => v + 1), 60_000);
@@ -1019,7 +1021,7 @@ export function Pipeline() {
     const ld = leadDetails[deal.id];
     return siteVisitDescription({
       lead: (ld || {}) as unknown as Record<string, unknown>, leadName: deal.name, address: leadAddress(ld), phone: deal.phone,
-      notes: visitNotes, zoning: visitZoning ? zoningSections(ZONING_FORM, parseZA(ld?.zoningAnalysis)) : undefined,
+      notes: visitNotes, agenda: visitAgenda ?? siteAgenda, zoning: visitZoning ? zoningSections(ZONING_FORM, parseZA(ld?.zoningAnalysis)) : undefined,
     });
   };
 
@@ -1134,7 +1136,7 @@ export function Pipeline() {
     if (!visitFor) return;
     let live = true;
     const start = (team: Guest[]) => { if (live) setVisitGuests(inviteGuests(team, { name: visitFor.client || visitFor.name, email: visitFor.email })); };
-    setVisitNotes(''); setVisitZoning(false);
+    setVisitNotes(''); setVisitAgenda(null); setVisitZoning(false);
     if (visitTeam) start(visitTeam);
     else api.scheduling.siteVisitTeam().then((t) => { const team = Array.isArray(t) ? t : []; setVisitTeam(team); start(team); }).catch(() => start([]));
     return () => { live = false; };
@@ -1409,7 +1411,7 @@ export function Pipeline() {
                       // board says at a glance where a lead is likely to go next.
                       const delivery = findContractType(leadDetails[d.id]?.contractType);
                       return (
-                        <div key={d.id} className={d.status === 'accepted' ? 'deal-accepted' : sla?.overdue ? 'sla-overdue' : undefined} draggable onDragStart={(e) => onDragStart(e, d.id)} onDragEnd={() => { setDragging(null); setDragOver(null); }} onClick={() => { setSelectedId(d.id); setDetailTab('overview'); setNoteDraft(''); setEditingNoteId(null); setMeetWhen(meetByDeal[d.id]?.when || ''); setVisitWhen(visitByDeal[d.id]?.when || ''); setMeetingType((leadDetails[d.id]?.meetingType as 'video' | 'phone') || 'video'); setMeetingAgenda(leadDetails[d.id]?.meetingAgenda || defaultAgenda); setRejectChoice(null); }} style={{ background: isSelected ? 'var(--mist)' : 'var(--surface)', borderRadius: 8, padding: 10, border: '1px solid ' + (isSelected ? 'var(--muted)' : 'rgba(var(--rgb-shade), 0.05)'), borderLeft: outcomeOf(d) ? `3px solid ${REJECTION_STYLE[outcomeOf(d)]?.c || 'rgba(var(--rgb-shade), 0.05)'}` : undefined, cursor: 'grab', boxShadow: isSelected ? '0 0 0 2px rgba(210,130,46,0.15)' : '0 1px 3px rgba(var(--rgb-shade), 0.04)', opacity: isDraggingCard ? 0.4 : 1, transition: 'opacity 0.15s' }}>
+                        <div key={d.id} className={d.status === 'accepted' ? 'deal-accepted' : sla?.overdue ? 'sla-overdue' : undefined} draggable onDragStart={(e) => onDragStart(e, d.id)} onDragEnd={() => { setDragging(null); setDragOver(null); }} onClick={() => { setSelectedId(d.id); setDetailTab('overview'); setNoteDraft(''); setEditingNoteId(null); setMeetWhen(meetByDeal[d.id]?.when || ''); setVisitWhen(visitByDeal[d.id]?.when || ''); setVisitAgenda(null); setMeetingType((leadDetails[d.id]?.meetingType as 'video' | 'phone') || 'video'); setMeetingAgenda(leadDetails[d.id]?.meetingAgenda || defaultAgenda); setRejectChoice(null); }} style={{ background: isSelected ? 'var(--mist)' : 'var(--surface)', borderRadius: 8, padding: 10, border: '1px solid ' + (isSelected ? 'var(--muted)' : 'rgba(var(--rgb-shade), 0.05)'), borderLeft: outcomeOf(d) ? `3px solid ${REJECTION_STYLE[outcomeOf(d)]?.c || 'rgba(var(--rgb-shade), 0.05)'}` : undefined, cursor: 'grab', boxShadow: isSelected ? '0 0 0 2px rgba(210,130,46,0.15)' : '0 1px 3px rgba(var(--rgb-shade), 0.04)', opacity: isDraggingCard ? 0.4 : 1, transition: 'opacity 0.15s' }}>
                           <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--ink)', lineHeight: 1.3, marginBottom: 6 }}>{d.name}</div>
                           <div style={{ fontSize: 10, color: 'var(--muted)', marginBottom: 6 }}>{[leadDetails[d.id]?.firstName, leadDetails[d.id]?.lastName].filter(Boolean).join(' ') || d.client}</div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap', marginBottom: 6 }}>
@@ -2078,6 +2080,8 @@ export function Pipeline() {
                       <input type="datetime-local" value={visitWhen} onChange={(e) => setVisitWhen(e.target.value)} aria-label="Site visit date and time" style={{ ...inputStyle, marginBottom: 10 }} />
                       <div style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--muted)', marginBottom: 6 }}>Who's invited</div>
                       <SiteVisitGuests guests={visitGuests} onChange={setVisitGuests} lockedEmail={selected.email} />
+                      <div style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--muted)', margin: '12px 0 6px' }}>Agenda</div>
+                      <textarea value={visitAgenda ?? siteAgenda} onChange={(e) => setVisitAgenda(e.target.value)} rows={2} aria-label="Site visit agenda" style={{ ...inputStyle, resize: 'vertical' }} />
                       <div style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--muted)', margin: '12px 0 6px' }}>Preliminary info (optional)</div>
                       <textarea value={visitNotes} onChange={(e) => setVisitNotes(e.target.value)} rows={2} placeholder="Gate code, parking, what to bring…" aria-label="Preliminary info" style={{ ...inputStyle, resize: 'vertical' }} />
                       {(() => {

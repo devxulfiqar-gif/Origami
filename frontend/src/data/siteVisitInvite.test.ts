@@ -31,5 +31,7 @@ describe('site visit invite', () => {
     expect(d).not.toMatch(/Origami|https:\/\/app/); // the client sees this invite (Dec 4)
     const z = siteVisitDescription({ lead, leadName: 'Narvaes', zoning: [{ title: 'Zoning Analysis', rows: [['Zoning District', 'R-5']] }] });
     expect(z).toContain('ZONING ANALYSIS\nZoning Analysis:\n• Zoning District: R-5');
+    expect(z).not.toContain('AGENDA');
+    expect(siteVisitDescription({ lead, leadName: 'Narvaes', agenda: ' Walk the yard. ' })).toContain('AGENDA\nWalk the yard.');
   });
 });

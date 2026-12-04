@@ -65,7 +65,7 @@ export class PipelineController {
     try { clean = cleanConfig(body || {}); } catch (e) { throw new BadRequestException((e as Error).message); }
     for (const [k, v] of Object.entries(clean)) {
       const key = CONFIG_KEYS[k as keyof typeof CONFIG_KEYS];
-      await this.settings.set(key, typeof v === 'string' ? v : JSON.stringify(v));
+      await this.settings.set(key, v === null ? '' : typeof v === 'string' ? v : JSON.stringify(v));
     }
     return this.config();
   }

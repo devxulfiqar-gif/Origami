@@ -131,6 +131,9 @@ export function ClientWelcomeCard({ leadId, defaultTo, homework }: { leadId: str
   const [items, setItems] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const load = () => api.leadFiles.welcomeStatus(leadId).then(setSt).catch(() => setSt(null));
+  // Dec 4: every document the office has explained (Settings → Client emails) can be asked for, not only the ones ticked.
+  const [known, setKnown] = useState<string[]>([]);
+  useEffect(() => { api.pipeline.config().then((c) => setKnown(Object.keys(c.welcomeEmail?.definitions || {}))).catch(() => setKnown([])); }, []);
   useEffect(() => { load(); setOpen(false); }, [leadId]); // eslint-disable-line react-hooks/exhaustive-deps
   const start = () => { setTo(defaultTo && defaultTo !== '—' ? defaultTo : ''); setNote(''); setItems(st?.items?.length ? st.items : homework); setOpen(true); };
   const send = async () => {
@@ -144,7 +147,7 @@ export function ClientWelcomeCard({ leadId, defaultTo, homework }: { leadId: str
   const day = (d?: string) => (d ? new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '');
   const chip = (on: boolean): React.CSSProperties => ({ padding: '4px 10px', borderRadius: 999, fontSize: 11.5, fontWeight: 600, cursor: 'pointer', border: '1px solid ' + (on ? 'var(--success)' : 'rgba(var(--rgb-shade), 0.12)'), background: on ? 'var(--c-d2ead3)' : 'var(--surface)', color: on ? 'var(--forest)' : 'var(--body)' });
   const inputS: React.CSSProperties = { boxSizing: 'border-box', width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid rgba(var(--rgb-shade), 0.14)', fontSize: 13, fontFamily: 'inherit' };
-  const pool = [...new Set([...homework, ...items])];
+  const pool = [...new Set([...homework, ...items, ...known])];
   return (
     <div style={{ padding: '12px 14px', background: 'var(--surface)', border: '1px solid rgba(var(--rgb-shade), 0.09)', borderRadius: 'var(--r-12)' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -171,6 +174,7 @@ export function ClientWelcomeCard({ leadId, defaultTo, homework }: { leadId: str
               {pool.map((i) => <span key={i} onClick={() => setItems(items.includes(i) ? items.filter((x) => x !== i) : [...items, i])} style={chip(items.includes(i))}>{i}</span>)}
               {!pool.length && <span style={{ fontSize: 12, color: 'var(--muted)' }}>No homework ticked on this lead — the client can still upload anything.</span>}
             </div>
+            <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 5 }}>The wording, and what each document is, is set in Settings → Workspace → Client emails.</div>
           </div>
           <div style={{ display: 'flex', gap: 8 }}>
             <span onClick={busy ? undefined : send} style={{ padding: '7px 14px', borderRadius: 999, fontSize: 12, fontWeight: 700, cursor: 'pointer', background: 'var(--forest)', color: 'white', opacity: busy || !to.trim() ? 0.55 : 1 }}>{busy ? 'Sending…' : 'Send'}</span>

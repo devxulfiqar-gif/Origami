@@ -55,6 +55,8 @@ export const PUBLIC_KEYS = [
   'pipeline.stageNames',
   'pipeline.stageOwners',
   'pipeline.defaultAgenda',
+  'pipeline.siteVisitAgenda',
+  'pipeline.welcomeEmail',
   // The phase-and-task programme new projects are built from. 'programme.templates'
   // is the current library (JSON array of { key, name, phases }); 'programme.template'
   // is the legacy single-template shape, read as a fallback and migrated on first use.

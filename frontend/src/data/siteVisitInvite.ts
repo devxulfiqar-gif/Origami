@@ -54,12 +54,15 @@ export function siteVisitDescription(o: {
   address?: string;
   phone?: string;
   notes?: string;
+  agenda?: string;
   zoning?: { title: string; rows: [string, string][] }[];
   link?: string;
 }): string {
   const lines: string[] = [`On-site visit — ${o.leadName}`];
   if (o.address) lines.push(`Site: ${o.address}`);
   if (o.phone) lines.push(`Client phone: ${o.phone}`);
+  // Dec 4 (Edward): the visit has an agenda too -- the office's standard one from Settings → CRM stages, changeable per visit.
+  if (o.agenda?.trim()) lines.push('', 'AGENDA', o.agenda.trim());
   const scope = SCOPE_FIELDS.map(([label, key]) => [label, answered(o.lead[key])]).filter(([, v]) => v);
   if (scope.length) lines.push('', 'SCOPE', ...scope.map(([l, v]) => `• ${l}: ${v}`));
   if (o.notes?.trim()) lines.push('', 'PRELIMINARY INFO', o.notes.trim());

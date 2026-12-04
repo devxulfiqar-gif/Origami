@@ -24,6 +24,7 @@ export function PipelineSlaSettings() {
   const [names, setNames] = useState<Record<string, string>>({});
   const [owners, setOwners] = useState<Record<string, 'PC' | 'PM'>>({});
   const [agenda, setAgenda] = useState(DEFAULT_AGENDA);
+  const [siteAgenda, setSiteAgenda] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -36,6 +37,7 @@ export function PipelineSlaSettings() {
     setNames({ ...(cfg.stageNames || {}) });
     setOwners({ ...(cfg.stageOwners || {}) });
     setAgenda(cfg.defaultAgenda || DEFAULT_AGENDA);
+    setSiteAgenda(cfg.siteVisitAgenda || '');
   };
   useEffect(() => {
     api.pipeline.config().then(take).catch((e: Error) => setError(e.message)).finally(() => setLoading(false));
@@ -49,13 +51,13 @@ export function PipelineSlaSettings() {
   const save = () => {
     setSaving(true);
     setError('');
-    api.pipeline.setConfig({ slaDays: days, stageNames: names, stageOwners: owners, defaultAgenda: agenda })
+    api.pipeline.setConfig({ slaDays: days, stageNames: names, stageOwners: owners, defaultAgenda: agenda, siteVisitAgenda: siteAgenda })
       .then((cfg) => { take(cfg); applyStageConfig(cfg); toast('CRM stages saved'); })
       .catch((e: Error) => setError(e.message))
       .finally(() => setSaving(false));
   };
 
-  const reset = () => { setDays({ ...DEFAULT_SLA_DAYS }); setNames({}); setOwners({}); setAgenda(DEFAULT_AGENDA); toast('Back to the defaults — save to apply'); };
+  const reset = () => { setDays({ ...DEFAULT_SLA_DAYS }); setNames({}); setOwners({}); setAgenda(DEFAULT_AGENDA); setSiteAgenda(''); toast('Back to the defaults — save to apply'); };
 
   if (loading) return <Skeleton label="Loading…" />;
 
@@ -117,6 +119,11 @@ export function PipelineSlaSettings() {
       <textarea aria-label="Default meeting agenda" disabled={!canEdit} value={agenda} onChange={(e) => setAgenda(e.target.value)} rows={3} maxLength={1000}
         style={{ ...input, width: '100%', resize: 'vertical', lineHeight: 1.5, marginBottom: 6 }} />
       <div style={{ fontSize: 11.5, color: 'var(--c-9aa39d)', marginBottom: 16 }}>Fills the agenda when someone schedules a virtual or phone meeting with a lead; it can still be changed for each meeting.</div>
+
+      <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.08em', marginBottom: 6 }}>Default agenda for a site visit</div>
+      <textarea aria-label="Default site visit agenda" disabled={!canEdit} value={siteAgenda} onChange={(e) => setSiteAgenda(e.target.value)} rows={3} maxLength={1000}
+        style={{ ...input, width: '100%', resize: 'vertical', lineHeight: 1.5, marginBottom: 6 }} />
+      <div style={{ fontSize: 11.5, color: 'var(--c-9aa39d)', marginBottom: 16 }}>Goes on the site-visit calendar invite the client receives; it can still be changed for each visit. The welcome email asking for documents is under Client emails.</div>
 
       {canEdit && (
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
