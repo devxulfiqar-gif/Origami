@@ -95,7 +95,7 @@ export function Settings() {
       { key: 'my-calendar', tab: 'account', label: 'My Calendar', hint: 'Your Google Calendar', render: () => <MyCalendarSettings /> },
       { key: 'branding', tab: 'workspace', label: 'Branding & letterhead', hint: 'Logo, colours and letterhead', render: () => <BrandingSettings /> },
       { key: 'cost-codes', tab: 'workspace', label: 'Cost codes (CSI)', hint: 'Codes used on budgets and costs', render: () => <CostCodesSettings canManage={canCodes} /> },
-      { key: 'sla', tab: 'workspace', label: 'CRM response times', hint: 'How fast each lead stage should move', render: () => <PipelineSlaSettings /> },
+      { key: 'sla', tab: 'workspace', label: 'CRM stages', hint: 'Stage names, who is responsible, response times, meeting agenda', render: () => <PipelineSlaSettings /> },
       { key: 'scheduling', tab: 'workspace', label: 'Calendars', hint: 'Whose calendars booking checks', render: () => <SchedulingSettings /> },
       { key: 'request-log-statuses', tab: 'workspace', label: 'Special Actions Log statuses', hint: 'The statuses a request can have', render: () => <RequestLogStatusSettings /> },
       { key: 'checklists', tab: 'workspace', label: 'Checklist templates', hint: 'Checklists to add to tasks', render: () => <ChecklistTemplateSettings /> },

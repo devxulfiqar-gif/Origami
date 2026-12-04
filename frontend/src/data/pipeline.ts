@@ -96,6 +96,26 @@ export const STAGES: Stage[] = [
   { key: 'referred_monitoring', name: 'Referred — Monitoring', idx: 16, owner: 'PM', ownerColor: 'var(--forest)', ownerBg: 'var(--mint)', isClosed: true, color: '#3C5C8A', colorBg: '#D8E2F0' },
 ];
 
+/** The names and owners stages were built with -- renamed stages keep their key (Dec 4). */
+export const BASE_STAGE: Record<string, { name: string; owner: 'PC' | 'PM'; ownerColor: string; ownerBg: string }> = Object.fromEntries(STAGES.map((s) => [s.key, { name: s.name, owner: s.owner as 'PC' | 'PM', ownerColor: s.ownerColor, ownerBg: s.ownerBg }]));
+
+export interface PipelineConfig { slaDays: Record<string, number>; stageNames: Record<string, string>; stageOwners: Record<string, 'PC' | 'PM'>; defaultAgenda: string }
+
+/**
+ * Dec 4 sync (Edward): stage names and owners set in Settings → CRM stages
+ * apply everywhere the stages are shown. Called once the settings load.
+ */
+export function applyStageConfig(cfg: Pick<PipelineConfig, 'stageNames' | 'stageOwners'> | null | undefined) {
+  for (const s of STAGES) {
+    const base = BASE_STAGE[s.key];
+    s.name = cfg?.stageNames?.[s.key] || base.name;
+    const owner = cfg?.stageOwners?.[s.key] || base.owner;
+    s.owner = owner;
+    s.ownerColor = owner === base.owner ? base.ownerColor : owner === 'PM' ? 'var(--forest)' : 'var(--success)';
+    s.ownerBg = owner === base.owner ? base.ownerBg : owner === 'PM' ? 'var(--mint)' : 'var(--c-d2ead3)';
+  }
+}
+
 export const STAGE_KEYS = ['new_lead', 'contact_attempted', 'initial_questions', 'virtual_ff', 'project_fit', 'site_visit', 'zoning', 'proposal', 'client_approval'];
 
 export const STATUS_STYLES: Record<string, { label: string; bg: string; color: string; dot: string }> = {

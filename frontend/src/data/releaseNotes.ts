@@ -16,6 +16,16 @@ export interface Release { id: string; date: string; title: string; items: Relea
 
 export const RELEASES: Release[] = [
   {
+    id: '2026-12-04-sync',
+    date: '2026-12-04',
+    title: 'Dec 4 sync: CRM stages you can change yourselves',
+    items: [
+      { area: 'CRM', kind: 'new', text: 'An administrator or a principal can rename each CRM stage (e.g. “Contact attempted” → “First contact”), choose who is responsible (PC or PM), set its response-time target and the default agenda for a first meeting — no developer needed. Renaming keeps every lead, task and file where it is, and the new names show everywhere.', where: 'Settings → Workspace → CRM stages' },
+      { area: 'CRM', kind: 'fixed', text: 'Calendar invites sent to a client no longer include the internal “Open the lead in Origami” link or “via Origami CRM” wording.', where: 'CRM → a lead → schedule a meeting or site visit' },
+      { area: 'CRM', kind: 'fixed', text: 'Custom response-time targets now show for everyone on the CRM board, not only administrators.', where: 'CRM board' },
+    ],
+  },
+  {
     id: '2026-11-27a',
     date: '2026-11-27',
     title: 'Nov 27 sync: safer deletes, moving tasks, who-sees-it, mail read',

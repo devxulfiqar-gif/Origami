@@ -1,4 +1,6 @@
 import { Outlet, NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { api } from '../api';
+import { applyStageConfig } from '../data/pipeline';
 import { Suspense, useState, useEffect, useMemo } from 'react';
 import { BusyWhileMounted, PageSkeleton, TopProgress } from './Skeleton';
 import { releaseSeen } from '../data/releaseNotes';
@@ -36,6 +38,9 @@ export function AppShell() {
     try { return JSON.parse(localStorage.getItem('origami.nav.open') || '{}') || {}; } catch { return {}; }
   });
   useEffect(() => { try { localStorage.setItem('origami.nav.open', JSON.stringify(openGroups)); } catch { /* private mode */ } }, [openGroups]);
+  // Dec 4: renamed CRM stages and their owners show the same on every page (Settings → CRM stages).
+  const pipelineOn = !!authUser && authUser.tier === 'internal';
+  useEffect(() => { if (pipelineOn) api.pipeline.config().then(applyStageConfig).catch(() => { }); }, [pipelineOn]);
 
   const slug = location.pathname.slice(1) || 'dashboard';
 

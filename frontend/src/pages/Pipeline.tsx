@@ -16,7 +16,7 @@ import { askPerson } from '../components/AskPerson';
 import { ClientScore } from '../components/ClientScore';
 import { LeadFullDetails } from '../components/LeadFullDetails';
 import { deadReasonLabels, type DeadKind, type DeadReason } from '../data/deadReasons';
-import { STAGES, STAGE_KEYS, STATUS_STYLES, type Deal, stageBlockedFor, deliveryCode, DEFAULT_SLA_DAYS, slaState, slaExempt, previousStage } from '../data/pipeline';
+import { STAGES, STAGE_KEYS, STATUS_STYLES, type Deal, stageBlockedFor, deliveryCode, DEFAULT_SLA_DAYS, slaState, slaExempt, previousStage, applyStageConfig } from '../data/pipeline';
 import { PROJECT_TYPES, PROJECT_TYPE_GROUPS, projectTypeLabel, projectTypePatch, findProjectType, appendScope, CONTRACT_TYPES, contractTypeLabel, findContractType } from '../data/projectTypes';
 import { RoleAssignments } from '../components/RoleAssignments';
 import { ConvertLeadDialog } from '../components/ConvertLeadDialog';
@@ -236,7 +236,7 @@ const holdDue = (holdUntil?: string) => !!holdUntil && holdUntil <= todayISO();
 
 /** Starting point for a scheduled meeting's agenda -- standardized per the
  *  team's request, but always editable before or after scheduling. */
-const DEFAULT_MEETING_AGENDA = '5-minute introductions, then a walkthrough of the project and next steps.';
+const DEFAULT_MEETING_AGENDA = '5-minute introductions, then a walkthrough of the project and next steps.'; // until Settings → CRM stages loads
 
 /** The active pipeline, excluding hold/closed terminal stages -- used to
  *  label the end of the mini progress bar without hardcoding a stage name
@@ -460,6 +460,7 @@ export function Pipeline() {
   const [leadBaseline, setLeadBaseline] = useState<Record<string, NewLead>>({});
   const [showArchived, setShowArchived] = useState(false);
   const [slaDays, setSlaDays] = useState<Record<string, number>>(DEFAULT_SLA_DAYS);
+  const [defaultAgenda, setDefaultAgenda] = useState(DEFAULT_MEETING_AGENDA);
   // Re-rendered on a timer so a countdown ticks down without a reload.
   const [, setTick] = useState(0);
   const [converting, setConverting] = useState<Deal | null>(null);
@@ -544,13 +545,9 @@ export function Pipeline() {
   // Refetched on toggle, because whether archived deals come back is decided
   // by the server rather than filtered here.
   useEffect(() => {
-    api.settings.get()
-      .then((res: any) => {
-        try {
-          const parsed = JSON.parse(res?.['pipeline.slaDays'] || '{}');
-          if (parsed && typeof parsed === 'object') setSlaDays({ ...DEFAULT_SLA_DAYS, ...parsed });
-        } catch { /* keep the defaults */ }
-      })
+    // Dec 4: stage names, owners, response times and the default agenda come from Settings → CRM stages (readable by everyone on the CRM).
+    api.pipeline.config()
+      .then((cfg) => { applyStageConfig(cfg); setSlaDays({ ...DEFAULT_SLA_DAYS, ...(cfg?.slaDays || {}) }); if (cfg?.defaultAgenda) setDefaultAgenda(cfg.defaultAgenda); })
       .catch(() => { });
     // Once a minute is enough for a countdown measured in hours.
     const t = setInterval(() => setTick((v) => v + 1), 60_000);
@@ -991,7 +988,7 @@ export function Pipeline() {
       const res: any = await api.scheduling.createEvent({
         eventId: existingEventId,
         summary: `${label} — ${deal.name}`,
-        description: [video ? 'Virtual F2F meeting via Origami CRM.' : 'Phone consultation via Origami CRM.', meetingAgenda.trim() ? `Agenda: ${meetingAgenda.trim()}` : ''].filter(Boolean).join('\n\n'),
+        description: [video ? 'Virtual meeting with Origami Design + Build.' : 'Phone consultation with Origami Design + Build.', meetingAgenda.trim() ? `Agenda: ${meetingAgenda.trim()}` : ''].filter(Boolean).join('\n\n'),
         start: start.toISOString(),
         end: end.toISOString(),
         attendees: deal.email ? [deal.email] : [],
@@ -1019,7 +1016,6 @@ export function Pipeline() {
     return siteVisitDescription({
       lead: (ld || {}) as unknown as Record<string, unknown>, leadName: deal.name, address: leadAddress(ld), phone: deal.phone,
       notes: visitNotes, zoning: visitZoning ? zoningSections(ZONING_FORM, parseZA(ld?.zoningAnalysis)) : undefined,
-      link: `${window.location.origin}/pipeline?lead=${encodeURIComponent(deal.id)}`,
     });
   };
 
@@ -1368,7 +1364,7 @@ export function Pipeline() {
                       // board says at a glance where a lead is likely to go next.
                       const delivery = findContractType(leadDetails[d.id]?.contractType);
                       return (
-                        <div key={d.id} className={d.status === 'accepted' ? 'deal-accepted' : sla?.overdue ? 'sla-overdue' : undefined} draggable onDragStart={(e) => onDragStart(e, d.id)} onDragEnd={() => { setDragging(null); setDragOver(null); }} onClick={() => { setSelectedId(d.id); setDetailTab('overview'); setNoteDraft(''); setEditingNoteId(null); setMeetWhen(meetByDeal[d.id]?.when || ''); setVisitWhen(visitByDeal[d.id]?.when || ''); setMeetingType((leadDetails[d.id]?.meetingType as 'video' | 'phone') || 'video'); setMeetingAgenda(leadDetails[d.id]?.meetingAgenda || DEFAULT_MEETING_AGENDA); setRejectChoice(null); }} style={{ background: isSelected ? 'var(--mist)' : 'var(--surface)', borderRadius: 8, padding: 10, border: '1px solid ' + (isSelected ? 'var(--muted)' : 'rgba(var(--rgb-shade), 0.05)'), borderLeft: outcomeOf(d) ? `3px solid ${REJECTION_STYLE[outcomeOf(d)]?.c || 'rgba(var(--rgb-shade), 0.05)'}` : undefined, cursor: 'grab', boxShadow: isSelected ? '0 0 0 2px rgba(210,130,46,0.15)' : '0 1px 3px rgba(var(--rgb-shade), 0.04)', opacity: isDraggingCard ? 0.4 : 1, transition: 'opacity 0.15s' }}>
+                        <div key={d.id} className={d.status === 'accepted' ? 'deal-accepted' : sla?.overdue ? 'sla-overdue' : undefined} draggable onDragStart={(e) => onDragStart(e, d.id)} onDragEnd={() => { setDragging(null); setDragOver(null); }} onClick={() => { setSelectedId(d.id); setDetailTab('overview'); setNoteDraft(''); setEditingNoteId(null); setMeetWhen(meetByDeal[d.id]?.when || ''); setVisitWhen(visitByDeal[d.id]?.when || ''); setMeetingType((leadDetails[d.id]?.meetingType as 'video' | 'phone') || 'video'); setMeetingAgenda(leadDetails[d.id]?.meetingAgenda || defaultAgenda); setRejectChoice(null); }} style={{ background: isSelected ? 'var(--mist)' : 'var(--surface)', borderRadius: 8, padding: 10, border: '1px solid ' + (isSelected ? 'var(--muted)' : 'rgba(var(--rgb-shade), 0.05)'), borderLeft: outcomeOf(d) ? `3px solid ${REJECTION_STYLE[outcomeOf(d)]?.c || 'rgba(var(--rgb-shade), 0.05)'}` : undefined, cursor: 'grab', boxShadow: isSelected ? '0 0 0 2px rgba(210,130,46,0.15)' : '0 1px 3px rgba(var(--rgb-shade), 0.04)', opacity: isDraggingCard ? 0.4 : 1, transition: 'opacity 0.15s' }}>
                           <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--ink)', lineHeight: 1.3, marginBottom: 6 }}>{d.name}</div>
                           <div style={{ fontSize: 10, color: 'var(--muted)', marginBottom: 6 }}>{[leadDetails[d.id]?.firstName, leadDetails[d.id]?.lastName].filter(Boolean).join(' ') || d.client}</div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap', marginBottom: 6 }}>

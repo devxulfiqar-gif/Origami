@@ -67,6 +67,6 @@ export function siteVisitDescription(o: {
     lines.push('', 'ZONING ANALYSIS');
     for (const s of o.zoning) lines.push(`${s.title}:`, ...s.rows.map(([l, v]) => `• ${l}: ${v}`));
   }
-  if (o.link) lines.push('', `Open the lead in Origami: ${o.link}`);
+  // Dec 4 (Edward): the client is a guest on this invite -- no internal "open the lead in Origami" link.
   return lines.join('\n');
 }

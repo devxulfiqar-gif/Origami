@@ -28,6 +28,7 @@ describe('site visit invite', () => {
     expect(d).not.toContain('Property type');
     expect(d).toContain('PRELIMINARY INFO\nGate code 1234');
     expect(d).not.toContain('ZONING');
+    expect(d).not.toMatch(/Origami|https:\/\/app/); // the client sees this invite (Dec 4)
     const z = siteVisitDescription({ lead, leadName: 'Narvaes', zoning: [{ title: 'Zoning Analysis', rows: [['Zoning District', 'R-5']] }] });
     expect(z).toContain('ZONING ANALYSIS\nZoning Analysis:\n• Zoning District: R-5');
   });

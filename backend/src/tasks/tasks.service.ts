@@ -14,6 +14,7 @@ import { NotifyHub } from '../notifications/notify-hub.service';
 import { mentionedIds } from './mentions';
 import { cleanCompletionNote, startDue, NEEDS_COMPLETION_NOTE, NEEDS_HOLD_REASON, NO_ASSIGNEE_IN_PROGRESS, holdReasonMissing, dueChangeReasonMissing, dueChangeNote, NEEDS_DUE_REASON } from './task-rules';
 import { SettingsService } from '../settings/settings.service';
+import { CONFIG_KEYS, readConfig } from '../pipeline/pipeline-config';
 import { withAutoChecklists } from '../project-tasks/auto-checklist';
 import { backfillSerials, logSerialKind, nextSerial, serialYear } from '../database/serials';
 import { PRIORITY_DEFS_KEY, parsePriorityDefs, storePriorityDefs, type PriorityDef } from './priority-definitions';
@@ -160,12 +161,20 @@ export class TasksService implements OnApplicationBootstrap {
    * Nov 19: a lead's roles changed -- its open stage tasks nobody was given go
    * to the new role holder. Tasks someone picked a person for are left alone.
    */
+  /** Dec 4: renamed CRM stages and changed owners (Settings → CRM stages). */
+  private async stageConfig() {
+    if (!this.settings) return null;
+    const [names, owners] = await Promise.all([this.settings.get(CONFIG_KEYS.stageNames).catch(() => null), this.settings.get(CONFIG_KEYS.stageOwners).catch(() => null)]);
+    return readConfig({ [CONFIG_KEYS.stageNames]: names, [CONFIG_KEYS.stageOwners]: owners });
+  }
+
   async followLeadRoles(leadId: string, roles: Record<string, string>) {
     const statuses = await this.statuses().catch(() => DEFAULT_LOG_STATUSES as LogStatus[]);
     const rows = (await this.repo.findBy({ leadId } as any)).filter((t) => !t.archivedAt && !isClosedStatus(statuses, t.status) && !t.assignedToId && !String(t.assignedTo || '').trim());
     let n = 0;
+    const cfg = await this.stageConfig();
     for (const t of rows) {
-      const key = stageRoleKey(normalizeList<string>(t.labels));
+      const key = stageRoleKey(normalizeList<string>(t.labels), cfg);
       const uid = key ? roles[key] : null;
       if (!uid) continue;
       const u = await resolveAssignee(this.users, { id: uid });
@@ -381,7 +390,7 @@ export class TasksService implements OnApplicationBootstrap {
     delete dto.deferNotify; delete dto.pendingNotices;
     // Nov 19 (Edward): a lead's stage task with no one picked goes to whoever holds that stage's role on the lead.
     if (!dto.assignedToId && !String(dto.assignedTo || '').trim() && dto.leadId && this.deals) {
-      const key = stageRoleKey(normalizeList<string>(dto.labels));
+      const key = stageRoleKey(normalizeList<string>(dto.labels), await this.stageConfig());
       const deal = key ? await this.deals.findOneBy({ id: dto.leadId } as any).catch(() => null) : null;
       const uid = key ? (deal as any)?.roles?.[key] : null;
       if (uid) dto = { ...dto, assignedToId: uid, assignedTo: undefined };
