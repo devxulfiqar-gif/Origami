@@ -20,6 +20,7 @@ export const RELEASES: Release[] = [
     date: '2026-12-04',
     title: 'Dec 4 sync: CRM stages you can change yourselves',
     items: [
+      { area: 'Tasks', kind: 'improved', text: 'Internal is ticked on every task, including older ones that had no “who sees it” tag; tick Client or External to share it further. The line under the tags always says who sees it.', where: 'A task → Standard tags · who sees it' },
       { area: 'Daily reports', kind: 'improved', text: 'Deliveries list each item on its own line — item, quantity, condition, a note and a photo — then “+ Add item” for the next (e.g. Windows · 10 · Good, Sliding doors · 3 · Damaged). A damaged or short item can become a task. Earlier deliveries show as one line.', where: 'Daily report → VII Deliveries' },
       { area: 'Daily reports', kind: 'new', text: 'The weekly report can cover Monday–Sunday, Monday–Friday or Saturday–Friday; the choice is remembered, and the PDF and Excel follow it.', where: 'Daily Reports → Weekly report → Week' },
       { area: 'Daily reports', kind: 'fixed', text: 'Deliveries filled in on a report reach the weekly report even when “Was there a delivery today?” was left unanswered.', where: 'Weekly report' },
