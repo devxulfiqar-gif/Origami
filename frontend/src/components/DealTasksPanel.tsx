@@ -30,7 +30,7 @@ const SECTION_PREFIX = 'section:';
  * via its labels, so nothing new had to be built on the backend.
  */
 export function DealTasksPanel({
-  dealId, dealName, currentStageName, stages, openTaskId,
+  dealId, dealName, currentStageName, stages, openTaskId, addNonce,
 }: {
   dealId: string;
   dealName: string;
@@ -39,6 +39,8 @@ export function DealTasksPanel({
   stages: string[];
   /** A task to open as soon as it's loaded -- e.g. one just converted from a note. */
   openTaskId?: string | null;
+  /** Bumped by the lead header's "+ Task" button: opens the new-task form. */
+  addNonce?: number;
 }) {
   const statuses = useLogStatuses();
   const { toast } = useApp();
@@ -50,6 +52,7 @@ export function DealTasksPanel({
   const [tasks, setTasks] = useState<Task[]>([]);
   const [loading, setLoading] = useState(true);
   const [adding, setAdding] = useState(false);
+  useEffect(() => { if (addNonce) setAdding(true); }, [addNonce]);
   const [showClosed, setShowClosed] = useState(false);
   const [openNotes, setOpenNotes] = useState<Record<string, boolean>>({});
 

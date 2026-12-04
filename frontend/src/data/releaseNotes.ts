@@ -20,6 +20,8 @@ export const RELEASES: Release[] = [
     date: '2026-12-04',
     title: 'Dec 4 sync: CRM stages you can change yourselves',
     items: [
+      { area: 'CRM', kind: 'new', text: '“+ Task” on every lead opens a new task for that lead straight away.', where: 'CRM → a lead → + Task' },
+      { area: 'Tasks', kind: 'improved', text: 'Every new task starts in To Do and moves to Assigned as soon as someone is assigned — there’s no status to pick when creating one.', where: 'New task' },
       { area: 'CRM', kind: 'new', text: 'The welcome email that asks a new client for documents can be changed by an administrator or a principal: subject, opening line, closing, and a plain explanation next to each document (e.g. what an as-built is). Every explained document can be picked when sending, even if it wasn’t ticked on the lead.', where: 'Settings → Workspace → Client emails' },
       { area: 'CRM', kind: 'new', text: 'Site-visit invites carry an agenda — the standard one from Settings, changeable for each visit.', where: 'Settings → CRM stages · a lead → Site Visit' },
       { area: 'CRM', kind: 'new', text: 'Click any stage in a lead’s progress bar to see what was collected there; the lead stays where it is, and “Move the lead back here” moves it back if needed. Each stage shows how many days the lead spent in it (red when over its target).', where: 'CRM → a lead → Pipeline progress' },

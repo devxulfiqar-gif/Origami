@@ -506,6 +506,7 @@ export function Pipeline() {
   const [visitTeam, setVisitTeam] = useState<Guest[] | null>(null);
   const [visitGuests, setVisitGuests] = useState<Guest[]>([]);
   const [visitNotes, setVisitNotes] = useState('');
+  const [addTaskNonce, setAddTaskNonce] = useState(0);
   const [siteAgenda, setSiteAgenda] = useState('');
   const [visitAgenda, setVisitAgenda] = useState<string | null>(null);
   const [visitZoning, setVisitZoning] = useState(false);
@@ -1564,6 +1565,9 @@ export function Pipeline() {
                 <span style={{ padding: '3px 10px', borderRadius: 999, fontSize: 11, fontWeight: 600, background: 'var(--c-efede8)', color: 'var(--muted)' }}>Archived</span>
               )}
               <ClientScore compact score={(leadDetails[selected.id] as any)?.fitScore} />
+              {/* Dec 4 sync (Edward): "right now I don't know how to add a task" -- one button on every lead. */}
+              <button type="button" onClick={() => { setDetailTab('tasks'); setAddTaskNonce((n) => n + 1); }} title="New task on this lead — starts in To Do"
+                style={{ marginLeft: 'auto', padding: '3px 12px', borderRadius: 999, border: 0, fontSize: 11.5, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer', background: 'var(--forest)', color: '#fff' }}>+ Task</button>
             </div>
             {/* Dec 4 sync (Edward): the PC / PM chips were the same as the People tab -- removed. Instead, the proposal date: planned, and where it's trending. */}
             {(() => {
@@ -1699,7 +1703,7 @@ export function Pipeline() {
                   style={{ padding: '5px 12px', borderRadius: 999, border: '1px solid ' + (detailTab === k ? 'var(--forest)' : 'rgba(var(--rgb-shade), 0.12)'), background: detailTab === k ? 'var(--forest)' : 'var(--surface)', color: detailTab === k ? '#fff' : 'var(--body)', fontFamily: 'inherit', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>{label}</button>
               ))}
             </div>
-            <DealTasksPanel dealId={selected.id} dealName={selected.name} currentStageName={selectedStage.name} stages={STAGES.map((s) => s.name)} openTaskId={convertedTaskId} />
+            <DealTasksPanel dealId={selected.id} dealName={selected.name} currentStageName={selectedStage.name} stages={STAGES.map((s) => s.name)} openTaskId={convertedTaskId} addNonce={addTaskNonce} />
             </>
           ) : detailTab === 'contacts' ? (
             (() => {
