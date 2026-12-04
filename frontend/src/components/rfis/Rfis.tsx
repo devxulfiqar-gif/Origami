@@ -1,4 +1,5 @@
 import { SendRfiLog } from './SendRfiLog';
+import { RfiReport } from './RfiReport';
 import { ButtonBar } from '../ButtonBar';
 import { createPortal } from 'react-dom';
 import { RfiCallouts } from './RfiCallouts';
@@ -39,6 +40,8 @@ export interface Rfi extends ActionTrailFields {
   history?: { at: string; by: string; action: string; note?: string }[]; voidReason?: string; ballInCourt?: string;
   createdAt?: string; createdBy?: string;
   notes?: RfiNote[]; shortLabel?: string | null; label?: string;
+  /** Dec 4: private until published. */
+  privacy?: 'public' | 'private' | 'requested'; createdById?: string | null; publishRequestedBy?: string | null;
 }
 
 const BG = 'var(--font-display)';
@@ -75,6 +78,14 @@ export const daysOpen = (r: Rfi) => {
   return Math.max(0, Math.round((Date.parse(end) - Date.parse(r.dateSent)) / 86400000));
 };
 export const isOverdue = (r: Rfi) => r.status === 'open' && !!r.dateDue && r.dateDue < todayIso();
+
+/** Dec 4: "Private" until its maker asks to publish; "Waiting to publish" until an administrator or a principal publishes it. */
+function PrivacyPill({ r }: { r: Rfi }) {
+  if (!r.privacy || r.privacy === 'public') return null;
+  const asked = r.privacy === 'requested';
+  return <span className="rfi-private" title={asked ? `${r.publishRequestedBy || 'Its maker'} asked to publish it — an administrator or a principal publishes it` : 'Only you (and its owner) see this RFI until it is published'}
+    style={{ padding: '3px 10px', borderRadius: 999, fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap', background: asked ? 'var(--amber-light)' : '#E7E3F0', color: asked ? '#93520F' : '#4B3A72', marginLeft: 4 }}>{asked ? 'Waiting to publish' : '🔒 Private'}</span>;
+}
 
 function StatusPill({ r }: { r: Rfi }) {
   const s = RFI_STATUS[r.status] || RFI_STATUS.draft;
@@ -124,6 +135,7 @@ export function RfiLog({ projectId, projectName, openId, compact }: { projectId?
   const [creating, setCreating] = useState(false);
   const [newSubject, setNewSubject] = useState('');
   const [newProject, setNewProject] = useState<number | ''>(projectId ?? '');
+  const [report, setReport] = useState(0);
   const [projects, setProjects] = useState<{ id: number; name: string }[]>([]);
 
   // Typing searches after a short pause; a changed filter goes back to page 1.
@@ -206,10 +218,17 @@ export function RfiLog({ projectId, projectName, openId, compact }: { projectId?
           <option value="all">All</option>
           {(Object.keys(RFI_STATUS) as Rfi['status'][]).map((k) => <option key={k} value={k}>{RFI_STATUS[k].label}</option>)}
         </select>
+        {projectId
+          ? <button type="button" onClick={() => setReport(projectId)} style={btn()} title="Contents page, then one RFI per page with its photos — print or save as PDF">Report</button>
+          : projects.length > 0 && <select aria-label="RFI report for a project" value="" onChange={(e) => e.target.value && setReport(Number(e.target.value))} style={{ ...btn(), paddingRight: 8 }} title="Contents page, then one RFI per page with its photos">
+              <option value="">Report…</option>
+              {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>}
         {rights?.manage && !!projectId && <button type="button" onClick={() => setSendingLog(true)} style={btn()} title="Email this project's RFI Log as a PDF to the team and the people on the project">Send RFI Log</button>}
         {rights?.manage && <button type="button" onClick={() => setCreating(true)} style={btn(true)}>+ New RFI</button>}
       </div>
       {sendingLog && !!projectId && <SendRfiLog projectId={projectId} projectName={projectName} onClose={() => setSendingLog(false)} />}
+      {!!report && <RfiReport projectId={report} projectName={projectId ? projectName : projects.find((p) => p.id === report)?.name} onClose={() => setReport(0)} />}
       {!compact && !loading && !!data?.any && (
         <div style={{ marginBottom: 14 }}><AkStats items={[
           { key: 'open', label: 'Awaiting an answer', value: counts.open, sub: 'sent, not answered', onClick: () => setStatus('open'), on: status === 'open' },
@@ -261,13 +280,14 @@ export function RfiLog({ projectId, projectName, openId, compact }: { projectId?
                     <tr key={r.id} onClick={() => setOpenRfi(r.id)} style={{ cursor: 'pointer', borderBottom: '1px solid rgba(var(--rgb-shade), 0.05)' }}
                       onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--panel)'; }} onMouseLeave={(e) => { e.currentTarget.style.background = ''; }}>
                       <td style={{ padding: '10px 12px', fontWeight: 700, color: 'var(--forest)', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{r.number}</td>
-                      <td style={{ padding: '10px 12px', fontWeight: 600, color: INK, maxWidth: 320 }}>
-                        <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.subject}</div>
+                      <td style={{ padding: '10px 12px', fontWeight: 600, color: INK, maxWidth: 240 }}>
+                        {/* Dec 4 (Edward): the short label (≤ 25 characters) keeps the log narrow; the full subject is on hover and in the RFI. */}
+                        <div title={r.subject} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{shortNameOf(r.shortLabel || r.subject)}</div>
                         {(r.drawingRef || r.discipline) && <div style={{ fontSize: 11, color: MUTED, fontWeight: 500 }}>{[r.discipline, r.drawingRef].filter(Boolean).join(' · ')}</div>}
                       </td>
                       {!projectId && <td style={{ padding: '10px 12px', color: 'var(--body)', maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.projectName}</td>}
                       <td style={{ padding: '10px 12px', color: 'var(--body)', whiteSpace: 'nowrap' }}>{r.to?.name || <span style={{ color: 'var(--c-b5bdb8)' }}>—</span>}</td>
-                      <td style={{ padding: '10px 12px' }}><StatusPill r={r} /></td>
+                      <td style={{ padding: '10px 12px' }}><StatusPill r={r} /><PrivacyPill r={r} /></td>
                       <td style={{ padding: '10px 12px', color: 'var(--body)', whiteSpace: 'nowrap' }}>{rfiDay(r.dateSent)}</td>
                       <td style={{ padding: '10px 12px', whiteSpace: 'nowrap', fontWeight: isOverdue(r) ? 700 : 400, color: isOverdue(r) ? '#8E2E0A' : 'var(--body)' }}>{rfiDay(r.dateDue)}</td>
                       <td style={{ padding: '10px 12px', color: 'var(--body)', fontVariantNumeric: 'tabular-nums' }}>{d ?? ''}</td>
@@ -312,7 +332,7 @@ type Panel = null | 'send' | 'answer' | 'void' | 'close';
 export function RfiDrawer({ rfi, canManage, onClose, onChanged, onDeleted }: {
   rfi: Rfi; canManage: boolean; onClose: () => void; onChanged: (r: Rfi) => void; onDeleted: (id: string) => void;
 }) {
-  const { toast } = useApp();
+  const { toast, authUser } = useApp();
   const [rec, setRec] = useState<Rfi>(rfi);
   const [draft, setDraft] = useState<Rfi>(rfi);
   const [session, setSession] = useState(0);
@@ -398,11 +418,20 @@ export function RfiDrawer({ rfi, canManage, onClose, onChanged, onDeleted }: {
         {/* Nov 27 (Weekly Sync): one row like a task's -- the next step, More ▾ (duplicate, convert and the rest), saved, Save & close, ✕. */}
         <div style={{ position: 'sticky', top: 0, zIndex: 3, background: 'var(--surface)', padding: '10px 24px', borderBottom: '1px solid rgba(var(--rgb-shade), 0.06)', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           {(() => {
-            const primary = canManage && rec.status === 'draft' ? <button type="button" disabled={busy} onClick={() => setPanel('send')} style={btn(true)}>Send by email</button>
+            // Dec 4: a private RFI is published before it goes out -- its maker asks, an administrator or a principal publishes.
+            const approver = ['admin', 'principal'].includes(String(authUser?.roleKey || ''));
+            const mine = !!authUser?.id && (rec.ownerId === authUser.id || rec.createdById === authUser.id);
+            const privateNow = rec.privacy === 'private' || rec.privacy === 'requested';
+            const publishBtn = privateNow && approver ? <button type="button" disabled={busy} onClick={() => act(() => api.rfis.publish(rec.id), 'Published — everyone on the project sees it now')} style={btn(true)}>Publish</button>
+              : rec.privacy === 'private' && mine ? <button type="button" disabled={busy} onClick={() => act(() => api.rfis.requestPublish(rec.id), 'Asked to publish — an administrator or a principal will publish it')} style={btn(true)}>Ask to publish</button>
+              : rec.privacy === 'requested' ? <span style={{ fontSize: 12, fontWeight: 600, color: '#93520F' }}>Waiting for an administrator or a principal to publish it</span>
+              : undefined;
+            const primary = publishBtn ? publishBtn
+                : canManage && rec.status === 'draft' ? <button type="button" disabled={busy} onClick={() => setPanel('send')} style={btn(true)}>Send by email</button>
                 : canManage && rec.status === 'open' ? <button type="button" disabled={busy} onClick={() => { setAnswerForm({ answer: draft.answer || '', answeredBy: draft.answeredBy || rec.to?.name || '', dateAnswered: todayIso() }); setPanel('answer'); }} style={btn(true)}>Record answer</button>
                 : canManage && rec.status === 'answered' ? <button type="button" disabled={busy} onClick={() => setPanel('close')} style={btn(true)}>Close RFI</button>
                 : undefined;
-            const items = [{ label: 'Mark as sent', disabled: busy, hidden: !(canManage && rec.status === 'draft'), onClick: () => act(() => api.rfis.markSent(rec.id), 'Marked as sent') },
+            const items = [{ label: 'Mark as sent', disabled: busy, hidden: !(canManage && rec.status === 'draft' && (!privateNow || approver)), onClick: () => act(() => api.rfis.markSent(rec.id), 'Marked as sent') },
                 { label: 'Re-send', disabled: busy, hidden: !(canManage && rec.status === 'open'), onClick: () => setPanel('send') },
                 { label: 'Create change order', disabled: busy, hidden: !(canManage && rec.status === 'answered' && draft.costImpact === 'yes' && !rec.changeOrderId), onClick: () => { void createChangeOrder(); } },
                 { label: 'Reopen', disabled: busy, hidden: !(canManage && (rec.status === 'closed' || rec.status === 'void')), onClick: () => act(() => api.rfis.reopen(rec.id), 'Reopened') },
@@ -427,6 +456,7 @@ export function RfiDrawer({ rfi, canManage, onClose, onChanged, onDeleted }: {
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
             <span style={{ fontFamily: BG, fontSize: 15, fontWeight: 800, color: 'var(--forest)' }}>{rfiLabelOf(draft)}</span>
             <StatusPill r={rec} />
+            <PrivacyPill r={rec} />
             <span style={{ fontSize: 12, color: MUTED }}>{rec.projectName}</span>
           </div>
           {ro ? <div style={{ fontFamily: BG, fontSize: 19, fontWeight: 700, color: INK }}>{rec.subject}</div>

@@ -31,6 +31,29 @@ function setup(opts: { role?: 'admin' | 'viewer' | 'none' } = {}) {
 const astrid = { id: 'u-astrid', name: 'Astrid Rivas', roleKey: 'admin' };
 
 describe('RFIs', () => {
+  it('Dec 4: a new RFI is private to its maker until published; asking shows it to admins and principals', async () => {
+    const { service, rfis } = setup();
+    const george = { id: 'u-george', name: 'George Finau', roleKey: 'pm' };
+    const pat = { id: 'u-pat', name: 'Pat Principal', roleKey: 'principal' };
+    const other = { id: 'u-x', name: 'Someone', roleKey: 'pm' };
+    const r = await service.create({ projectId: 23, subject: 'Pendant lighting', question: 'Which fixture?', to: { name: 'A', email: 'a@x.test' } }, george);
+    expect(r).toMatchObject({ isPrivate: true, privacy: 'private', createdById: 'u-george' });
+    expect((await service.list(other)).map((x: any) => x.id)).toEqual([]);
+    expect((await service.list(pat)).map((x: any) => x.id)).toEqual([]);
+    await expect(service.get(r.id, other)).rejects.toThrow('not found');
+    await expect(service.send(r.id, {}, george)).rejects.toThrow('still private');
+    expect((await service.requestPublish(r.id, george)).privacy).toBe('requested');
+    expect((await service.list(pat)).map((x: any) => x.id)).toEqual([r.id]);
+    expect((await service.list(other)).length).toBe(0);
+    await expect(service.publish(r.id, george)).rejects.toThrow('administrator or a principal');
+    expect((await service.publish(r.id, pat)).privacy).toBe('public');
+    expect((await service.list(other)).map((x: any) => x.id)).toEqual([r.id]);
+    // RFIs from before this have no flag and stay public.
+    rfis.rows.push({ ...rfis.rows[0], id: 'RFI-old', number: 'RFI-009', isPrivate: null, createdById: null, ownerId: 'u-george' });
+    expect((await service.list(other)).length).toBe(2);
+  });
+
+
   it('numbers per project and starts as a draft owned by whoever wrote it', async () => {
     const { service } = setup();
     const a = await service.create({ projectId: 23, subject: 'Beam size at kitchen opening', question: 'Confirm header size.' }, astrid);
@@ -82,7 +105,7 @@ describe('RFIs', () => {
     expect(closed.status).toBe('closed');
     await expect(service.update(r.id, { subject: 'changed' }, astrid)).rejects.toThrow('reopen');
     expect((await service.reopen(r.id, astrid)).status).toBe('answered');
-    expect(closed.history.map((h: any) => h.action)).toEqual(['created', 'sent to A', 'answer recorded (from A)', 'closed']);
+    expect(closed.history.map((h: any) => h.action)).toEqual(['created', 'published', 'sent to A', 'answer recorded (from A)', 'closed']);
   });
 
   it('a sent RFI can’t be deleted — only voided, with a reason', async () => {

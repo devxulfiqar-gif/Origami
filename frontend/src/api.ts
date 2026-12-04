@@ -863,6 +863,8 @@ export const api = {
     send: (id: string, note?: string, by: 'email' | 'notify' = 'email') => request<any>(`/rfis/${encodeURIComponent(id)}/send`, { method: 'POST', body: JSON.stringify({ note, by }) }),
     addNote: (id: string, text: string, attachmentIds: string[] = []) => request<any>(`/rfis/${encodeURIComponent(id)}/notes`, { method: 'POST', body: JSON.stringify({ text, attachmentIds }) }),
     markSent: (id: string) => request<any>(`/rfis/${encodeURIComponent(id)}/mark-sent`, { method: 'POST' }),
+    requestPublish: (id: string) => request<any>(`/rfis/${encodeURIComponent(id)}/request-publish`, { method: 'POST' }),
+    publish: (id: string) => request<any>(`/rfis/${encodeURIComponent(id)}/publish`, { method: 'POST' }),
     answer: (id: string, data: unknown) => request<any>(`/rfis/${encodeURIComponent(id)}/answer`, { method: 'POST', body: JSON.stringify(data) }),
     close: (id: string, note?: string) => request<any>(`/rfis/${encodeURIComponent(id)}/close`, { method: 'POST', body: JSON.stringify({ note }) }),
     reopen: (id: string) => request<any>(`/rfis/${encodeURIComponent(id)}/reopen`, { method: 'POST' }),
