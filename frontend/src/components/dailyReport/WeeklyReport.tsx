@@ -3,9 +3,9 @@ import { api, type WeeklyReport as Week } from '../../api';
 import { useApp } from '../../AppContext';
 import { AkPill, AkStats, akToday } from '../ActionKit';
 import { Skeleton } from '../Skeleton';
+import { WEEK_SPAN_LABEL, saveSpan, savedSpan, weekSpanDates, type WeekSpan } from '../../data/weekSpan';
 
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const mondayOf = (day: string) => { const d = new Date(day + 'T12:00:00'); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return iso(d); };
 const plusDays = (day: string, n: number) => { const d = new Date(day + 'T12:00:00'); d.setDate(d.getDate() + n); return iso(d); };
 const short = (day: string) => new Date(day + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
 const CONDITION: Record<string, string> = { good: 'Good', damaged: 'Damaged', short: 'Short' };
@@ -38,7 +38,11 @@ function Table({ head, rows }: { head: string[]; rows: ReactNode[][] }) {
 export function WeeklyReport({ projects, initialProject }: { projects: { id: number; name: string }[]; initialProject?: number | '' }) {
   const { toast } = useApp();
   const [projectId, setProjectId] = useState<number | ''>(initialProject || projects[0]?.id || '');
-  const [week, setWeek] = useState(() => mondayOf(akToday()));
+  const [week, setWeek] = useState(() => akToday()); // any day in the week shown
+  // Dec 4 sync: which week the crew keeps -- Mon–Sun, Mon–Fri or Sat–Fri (remembered on this computer).
+  const [span, setSpanState] = useState<WeekSpan>(savedSpan);
+  const setSpan = (v: WeekSpan) => { setSpanState(v); saveSpan(v); };
+  const days = weekSpanDates(week, span);
   const [data, setData] = useState<Week | null>(null);
   const [loading, setLoading] = useState(false);
   const [to, setTo] = useState('');
@@ -47,15 +51,15 @@ export function WeeklyReport({ projects, initialProject }: { projects: { id: num
   useEffect(() => {
     if (!projectId) return;
     setLoading(true);
-    api.dailyLogs.weekly(projectId, week).then(setData).catch((e: Error) => { setData(null); toast('⚠ ' + (e.message || 'Could not load the week')); }).finally(() => setLoading(false));
+    api.dailyLogs.weekly(projectId, week, span).then(setData).catch((e: Error) => { setData(null); toast('⚠ ' + (e.message || 'Could not load the week')); }).finally(() => setLoading(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectId, week]);
+  }, [projectId, week, span]);
 
   const email = async () => {
     if (!projectId) return;
     setSending(true);
     try {
-      const r = await api.dailyLogs.emailWeekly(projectId, week, to.trim() || undefined);
+      const r = await api.dailyLogs.emailWeekly(projectId, week, to.trim() || undefined, span);
       toast(`Sent to ${r.to.join(', ')}`);
     } catch (e) { toast('⚠ ' + ((e as Error).message || 'Not sent')); }
     finally { setSending(false); }
@@ -65,13 +69,13 @@ export function WeeklyReport({ projects, initialProject }: { projects: { id: num
   const save = async () => {
     if (!projectId) return;
     setSaving(true);
-    try { const r = await api.dailyLogs.saveWeekly(projectId, week); toast(`Saved to the project files: ${r.folder.join(' › ')} › ${r.name}`); }
+    try { const r = await api.dailyLogs.saveWeekly(projectId, week, span); toast(`Saved to the project files: ${r.folder.join(' › ')} › ${r.name}`); }
     catch (e) { toast('⚠ ' + ((e as Error).message || 'Not saved')); }
     finally { setSaving(false); }
   };
 
   const t = data?.totals;
-  const thisWeek = week === mondayOf(akToday());
+  const thisWeek = days[0] === weekSpanDates(akToday(), span)[0];
   return (
     <div style={{ display: 'grid', gap: 14 }}>
       <div className="ak-tools">
@@ -81,10 +85,13 @@ export function WeeklyReport({ projects, initialProject }: { projects: { id: num
         </select>
         <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
           <button type="button" className="ak-btn" aria-label="Previous week" onClick={() => setWeek(plusDays(week, -7))}>◀</button>
-          <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--ink)', minWidth: 170, textAlign: 'center' }}>{short(week)} – {short(plusDays(week, 6))}</span>
+          <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--ink)', minWidth: 170, textAlign: 'center' }}>{short(days[0])} – {short(days[days.length - 1])}</span>
           <button type="button" className="ak-btn" aria-label="Next week" disabled={thisWeek} onClick={() => setWeek(plusDays(week, 7))}>▶</button>
-          {!thisWeek && <button type="button" className="ak-btn" onClick={() => setWeek(mondayOf(akToday()))}>This week</button>}
+          {!thisWeek && <button type="button" className="ak-btn" onClick={() => setWeek(akToday())}>This week</button>}
         </div>
+        <select className="ak-select" value={span} onChange={(e) => setSpan(e.target.value as WeekSpan)} aria-label="Week" title="Which days count as the week">
+          {(Object.keys(WEEK_SPAN_LABEL) as WeekSpan[]).map((k) => <option key={k} value={k}>{WEEK_SPAN_LABEL[k]}</option>)}
+        </select>
         <span style={{ flex: 1 }} />
         <input className="ak-search" value={to} onChange={(e) => setTo(e.target.value)} placeholder="Email to (blank = the usual list)" aria-label="Email to" />
         <button type="button" className="ak-btn" disabled={!projectId || saving} onClick={save} title="Save this week as a PDF in the project's files (Reports › Weekly). Every Monday last week is saved by itself.">{saving ? 'Saving…' : 'Save PDF to project files'}</button>

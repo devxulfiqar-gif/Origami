@@ -1847,11 +1847,11 @@ export const api = {
     approve: (id: string) => request(`/daily-logs/${id}/approve`, { method: 'POST' }),
     reject: (id: string, note?: string) => request(`/daily-logs/${id}/reject`, { method: 'POST', body: JSON.stringify({ note }) }),
     /** A project's week rolled up from its daily reports; `week` is any day in it. */
-    weekly: (projectId: number, week: string) => request<WeeklyReport>(`/daily-logs/weekly?projectId=${projectId}&week=${week}`),
+    weekly: (projectId: number, week: string, span = 'mon-sun') => request<WeeklyReport>(`/daily-logs/weekly?projectId=${projectId}&week=${week}&span=${span}`),
     /** Email the week as PDF + Excel -- to the usual backup list, or to `to` (comma-separated). */
     /** Nov 17: save the week as a PDF in the project's files (Reports / Weekly). Mondays do last week by themselves. */
-    saveWeekly: (projectId: number, week: string) => request<{ saved: boolean; fileId: string | null; name: string; folder: string[]; weekStart: string }>('/daily-logs/weekly/save', { method: 'POST', body: JSON.stringify({ projectId, week }) }),
-    emailWeekly: (projectId: number, week: string, to?: string) => request<{ sent: boolean; to: string[]; attachments: string[] }>('/daily-logs/weekly/email', { method: 'POST', body: JSON.stringify({ projectId, week, to }) }),
+    saveWeekly: (projectId: number, week: string, span = 'mon-sun') => request<{ saved: boolean; fileId: string | null; name: string; folder: string[]; weekStart: string }>('/daily-logs/weekly/save', { method: 'POST', body: JSON.stringify({ projectId, week, span }) }),
+    emailWeekly: (projectId: number, week: string, to?: string, span = 'mon-sun') => request<{ sent: boolean; to: string[]; attachments: string[] }>('/daily-logs/weekly/email', { method: 'POST', body: JSON.stringify({ projectId, week, to, span }) }),
     /** Email the day as PDF + Excel -- to the usual backup list, or to `to` (comma-separated). */
     email: (id: string, to?: string) => request<{ sent: boolean; to: string[]; attachments: string[] }>(`/daily-logs/${id}/email`, { method: 'POST', body: JSON.stringify({ to }) }),
   },

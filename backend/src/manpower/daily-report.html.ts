@@ -1,3 +1,4 @@
+import { deliveryRows } from './delivery-lines';
 /**
  * Sections II and IV-X of a Daily Report as HTML, for the PDF that's emailed
  * on submit. Section III (the crew) is the table above it; Section I is the header.
@@ -65,10 +66,11 @@ export function reportSectionsHtml(s: any, meta: { onBehalfOf?: string | null; c
     const dRows = (d.rows || []).filter(filledRow);
     out.push(h2('VII. Deliveries'), p(`Delivery today? <b>${yn(d.present)}</b>${d.present === 'yes' ? ` · Transmittal completed? <b>${yn(d.transmittal)}</b>` : ''}`));
     if (d.present === 'yes' && dRows.length) {
-      out.push(table(['Supplier', 'PO / ticket', 'Items', 'Qty', 'Received by', 'Condition', 'Notes'], dRows.map((r: any) => [
-        esc(r.supplier || '—'), esc(r.poRef || ''), esc(r.items || ''), esc(r.qty ?? ''), esc(r.receivedBy || ''),
-        esc(CONDITION[r.condition] || ''), `${esc(r.notes || '')}${r.photo ? ` <i>(photo: ${esc(r.photo.name)})</i>` : ''}${r.taskId ? ' <i>(task created)</i>' : ''}`,
-      ])));
+      // Dec 4: one row per item line (windows · 10 · good), the delivery's supplier and ticket on its first line.
+      out.push(table(['Supplier', 'PO / ticket', 'Item', 'Qty', 'Received by', 'Condition', 'Notes'], dRows.flatMap((r: any) => deliveryRows(r).map((x, i) => [
+        i ? '' : esc(x.supplier || '—'), i ? '' : esc(x.poRef), esc(x.items), esc(x.qty ?? ''), i ? '' : esc(x.receivedBy),
+        esc(CONDITION[x.condition] || ''), `${esc([x.notes, x.lineNotes].filter(Boolean).join(' — '))}${x.photo ? ` <i>(photo: ${esc(x.photo)})</i>` : ''}${!i && r.taskId ? ' <i>(task created)</i>' : ''}`,
+      ]))));
     }
     if ((d.files || []).length) out.push(p(`Attached: ${d.files.map((f: any) => esc(f.name)).join(', ')}`));
 

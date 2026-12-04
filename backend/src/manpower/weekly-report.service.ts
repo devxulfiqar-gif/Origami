@@ -1,3 +1,4 @@
+import { deliveryLines, deliveryRows } from './delivery-lines';
 import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -7,6 +8,7 @@ import { SettingsService } from '../settings/settings.service';
 import { emailShell, escapeHtml, loadEmailBrand } from '../email/shell';
 import { DailyLogBackupService } from './daily-log-backup.service';
 import { mondayOf, weekDates } from './weekly-timesheets.service';
+import { addDays, weekday } from './calendar.util';
 import { addDays as addDaysIso, localToday } from '../common/local-date';
 import { FileRoomService } from '../file-room/file-room.service';
 
@@ -44,11 +46,29 @@ export interface WeeklyReport {
  * hours by cost code and by worker, and the week's delays, inspections,
  * visitors, deliveries, equipment and notes. Days with no report are flagged.
  */
+/**
+ * Dec 4 sync (Edward): crews keep different weeks -- Monday to Sunday (as
+ * before), Monday to Friday, or Saturday to Friday. The days of the week that
+ * holds `anyDay`.
+ */
+export type WeekSpan = 'mon-sun' | 'mon-fri' | 'sat-fri';
+export const WEEK_SPANS: WeekSpan[] = ['mon-sun', 'mon-fri', 'sat-fri'];
+export function weekSpanDates(anyDay: string, span: WeekSpan = 'mon-sun'): string[] {
+  if (span === 'sat-fri') {
+    const start = addDays(anyDay, -((weekday(anyDay) + 1) % 7)); // back to Saturday
+    return Array.from({ length: 7 }, (_, i) => addDays(start, i));
+  }
+  const all = weekDates(mondayOf(anyDay));
+  return span === 'mon-fri' ? all.slice(0, 5) : all;
+}
+export const cleanSpan = (v: unknown): WeekSpan => (WEEK_SPANS.includes(v as WeekSpan) ? (v as WeekSpan) : 'mon-sun');
+
 export function buildWeekly(
   projectId: number, weekStart: string, logs: DailyLogEntity[], entries: LaborLogEntryEntity[],
   employees: Pick<EmployeeEntity, 'id' | 'name' | 'trade'>[], codes: Pick<CsiCodeEntity, 'id' | 'code' | 'division'>[], today: string,
+  days?: string[],
 ): WeeklyReport {
-  const dates = weekDates(weekStart);
+  const dates = days?.length ? days : weekDates(weekStart);
   const emp = new Map(employees.map((e) => [e.id, e]));
   const code = new Map(codes.map((c) => [c.id, c]));
   const filed = logs.filter((l) => l.projectId === projectId && dates.includes(l.date) && (l.status === 'submitted' || l.status === 'approved'));
@@ -58,7 +78,7 @@ export function buildWeekly(
   for (const e of entries) (byLog.get(e.dailyLogId) || byLog.set(e.dailyLogId, []).get(e.dailyLogId)!).push(e);
 
   const out: WeeklyReport = {
-    projectId, weekStart, weekEnd: dates[6], days: [],
+    projectId, weekStart, weekEnd: dates[dates.length - 1], days: [],
     totals: { hours: 0, workerDays: 0, daysWorked: 0, daysNoWork: 0, daysMissing: 0, equipmentHours: 0, equipmentIdle: 0, deliveries: 0 },
     byCode: [], byWorker: [], delays: [], inspections: [], visitors: [], deliveries: [], equipment: [], notes: [],
   };
@@ -105,7 +125,8 @@ export function buildWeekly(
     // Nov 20: inspections asked for that day and still waiting (a result goes in as a row above).
     for (const r of s.inspectors?.requests || []) if (r?.authority && (!r.status || r.status === 'requested')) out.inspections.push({ date, authority: r.authority, what: [r.areas, r.notes].filter(Boolean).join(' — '), outcome: `Requested${r.date ? ` for ${r.date}${r.time ? ` ${r.time}` : ''}` : ''}` });
     if (s.visitors?.present === 'yes') for (const r of s.visitors.rows || []) if (filled(r)) out.visitors.push({ date, type: r.type || '', name: r.name || '', details: r.details || '' });
-    if (s.deliveries?.present === 'yes') for (const r of s.deliveries.rows || []) if (filled(r)) out.deliveries.push({ date, supplier: r.supplier || '', poRef: r.poRef || '', items: r.items || '', qty: r.qty ?? '', receivedBy: r.receivedBy || '', condition: r.condition || '', notes: r.notes || '' });
+    // Dec 4: a filled-in delivery counts even if "Was there a delivery today?" was left unanswered; one row per item line.
+    if (s.deliveries?.present === 'yes' || (s.deliveries?.rows || []).some((r: any) => deliveryLines(r).length)) for (const r of s.deliveries?.rows || []) if (filled(r)) for (const d of deliveryRows(r)) out.deliveries.push({ date, supplier: d.supplier, poRef: d.poRef, items: d.items, qty: d.qty, receivedBy: d.receivedBy, condition: d.condition, notes: [d.notes, d.lineNotes].filter(Boolean).join(' — ') });
     if (s.equipment?.used === 'yes') for (const r of s.equipment.rows || []) {
       if (!filled(r)) continue;
       const name = String(r.equipment || 'Equipment').trim();
@@ -189,17 +210,17 @@ export class WeeklyReportService {
     return ((await this.settings.get('reminders.timezone').catch(() => null)) as string | null) || undefined;
   }
 
-  async week(projectId: number, anyDay: string) {
+  async week(projectId: number, anyDay: string, span: WeekSpan = 'mon-sun') {
     if (!Number.isFinite(projectId) || projectId <= 0) throw new BadRequestException('Pick a project.');
-    const weekStart = mondayOf(ISO.test(anyDay || '') ? anyDay : localToday(await this.tz()));
-    const dates = weekDates(weekStart);
-    const logs = (await this.logs.find({ where: { projectId } })).filter((l) => l.date >= dates[0] && l.date <= dates[6]);
+    const dates = weekSpanDates(ISO.test(anyDay || '') ? anyDay : localToday(await this.tz()), cleanSpan(span));
+    const weekStart = dates[0];
+    const logs = (await this.logs.find({ where: { projectId } })).filter((l) => l.date >= dates[0] && l.date <= dates[dates.length - 1]);
     const ids = logs.map((l) => l.id);
     const [entries, employees, codes] = await Promise.all([
       ids.length ? this.entries.find({ where: ids.map((id) => ({ dailyLogId: id })) }) : Promise.resolve([]),
       this.employees.find(), this.codes.find(),
     ]);
-    return buildWeekly(projectId, weekStart, logs, entries, employees, codes, localToday(await this.tz()));
+    return buildWeekly(projectId, weekStart, logs, entries, employees, codes, localToday(await this.tz()), dates);
   }
 
   /**
@@ -207,12 +228,12 @@ export class WeeklyReportService {
    * PDF in the project's files (Reports / Weekly). Saving the same week again
    * makes a new version of that file.
    */
-  async saveToFiles(projectId: number, anyDay: string, actor: { id?: string; name: string } = { name: 'Origami' }) {
+  async saveToFiles(projectId: number, anyDay: string, actor: { id?: string; name: string } = { name: 'Origami' }, span: WeekSpan = 'mon-sun') {
     if (!this.fileRoom) throw new BadRequestException('The File Room isn’t available.');
     if (!(await this.google.isConnected())) throw new BadRequestException('Connect a Google account (Settings -> Integrations) to save reports to the project files.');
     const project = await this.projects.findOneBy({ id: projectId });
     if (!project) throw new NotFoundException('Project not found');
-    const w = await this.week(projectId, anyDay);
+    const w = await this.week(projectId, anyDay, span);
     const brand = await loadEmailBrand(this.settings);
     const base = `Weekly report ${w.weekStart} - ${project.name}`.replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 120);
     const pdf = await this.google.htmlToPdf(weeklyHtml(project.name, brand.companyName, w), base, undefined, true);
@@ -232,13 +253,13 @@ export class WeeklyReportService {
   }
 
   /** Email the week as PDF + Excel, to the daily-log backup list or to given addresses. */
-  async email(projectId: number, anyDay: string, to?: string[]) {
+  async email(projectId: number, anyDay: string, to?: string[], span: WeekSpan = 'mon-sun') {
     if (!(await this.google.isConnected())) throw new BadRequestException('Connect a Google account (Settings -> Integrations) to email reports.');
     const project = await this.projects.findOneBy({ id: projectId });
     if (!project) throw new NotFoundException('Project not found');
     const recipients = to?.length ? to : await this.backup.recipients();
     if (!recipients.length) throw new BadRequestException('No one to send it to -- add addresses under Settings -> Daily log backup.');
-    const w = await this.week(projectId, anyDay);
+    const w = await this.week(projectId, anyDay, span);
     const brand = await loadEmailBrand(this.settings);
     const base = `Weekly report ${w.weekStart} - ${project.name}`.replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 120);
     const attachments: { filename: string; mimeType: string; content: Buffer }[] = [];

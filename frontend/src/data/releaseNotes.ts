@@ -20,6 +20,9 @@ export const RELEASES: Release[] = [
     date: '2026-12-04',
     title: 'Dec 4 sync: CRM stages you can change yourselves',
     items: [
+      { area: 'Daily reports', kind: 'improved', text: 'Deliveries list each item on its own line — item, quantity, condition, a note and a photo — then “+ Add item” for the next (e.g. Windows · 10 · Good, Sliding doors · 3 · Damaged). A damaged or short item can become a task. Earlier deliveries show as one line.', where: 'Daily report → VII Deliveries' },
+      { area: 'Daily reports', kind: 'new', text: 'The weekly report can cover Monday–Sunday, Monday–Friday or Saturday–Friday; the choice is remembered, and the PDF and Excel follow it.', where: 'Daily Reports → Weekly report → Week' },
+      { area: 'Daily reports', kind: 'fixed', text: 'Deliveries filled in on a report reach the weekly report even when “Was there a delivery today?” was left unanswered.', where: 'Weekly report' },
       { area: 'Files', kind: 'fixed', text: 'Large construction drawings upload now — up to 2 GB per file (the old limit was 100 MB). Big files go up in pieces, so a slow connection or a blip doesn’t lose the upload.', where: 'Plan & File Room → Upload' },
       { area: 'Files', kind: 'new', text: 'A progress bar shows how much has gone up — for files and for a batch of progress photos.', where: 'Plan & File Room · Progress photos' },
       { area: 'Files', kind: 'new', text: 'Photos can be renamed (e.g. “image 36” → “Kitchen east wall”); the file type stays.', where: 'Progress photos → open a photo → File name' },
