@@ -8,11 +8,11 @@ import {
   type Role, type User, type Tier, type UserStatus,
 } from '../data/users';
 import './AccessBoard.css';
-import { LevelCell, UserAccessDrawer } from './AccessLevels';
+import { UserAccessDrawer } from './AccessLevels';
 import { UnlinkedLogins } from './UnlinkedLogins';
 import { DuplicateRoles } from './DuplicateRoles';
 import { FieldRolePolicy } from './FieldRolePolicy';
-import { OVERALL_KEY, dataTypeLabel, permFor, usesLevels, type Extent, type Level as AccessLevel } from '../data/accessLevels';
+import { LEVEL_LABEL as LEVEL_NAME, OVERALL_KEY, dataTypeLabel, permFor, usesLevels, type Extent, type Level as AccessLevel } from '../data/accessLevels';
 
 type Perms = Role['permissions'];
 type Level = 0 | 1 | 2;
@@ -132,6 +132,16 @@ export function AccessBoard({ readOnly }: { readOnly: boolean }) {
   };
   const levelRoles = tierRoles.filter((r) => r.key !== 'admin' && usesLevels(permsOf(r)));
   const finKeys = [...new Set(levelRoles.flatMap((r) => Object.keys(permsOf(r)).filter((k) => k.startsWith('fin:') || (!MODULES.some((m) => m.key === k) && k !== OVERALL_KEY && !k.startsWith('fin_') && /[:_]/.test(k) && !FIN_ACTIONS.some(([fk]) => fk === k)))))];
+  /** A role with levels: Off → Block, View → View only, Manage → Modify -- as the group switch does (the server checks view / manage). */
+  const cycleLevel = (r: Role, key: string, cur: Level) => {
+    const next = ((cur + 1) % 3) as Level;
+    const p = permsOf(r)[key] || permsOf(r)[OVERALL_KEY];
+    edit(r, key, permFor((['block', 'view', 'modify'] as const)[next], (p?.extent as Extent) || undefined, permsOf(r)[key]?.note));
+  };
+  const flipExtent = (r: Role) => {
+    const o = permsOf(r)[OVERALL_KEY];
+    setLevel(r, OVERALL_KEY, ((o?.level as AccessLevel) || 'block'), o?.extent === 'assigned' ? 'portfolio' : 'assigned');
+  };
   const cycle = (r: Role, key: string) => {
     const lv = ((levelOf(permsOf(r)[key]) + 1) % 3) as Level;
     edit(r, key, { view: lv >= 1, manage: lv === 2 });
@@ -173,7 +183,21 @@ export function AccessBoard({ readOnly }: { readOnly: boolean }) {
 
   const Switch = ({ r, k, label }: { r: Role; k: string; label: string }) => {
     if (r.key === 'admin') return <span className="ab-check" title="Administrators can do everything" />;
-    if (usesLevels(permsOf(r))) return <LevelCell perms={permsOf(r)} k={k} label={label} roleName={r.name} readOnly={readOnly} onChange={(l, e) => setLevel(r, k, l, e)} />;
+    // Dec 4 (Edward, asked several times): one look for every role -- the same Off / View / Manage switch.
+    // A role from the access sheet keeps its level underneath; clicking sets Block, View only or Modify.
+    if (usesLevels(permsOf(r))) {
+      const p = permsOf(r)[k];
+      const own = !!p?.level || k === OVERALL_KEY;
+      const shown = own ? p : permsOf(r)[OVERALL_KEY];
+      const lv3 = levelOf(shown);
+      const sheet = shown?.level ? LEVEL_NAME[shown.level as AccessLevel] : '';
+      return (
+        <button type="button" className={'ab-switch is-' + lv3 + (own ? '' : ' is-follow')} disabled={readOnly}
+          title={`${r.name} · ${label}: ${LEVEL_LABEL[lv3]}${sheet ? ` (${sheet})` : ''}${own ? '' : ' — follows Overall access'}${readOnly ? '' : ' — click to change'}`}
+          aria-label={`${r.name}, ${label}: ${LEVEL_LABEL[lv3]}`}
+          onClick={() => cycleLevel(r, k, lv3)}><i /></button>
+      );
+    }
     const lv = levelOf(permsOf(r)[k]);
     return (
       <button type="button" className={'ab-switch is-' + lv} disabled={readOnly}
@@ -304,7 +328,7 @@ export function AccessBoard({ readOnly }: { readOnly: boolean }) {
           <div className="ab-card-head">
             <div>
               <h2>What each role can do</h2>
-              <span className="ab-sub">Administrators can do everything. {levelRoles.length ? 'Roles from the access sheet have levels — Block … Full edit — and an extent (A assigned projects, P portfolio); “↳” follows the overall access. Others: click a switch for off, view, manage.' : 'Click a switch to change it: off, view, manage.'}</span>
+              <span className="ab-sub">Administrators can do everything. Click a switch to change it: off, view, manage. {levelRoles.length ? 'A faded switch follows the role’s Overall access; hover a switch to see the level from the access sheet.' : ''}</span>
             </div>
             {!readOnly && <button type="button" className="ab-btn" onClick={() => setRoleModal({ key: null, name: '', description: '', tier })}>+ Role</button>}
           </div>
@@ -331,11 +355,6 @@ export function AccessBoard({ readOnly }: { readOnly: boolean }) {
                         <span>{r.name}</span>
                         <small>{users.filter((u) => u.roleKey === r.key).length} people</small>
                       </button>
-                      {/* Nov 27: a role still on off / view / manage switches moves to the levels the access sheet uses. */}
-                      {!readOnly && r.key !== 'admin' && !usesLevels(permsOf(r)) && (
-                        <button type="button" className="ab-uselevels" title="Turn this role’s switches into access levels (manage → Modify, view → View only, off → Block)"
-                          onClick={() => setDrafts((d) => ({ ...d, [r.key]: toLevels(permsOf(r)) }))}>Use levels</button>
-                      )}
                     </th>
                   ))}
                 </tr>
@@ -343,8 +362,15 @@ export function AccessBoard({ readOnly }: { readOnly: boolean }) {
               <tbody>
                 {levelRoles.length > 0 && (
                   <tr className="ab-overall">
-                    <td className="ab-mod">Overall access<small>what a line without its own setting gets · A assigned projects · P portfolio</small></td>
-                    {tierRoles.map((r) => <td key={r.key}>{r.key === 'admin' ? <span className="ab-check" /> : usesLevels(permsOf(r)) ? <LevelCell perms={permsOf(r)} k={OVERALL_KEY} label="Overall access" roleName={r.name} readOnly={readOnly} onChange={(l, e) => setLevel(r, OVERALL_KEY, l, e)} /> : null}</td>)}
+                    <td className="ab-mod">Overall access<small>what a line without its own setting gets (faded switches) · Assigned projects or the whole Portfolio</small></td>
+                    {tierRoles.map((r) => <td key={r.key}>{r.key === 'admin' ? <span className="ab-check" /> : usesLevels(permsOf(r)) ? (
+                      <span className="ab-overall-cell">
+                        <Switch r={r} k={OVERALL_KEY} label="Overall access" />
+                        <button type="button" className={'ab-extent' + (permsOf(r)[OVERALL_KEY]?.extent === 'assigned' ? ' is-assigned' : '')} disabled={readOnly}
+                          title={permsOf(r)[OVERALL_KEY]?.extent === 'assigned' ? 'Only the projects they’re on — click for the whole portfolio' : 'The whole portfolio — click for only the projects they’re on'}
+                          onClick={() => flipExtent(r)}>{permsOf(r)[OVERALL_KEY]?.extent === 'assigned' ? 'Assigned' : 'Portfolio'}</button>
+                      </span>
+                    ) : null}</td>)}
                   </tr>
                 )}
                 {groups.map(([g, mods]) => {
@@ -406,16 +432,11 @@ export function AccessBoard({ readOnly }: { readOnly: boolean }) {
                         const on = own ? !!own.manage : !!p.fin_project?.manage;
                         return (
                           <td key={r.key}>
-                            {/* Nov 23: the same coloured dropdown as the rows above (no separate switches). */}
-                            <span className={'ab-lv ' + (on ? 'is-modify' : 'is-block') + (own ? '' : ' is-inherited')}
-                              title={`${r.name} · ${name}: ${on ? 'allowed' : 'not allowed'}${own ? '' : ' (follows Project Finance “manage”)'}`}>
-                              <select aria-label={`${r.name}, ${name}`} disabled={readOnly} value={own ? (own.manage ? 'yes' : 'no') : ''}
-                                onChange={(e) => { const v = e.target.value; edit(r, key, v === '' ? null : { view: v === 'yes' || !!own?.view, manage: v === 'yes' }); }}>
-                                <option value="">↳ {p.fin_project?.manage ? 'Yes' : 'No'}</option>
-                                <option value="yes">Yes</option>
-                                <option value="no">No</option>
-                              </select>
-                            </span>
+                            {/* Dec 4 (Edward): the same switch as every row above -- off or on; faded while it follows Project Finance. */}
+                            <button type="button" className={'ab-switch is-' + (on ? 2 : 0) + (own ? '' : ' is-follow')} disabled={readOnly}
+                              title={`${r.name} · ${name}: ${on ? 'allowed' : 'not allowed'}${own ? '' : ' (follows Project Finance “manage”)'} — click to change`}
+                              aria-label={`${r.name}, ${name}: ${on ? 'allowed' : 'not allowed'}`}
+                              onClick={() => edit(r, key, { view: !on || !!own?.view, manage: !on })}><i /></button>
                           </td>
                         );
                       })}
