@@ -7,11 +7,12 @@ import { LeadEntity, PersonEntity, SmsBatchEntity, SmsMessageEntity, SmsPreferen
 import { MassTextsService } from './mass-texts.service';
 import { SmsPublicController } from './sms-public.controller';
 import { SmsLogService } from './sms-log.service';
+import { MeetingTextsService } from './meeting-texts.service';
 
 @Module({
   imports: [SettingsModule, TypeOrmModule.forFeature([SmsMessageEntity, SmsPreferenceEntity, SmsBatchEntity, PersonEntity, LeadEntity])],
   controllers: [SmsController, SmsPublicController],
-  providers: [SmsService, SmsLogService, MassTextsService],
+  providers: [SmsService, SmsLogService, MassTextsService, MeetingTextsService],
   exports: [SmsService],
 })
 export class SmsModule {}

@@ -20,6 +20,7 @@ export const RELEASES: Release[] = [
     date: '2026-12-04',
     title: 'Dec 4 sync: CRM stages you can change yourselves',
     items: [
+      { area: 'CRM', kind: 'new', text: 'Clients get an automatic text an hour before their virtual meeting and their site visit (“…your site visit at 438 Main St is today at 10:00 AM”), ending “We never sell your personal information.” Moving the meeting sends a fresh one; nobody who replied STOP or said no to texts gets it. Turn it off or change the timing under Settings → CRM stages.', where: 'Settings → CRM stages → Reminder texts' },
       { area: 'Client uploads', kind: 'improved', text: 'Clients can now upload full plan sets: files up to 2 GB each (it was 25 MB). Big files go up a piece at a time with a progress line, and a dropped connection retries by itself.', where: 'Client upload page (link in the welcome email)' },
       { area: 'CRM', kind: 'improved', text: 'When the same person holds every client role (owner, owner’s rep, stakeholder, decision maker…), one tick — “… for every role” — fills them all, instead of ticking each one. Untick it to clear them.', where: 'CRM → New Lead / Edit lead → Contact Info → Roles' },
       { area: 'CRM', kind: 'improved', text: 'Scheduling a site visit now shows who’s free at that time — you and the office calendars — the same as the virtual meeting does. A site visit is checked as an hour.', where: 'CRM → lead → Schedule Site Visit' },

@@ -707,6 +707,9 @@ export class LeadEntity {
   @Column({ nullable: true }) clientPersonality!: string;
   @Column({ nullable: true }) virtualMeetingAt!: string;
   @Column({ nullable: true }) siteVisitAt!: string;
+  /** Dec 3: the meeting time an automatic 1-hour reminder text went out for (moving the meeting sends a new one). */
+  @Column({ nullable: true }) virtualMeetingTextFor!: string;
+  @Column({ nullable: true }) siteVisitTextFor!: string;
   // The virtual meeting's kind -- 'video' (the existing Google Meet flow) or
   // 'phone' (no video, no location, just a call and an agenda). Site visits
   // are always in person, so they don't need this.

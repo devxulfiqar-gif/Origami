@@ -1,4 +1,5 @@
 import { STAGES } from '../seed-data/pipeline';
+import { readMeetingTexts, type MeetingTextsConfig } from '../sms/meeting-texts';
 
 /**
  * Dec 4 sync (Edward): "I1 and I2" -- admin and principal -- change the CRM
@@ -14,6 +15,8 @@ export interface PipelineConfig {
   defaultAgenda: string;
   siteVisitAgenda: string;
   welcomeEmail: WelcomeEmailTemplate;
+  /** Dec 3: the automatic text to the client before their virtual meeting and site visit. */
+  meetingTexts: MeetingTextsConfig;
 }
 
 /**
@@ -59,7 +62,7 @@ export const DEFAULT_WELCOME: WelcomeEmailTemplate = {
 
 export const DEFAULT_AGENDA = '5-minute introductions, then a walkthrough of the project and next steps.';
 export const DEFAULT_SITE_AGENDA = 'Walk the property together, look at the areas you want to change, take measurements and photos, then agree the next steps.';
-export const CONFIG_KEYS = { slaDays: 'pipeline.slaDays', stageNames: 'pipeline.stageNames', stageOwners: 'pipeline.stageOwners', defaultAgenda: 'pipeline.defaultAgenda', siteVisitAgenda: 'pipeline.siteVisitAgenda', welcomeEmail: 'pipeline.welcomeEmail' } as const;
+export const CONFIG_KEYS = { slaDays: 'pipeline.slaDays', stageNames: 'pipeline.stageNames', stageOwners: 'pipeline.stageOwners', defaultAgenda: 'pipeline.defaultAgenda', siteVisitAgenda: 'pipeline.siteVisitAgenda', welcomeEmail: 'pipeline.welcomeEmail', meetingTexts: 'pipeline.meetingTexts' } as const;
 const KEYS = new Set(STAGES.map((s) => s.key));
 const parse = (v: string | null | undefined) => { try { const o = JSON.parse(v || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch { return {}; } };
 
@@ -101,6 +104,7 @@ export function cleanConfig(input: Partial<Record<keyof PipelineConfig, unknown>
   if (input.siteVisitAgenda !== undefined) out.siteVisitAgenda = String(input.siteVisitAgenda ?? '').trim().slice(0, 1000);
   // null puts the standard wording back.
   if (input.welcomeEmail !== undefined) out.welcomeEmail = input.welcomeEmail === null ? (null as any) : cleanWelcome(input.welcomeEmail);
+  if (input.meetingTexts !== undefined) out.meetingTexts = readMeetingTexts(JSON.stringify(input.meetingTexts ?? {}));
   return out;
 }
 
@@ -112,6 +116,7 @@ export function readConfig(get: Record<string, string | null | undefined>): Pipe
     defaultAgenda: (get[CONFIG_KEYS.defaultAgenda] || '').trim() || DEFAULT_AGENDA,
     siteVisitAgenda: (get[CONFIG_KEYS.siteVisitAgenda] || '').trim() || DEFAULT_SITE_AGENDA,
     welcomeEmail: readWelcome(get[CONFIG_KEYS.welcomeEmail]),
+    meetingTexts: readMeetingTexts(get[CONFIG_KEYS.meetingTexts]),
   };
 }
 
