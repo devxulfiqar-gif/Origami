@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post, Query, UploadedFiles, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Put, Query, Req, UploadedFiles, UseInterceptors } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { Public } from '../auth/guards/public.decorator';
 import { MAX_FILE_BYTES, MAX_FILES_PER_UPLOAD } from '../google/attachments.service';
@@ -23,5 +23,18 @@ export class ClientUploadController {
   @UseInterceptors(FilesInterceptor('files', MAX_FILES_PER_UPLOAD, { limits: { fileSize: MAX_FILE_BYTES } }))
   upload(@Query('token') token: string, @UploadedFiles() files: any[], @Body() body: { item?: string }) {
     return this.welcome.publicUpload(token, files, body?.item);
+  }
+
+  /** A file too big for one request (plan sets): start it, then send it in pieces. */
+  @Public()
+  @Post('chunked')
+  startChunked(@Query('token') token: string, @Body() body: { name?: string; size?: number; mimeType?: string; item?: string }) {
+    return this.welcome.startChunked(token, body || {});
+  }
+
+  @Public()
+  @Put('chunked/:id')
+  putChunk(@Query('token') token: string, @Param('id') id: string, @Query('offset') offset: string, @Req() req: any) {
+    return this.welcome.putChunk(token, id, Number(offset) || 0, Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0));
   }
 }

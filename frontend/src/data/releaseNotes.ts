@@ -20,6 +20,7 @@ export const RELEASES: Release[] = [
     date: '2026-12-04',
     title: 'Dec 4 sync: CRM stages you can change yourselves',
     items: [
+      { area: 'Client uploads', kind: 'improved', text: 'Clients can now upload full plan sets: files up to 2 GB each (it was 25 MB). Big files go up a piece at a time with a progress line, and a dropped connection retries by itself.', where: 'Client upload page (link in the welcome email)' },
       { area: 'CRM', kind: 'improved', text: 'When the same person holds every client role (owner, owner’s rep, stakeholder, decision maker…), one tick — “… for every role” — fills them all, instead of ticking each one. Untick it to clear them.', where: 'CRM → New Lead / Edit lead → Contact Info → Roles' },
       { area: 'CRM', kind: 'improved', text: 'Scheduling a site visit now shows who’s free at that time — you and the office calendars — the same as the virtual meeting does. A site visit is checked as an hour.', where: 'CRM → lead → Schedule Site Visit' },
       { area: 'Client emails', kind: 'improved', text: 'The welcome email now lists the client’s contact details and how they’d like us to reach them, so they can correct anything before the first meeting. A short privacy note at the bottom says their information is only used for their project and never sold — change or remove it under Settings → Client emails.', where: 'CRM → lead → Client → Welcome email' },

@@ -8,11 +8,14 @@ import { GoogleService } from '../google/google.service';
 import { SettingsService } from '../settings/settings.service';
 import { emailShell, escapeHtml, loadEmailBrand } from '../email/shell';
 import { readState, signState } from '../auth/crypto.util';
-import { normalizeAttachments } from '../database/task.types';
+import { normalizeAttachments, subId } from '../database/task.types';
 import { leadStreetAddress } from './lead-address';
 import { CONFIG_KEYS, fillTemplate, readWelcome } from '../pipeline/pipeline-config';
 
 export const UPLOAD_LINK_DAYS = 30;
+/** Dec 3 (plan sets): a client file over the 25 MB single-request limit goes up in 8 MB pieces, up to 2 GB. */
+export const CLIENT_MAX_BYTES = 2 * 1024 * 1024 * 1024;
+export const CLIENT_CHUNK_BYTES = 8 * 1024 * 1024;
 export const CLIENT_UPLOAD_STAGE = 'client_upload';
 const DAY = 86_400_000;
 const EMAIL = /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/;
@@ -196,6 +199,54 @@ export class ClientWelcomeService {
     await this.files.save(fresh);
     void this.notify(fresh, lead, added.map((a) => a.name), label).catch((e) => this.log.warn('Upload notice not sent: ' + (e as Error).message));
     return this.publicView(token);
+  }
+
+  private chunked = new Map<string, { leadId: string; session: string; name: string; mimeType: string; size: number; label: string; at: number }>();
+
+  /** Start a big file (a full plan set): a resumable Drive upload the browser fills in 8 MB pieces. */
+  async startChunked(token: string, f: { name?: string; size?: number; mimeType?: string; item?: string }) {
+    const { lead } = await this.resolve(token);
+    const name = clean(f.name, 200);
+    const size = Number(f.size);
+    if (!name) throw new BadRequestException('The file needs a name.');
+    if (!Number.isFinite(size) || size <= 0) throw new BadRequestException('That file is empty.');
+    if (size > CLIENT_MAX_BYTES) throw new BadRequestException(`${name} is larger than 2 GB — please send a link to it instead.`);
+    this.attachments.assertAllowed(name);
+    if (!(await this.google.isConnected())) throw new BadRequestException('Uploads aren’t available right now — please reply to our email instead.');
+    for (const [k, v] of this.chunked) if (Date.now() - v.at > DAY) this.chunked.delete(k);
+    const mimeType = clean(f.mimeType, 120) || 'application/octet-stream';
+    const parentId = await this.google.folderForScope(`Lead ${lead.id} - ${na(lead.leadName) || 'client'}`.slice(0, 100));
+    const session = await this.google.startResumable({ name, mimeType, size, parentId });
+    const id = randomBytes(12).toString('hex');
+    this.chunked.set(id, { leadId: lead.id, session, name, mimeType, size, label: clean(f.item, 80), at: Date.now() });
+    return { id, chunkSize: CLIENT_CHUNK_BYTES };
+  }
+
+  /** One piece. The last one files it on the lead like any client upload and returns the page. */
+  async putChunk(token: string, id: string, offset: number, chunk: Buffer) {
+    const { lead } = await this.resolve(token);
+    const up = this.chunked.get(id);
+    if (!up || up.leadId !== lead.id) throw new NotFoundException('That upload has expired — please choose the file again.');
+    if (!chunk?.length) throw new BadRequestException('Nothing was sent.');
+    if (offset < 0 || offset + chunk.length > up.size) throw new BadRequestException('More was sent than the file holds.');
+    const res = await this.google.putResumableChunk(up.session, chunk, offset, up.size);
+    up.at = Date.now();
+    if (!res.done) return { done: false, received: res.received || offset + chunk.length };
+    this.chunked.delete(id);
+    const who = [na(lead.firstName), na(lead.lastName)].filter(Boolean).join(' ') || na(lead.leadName) || 'Client';
+    const att = {
+      id: subId('att'), name: res.file.name || up.name, kind: 'drive' as const, driveId: res.file.id, webViewLink: res.file.webViewLink,
+      size: Number(res.file.size) || up.size, mimeType: res.file.mimeType || up.mimeType,
+      uploadedBy: `${who} (client)`, uploadedAt: new Date().toISOString(),
+      stage: CLIENT_UPLOAD_STAGE, stageName: up.label ? `Client: ${up.label}` : 'Uploaded by the client',
+    };
+    const fresh = (await this.files.findOneBy({ leadId: lead.id })) || this.files.create({ leadId: lead.id, attachments: [] });
+    fresh.attachments = [...normalizeAttachments(fresh.attachments), att as any];
+    fresh.updatedAt = new Date().toISOString();
+    await this.files.save(fresh);
+    void this.notify(fresh, lead, [att.name], up.label).catch((e) => this.log.warn('Upload notice not sent: ' + (e as Error).message));
+    this.log.log(`Client upload for ${lead.id}: ${att.name} (${Math.round(up.size / 1048576)} MB, in pieces)`);
+    return { done: true, received: up.size, view: await this.publicView(token) };
   }
 
   /** Tell whoever sent the welcome email that files came in. */

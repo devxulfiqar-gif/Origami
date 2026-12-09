@@ -839,6 +839,28 @@ export const api = {
   clientUpload: {
     view: (token: string) => request<any>(`/client-upload?token=${encodeURIComponent(token)}`),
     upload: (token: string, files: File[], item?: string) => { const f = filesForm(files); if (item) f.append('item', item); return requestForm<any>(`/client-upload/files?token=${encodeURIComponent(token)}`, f); },
+    /** Dec 3: a big file (a full plan set, up to 2 GB) in 8 MB pieces, each retried if the connection blips. */
+    uploadBig: async (token: string, file: File, item: string, onProgress?: (sent: number) => void) => {
+      const t = encodeURIComponent(token);
+      const start = await request<{ id: string; chunkSize: number }>(`/client-upload/chunked?token=${t}`, { method: 'POST', body: JSON.stringify({ name: file.name, size: file.size, mimeType: file.type || 'application/octet-stream', item }) });
+      let offset = 0;
+      for (;;) {
+        const piece = file.slice(offset, Math.min(file.size, offset + start.chunkSize));
+        let r: { done: boolean; received: number; view?: any } | null = null;
+        for (let attempt = 1; attempt <= 4; attempt++) {
+          try {
+            r = await request<{ done: boolean; received: number; view?: any }>(`/client-upload/chunked/${encodeURIComponent(start.id)}?token=${t}&offset=${offset}`, { method: 'PUT', body: piece, headers: { 'Content-Type': 'application/octet-stream' } });
+            break;
+          } catch (e) {
+            if (attempt === 4 || (e as { status?: number }).status === 404) throw e;
+            await new Promise((ok) => setTimeout(ok, 1500 * attempt));
+          }
+        }
+        if (r!.done) { onProgress?.(file.size); return r!.view; }
+        offset = r!.received;
+        onProgress?.(offset);
+      }
+    },
   },
   rfis: {
     access: () => request<{ view: boolean; manage: boolean }>('/rfis/access'),
