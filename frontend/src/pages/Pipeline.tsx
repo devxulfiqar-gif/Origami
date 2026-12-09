@@ -1645,6 +1645,7 @@ export function Pipeline() {
                     : d)));
                   toast(assignee ? `Handed to ${assignee}` : 'Contact logged');
                 }}
+                onCalledBack={selected.stage === 'contact_attempted' || selected.stage === 'new_lead' ? () => { moveTo(selected, 'initial_questions'); setViewStageKey(null); setDetailTab('overview'); toast('Initial Questions — go ahead'); } : undefined}
               />
               <div style={{ padding: '14px 20px', display: 'grid', gap: 10 }}>
                 <TextClient entityType="lead" entityId={selected.id} phone={leadDetails[selected.id]?.phone || selected.phone}
@@ -2170,6 +2171,7 @@ export function Pipeline() {
                       : d)));
                     toast(assignee ? `Handed to ${assignee}` : 'Attempt logged');
                   }}
+                  onCalledBack={selected.stage === 'contact_attempted' || selected.stage === 'new_lead' ? () => { moveTo(selected, 'initial_questions'); setViewStageKey(null); setDetailTab('overview'); toast('Initial Questions — go ahead'); } : undefined}
                 />
               ) : (
                 <div style={{ padding: '14px 20px', borderBottom: '1px solid rgba(var(--rgb-shade), 0.06)' }}>

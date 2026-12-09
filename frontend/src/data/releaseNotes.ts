@@ -20,6 +20,7 @@ export const RELEASES: Release[] = [
     date: '2026-12-04',
     title: 'Dec 4 sync: CRM stages you can change yourselves',
     items: [
+      { area: 'CRM', kind: 'new', text: 'When a client you’re chasing rings back: “📞 They called back → start Initial Questions” logs the call and opens Initial Questions in one click, so you can go straight into it on the phone.', where: 'CRM → lead at New Lead / Contact Attempted → Follow-up' },
       { area: 'CRM', kind: 'improved', text: 'Logging a contact after the fact: pick when it really happened (date and time). Leave it empty for just now. The lead’s history shows the real time.', where: 'CRM → lead → Follow-up → Log an attempt' },
       { area: 'CRM', kind: 'improved', text: 'Logging a contact attempt: a call now has “Left voicemail” as well as “No answer”, and the choices follow how you tried — a call can be unanswered or get a voicemail, a text or email gets “No reply” or “Replied”, an email can bounce.', where: 'CRM → lead → Follow-up → Log an attempt' },
       { area: 'CRM', kind: 'fixed', text: 'A new lead no longer sends the “Incoming lead” text or email while you’re still typing it in. It goes out once, when you press Done, with the full name, phone, email and source.', where: 'CRM → New Lead' },

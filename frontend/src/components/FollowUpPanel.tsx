@@ -76,6 +76,12 @@ interface Props {
   /** Internal people the lead can be handed to on the last attempt. */
   users: User[];
   onLogged: (followUps: FollowUp[], assignee?: string) => void;
+  /**
+   * Dec 3 (Edward): the client rings back while you're chasing them -- one
+   * click logs it and opens Initial Questions, instead of filling in a
+   * contact log mid-call. Offered while the lead is still being chased.
+   */
+  onCalledBack?: () => void;
 }
 
 /**
@@ -85,7 +91,7 @@ interface Props {
  * time by the same person. Each attempt records how it was tried, what came of
  * it, and whether it went to the lead or one of their referrals.
  */
-export function FollowUpPanel({ dealId, followUps, users, onLogged }: Props) {
+export function FollowUpPanel({ dealId, followUps, users, onLogged, onCalledBack }: Props) {
   const [open, setOpen] = useState(false);
   const [method, setMethod] = useState('Called');
   const [outcome, setOutcome] = useState('No answer');
@@ -108,6 +114,14 @@ export function FollowUpPanel({ dealId, followUps, users, onLogged }: Props) {
   const outcomes = outcomesFor(direction, method);
   const pickMethod = (m: string) => { setMethod(m); const list = outcomesFor(direction, m); if (!list.includes(outcome)) setOutcome(list[0]); };
   const internal = users.filter((u) => u.tier === 'internal' && u.status !== 'suspended');
+
+  const calledBack = () => {
+    setSaving(true); setError('');
+    api.pipeline.logFollowUp(dealId, { direction: 'in', method: 'Called', outcome: 'Ready to proceed', note: 'Called back — went straight to Initial Questions', target: 'lead', contactName: '' })
+      .then((deal: any) => { onLogged((deal?.followUps || []) as FollowUp[]); setOpen(false); onCalledBack?.(); })
+      .catch((e: Error) => setError(e.message))
+      .finally(() => setSaving(false));
+  };
 
   const submit = () => {
     if (isLast && !assignToId) { setError('Choose who the lead is handed to.'); return; }
@@ -140,6 +154,15 @@ export function FollowUpPanel({ dealId, followUps, users, onLogged }: Props) {
           {open ? 'Cancel' : exhausted ? '+ Log contact' : '+ Log an attempt'}
         </span>
       </div>
+
+      {onCalledBack && (
+        <button type="button" onClick={saving ? undefined : calledBack} disabled={saving}
+          title="Logs that they called you and opens Initial Questions, so you can go straight into it on the call"
+          style={{ display: 'block', width: '100%', marginBottom: 12, padding: '10px 14px', borderRadius: 10, border: '1px solid rgba(var(--rgb-forest), 0.35)', background: 'var(--c-e7f0e8)', color: 'var(--forest)', fontSize: 12.5, fontWeight: 700, fontFamily: 'inherit', cursor: saving ? 'default' : 'pointer', textAlign: 'left' }}>
+          📞 They called back → start Initial Questions
+        </button>
+      )}
+      {!open && error && <div style={{ fontSize: 11.5, fontWeight: 600, color: '#8E2E0A', marginBottom: 8 }}>{error}</div>}
 
       <div style={{ fontSize: 12.5, fontWeight: 700, color: '#14081F', marginBottom: 8 }}>
         {exhausted ? `All ${MAX_FOLLOW_UPS} attempts made` : `Attempt ${attempt} of ${MAX_FOLLOW_UPS}`}
