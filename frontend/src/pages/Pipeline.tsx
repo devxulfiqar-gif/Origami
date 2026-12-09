@@ -2893,12 +2893,22 @@ function RoleAssignmentTable({
   const row = (code: string) => assignments[code] || { sameAsPrimary: false, name: '' };
   const patch = (code: string, p: Partial<{ sameAsPrimary: boolean; name: string }>) =>
     onChange({ ...assignments, [code]: { ...row(code), ...p } });
+  const roles = CONTACT_ROLES.filter((r) => r.code !== 'PC');
+  const allSame = roles.every((r) => row(r.code).sameAsPrimary);
 
   return (
     <div style={{ gridColumn: '1 / -1' }}>
-      <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>Roles</div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6, flexWrap: 'wrap' }}>
+        <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Roles</span>
+        {/* Dec 3 (Edward): one tick when the same person holds every role, instead of ticking each one. */}
+        <label style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, fontWeight: 600, color: 'var(--forest)', cursor: 'pointer' }}>
+          <input type="checkbox" aria-label="Same person for every role" checked={allSame}
+            onChange={(e) => onChange(Object.fromEntries(roles.map((r) => [r.code, { sameAsPrimary: e.target.checked, name: e.target.checked ? '' : row(r.code).name }])))} />
+          {primaryName.trim() || 'Primary Contact'} for every role
+        </label>
+      </div>
       <div style={{ border: '1px solid rgba(var(--rgb-shade), 0.08)', borderRadius: 10, overflow: 'hidden' }}>
-        {CONTACT_ROLES.filter((r) => r.code !== 'PC').map((r, i) => {
+        {roles.map((r, i) => {
           const a = row(r.code);
           return (
             <div key={r.code} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 12px', borderTop: i ? '1px solid rgba(var(--rgb-shade), 0.05)' : 'none', flexWrap: 'wrap' }}>

@@ -20,6 +20,7 @@ export const RELEASES: Release[] = [
     date: '2026-12-04',
     title: 'Dec 4 sync: CRM stages you can change yourselves',
     items: [
+      { area: 'CRM', kind: 'improved', text: 'When the same person holds every client role (owner, owner’s rep, stakeholder, decision maker…), one tick — “… for every role” — fills them all, instead of ticking each one. Untick it to clear them.', where: 'CRM → New Lead / Edit lead → Contact Info → Roles' },
       { area: 'CRM', kind: 'improved', text: 'Scheduling a site visit now shows who’s free at that time — you and the office calendars — the same as the virtual meeting does. A site visit is checked as an hour.', where: 'CRM → lead → Schedule Site Visit' },
       { area: 'Client emails', kind: 'improved', text: 'The welcome email now lists the client’s contact details and how they’d like us to reach them, so they can correct anything before the first meeting. A short privacy note at the bottom says their information is only used for their project and never sold — change or remove it under Settings → Client emails.', where: 'CRM → lead → Client → Welcome email' },
       { area: 'CRM', kind: 'improved', text: 'Budget & Timeline asks how long the client expects design to take and how long construction will take, as two separate answers. Leads that already have the single “Expected Duration” keep it, shown as the earlier overall answer.', where: 'CRM → lead → Initial Questions → Budget & Timeline' },
