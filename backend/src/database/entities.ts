@@ -700,6 +700,9 @@ export class LeadEntity {
   @Column({ nullable: true }) fundingStatus!: string;
   @Column({ nullable: true }) desiredStart!: string;
   @Column({ nullable: true }) expectedDuration!: string;
+  /** Dec 3 (Edward): design and construction are timed separately; expectedDuration stays for older leads. */
+  @Column({ nullable: true }) designDuration!: string;
+  @Column({ nullable: true }) constructionDuration!: string;
   @Column({ nullable: true }) expectedLengthOfOwnership!: string;
   @Column({ nullable: true }) clientPersonality!: string;
   @Column({ nullable: true }) virtualMeetingAt!: string;

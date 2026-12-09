@@ -152,7 +152,7 @@ interface NewLead {
   // for a third address); same Address shape People already uses.
   addresses?: Record<string, Address>;
   projectVision: string; reasonForProject: string; budgetPosition: string; fundingStatus: string;
-  desiredStart: string; expectedDuration: string; expectedLengthOfOwnership: string; clientPersonality: string;
+  desiredStart: string; expectedDuration: string; designDuration: string; constructionDuration: string; expectedLengthOfOwnership: string; clientPersonality: string;
   zoningImages?: string; // JSON string of [{name,dataUrl}]
   zoningAnalysis?: string; // JSON string of the Zoning Code Analysis field map
 }
@@ -220,7 +220,7 @@ const BLANK_LEAD: NewLead = {
   projectAddress2: '', occupancyStatus: '', countyLocation: '', hasHOA: 'No', propertyType: '', potentialProjectType: '', contractType: '', homeworkCompleted: [],
   addresses: {},
   projectVision: '', reasonForProject: '', budgetPosition: '', fundingStatus: '',
-  desiredStart: '', expectedDuration: '', expectedLengthOfOwnership: '', clientPersonality: '',
+  desiredStart: '', expectedDuration: '', designDuration: '', constructionDuration: '', expectedLengthOfOwnership: '', clientPersonality: '',
 };
 
 /** A hold whose follow-up date has arrived — time to touch base. */
@@ -400,7 +400,8 @@ const LEAD_SECTIONS: { key: string; title: string; fields: FieldSpec[]; gate?: {
     { key: 'budgetPosition', label: 'Budget Position', kind: 'select', optKey: 'budgetPosition' },
     { key: 'fundingStatus', label: 'Funding Status', kind: 'select', optKey: 'fundingStatus' },
     { key: 'desiredStart', label: 'Desired Start', kind: 'select', optKey: 'desiredStart' },
-    { key: 'expectedDuration', label: 'Expected Duration', kind: 'select', optKey: 'expectedDuration' },
+    { key: 'designDuration', label: 'Design Duration', kind: 'select', optKey: 'designDuration' },
+    { key: 'constructionDuration', label: 'Construction Duration', kind: 'select', optKey: 'constructionDuration' },
     { key: 'expectedLengthOfOwnership', label: 'Expected Length of Ownership', kind: 'select', optKey: 'expectedLengthOfOwnership' },
   ] },
   { key: 'clientProfile', title: '6. Client Profile', fields: [
@@ -1188,7 +1189,7 @@ export function Pipeline() {
                     ] as [string, string, string?][]) : []),
                   ] },
                   { key: 'project', title: '4. Project', rows: [['Property Type', ld?.propertyType || '', 'propertyType'], ['Potential Project Type', ld?.potentialProjectType || '', 'potentialProjectType'], ['Contract Type', ld?.contractType || '', 'contractType'], ['Homework Completed', (ld?.homeworkCompleted || []).join(', '), 'homeworkCompleted'], ['Vision / Scope', ld?.projectVision || selected.notes || '', 'projectVision'], ['Website', ld?.website || '', 'website']] },
-                  { key: 'budget', title: '5. Budget & Timeline', rows: [['Reason for Project', ld?.reasonForProject || '', 'reasonForProject'], ['Budget Position', ld?.budgetPosition || '', 'budgetPosition'], ['Funding Status', ld?.fundingStatus || '', 'fundingStatus'], ['Desired Start', ld?.desiredStart || '', 'desiredStart'], ['Expected Duration', ld?.expectedDuration || '', 'expectedDuration'], ['Length of Ownership', ld?.expectedLengthOfOwnership || '', 'expectedLengthOfOwnership']] },
+                  { key: 'budget', title: '5. Budget & Timeline', rows: [['Reason for Project', ld?.reasonForProject || '', 'reasonForProject'], ['Budget Position', ld?.budgetPosition || '', 'budgetPosition'], ['Funding Status', ld?.fundingStatus || '', 'fundingStatus'], ['Desired Start', ld?.desiredStart || '', 'desiredStart'], ['Design Duration', ld?.designDuration || '', 'designDuration'], ['Construction Duration', ld?.constructionDuration || '', 'constructionDuration'], ...(ld?.expectedDuration ? [['Expected Duration (earlier, overall)', ld.expectedDuration, 'expectedDuration'] as [string, string, string]] : []), ['Length of Ownership', ld?.expectedLengthOfOwnership || '', 'expectedLengthOfOwnership']] },
                   { key: 'clientProfile', title: '6. Client Profile', rows: [['Decision Makers', ld?.decisionMakers || '', 'decisionMakers'], ['Client Personality', ld?.clientPersonality || '', 'clientPersonality']] },
                 ].map((s) => ({
                   key: s.key,
@@ -2782,7 +2783,9 @@ export function Pipeline() {
                     <FormField field="budgetPosition" label="Budget Position" hint="How the client currently thinks about budget."><select value={nl.budgetPosition} onChange={(e) => setField('budgetPosition', e.target.value)} style={inputStyle}><option value="">Select...</option>{OPT.budgetPosition.map((o) => <option key={o}>{o}</option>)}</select></FormField>
                     <FormField field="fundingStatus" label="Funding Status" hint="How prepared the client is to fund the project."><select value={nl.fundingStatus} onChange={(e) => setField('fundingStatus', e.target.value)} style={inputStyle}><option value="">Select...</option>{OPT.fundingStatus.map((o) => <option key={o}>{o}</option>)}</select></FormField>
                     <FormField field="desiredStart" label="Desired Start"><select value={nl.desiredStart} onChange={(e) => setField('desiredStart', e.target.value)} style={inputStyle}><option value="">Select...</option>{OPT.desiredStart.map((o) => <option key={o}>{o}</option>)}</select></FormField>
-                    <FormField field="expectedDuration" label="Expected Duration" hint="Client's expectation, not our estimated schedule."><select value={nl.expectedDuration} onChange={(e) => setField('expectedDuration', e.target.value)} style={inputStyle}><option value="">Select...</option>{OPT.expectedDuration.map((o) => <option key={o}>{o}</option>)}</select></FormField>
+                    <FormField field="designDuration" label="Design Duration" hint="How long the client expects design to take — their expectation, not our schedule."><select value={nl.designDuration} onChange={(e) => setField('designDuration', e.target.value)} style={inputStyle}><option value="">Select...</option>{OPT.designDuration.map((o) => <option key={o}>{o}</option>)}</select></FormField>
+                    <FormField field="constructionDuration" label="Construction Duration" hint="How long the client expects construction to take."><select value={nl.constructionDuration} onChange={(e) => setField('constructionDuration', e.target.value)} style={inputStyle}><option value="">Select...</option>{OPT.constructionDuration.map((o) => <option key={o}>{o}</option>)}</select></FormField>
+                    {nl.expectedDuration && <FormField field="expectedDuration" label="Expected Duration (earlier, overall)" hint="From before design and construction were asked separately."><select value={nl.expectedDuration} onChange={(e) => setField('expectedDuration', e.target.value)} style={inputStyle}><option value="">Select...</option>{OPT.expectedDuration.map((o) => <option key={o}>{o}</option>)}</select></FormField>}
                     <FormField field="expectedLengthOfOwnership" label="Expected Length of Ownership"><select value={nl.expectedLengthOfOwnership} onChange={(e) => setField('expectedLengthOfOwnership', e.target.value)} style={inputStyle}><option value="">Select...</option>{OPT.expectedLengthOfOwnership.map((o) => <option key={o}>{o}</option>)}</select></FormField>
                   </FormGrid>
                   <SectionExtras {...sectionExtrasProps('budget')} />

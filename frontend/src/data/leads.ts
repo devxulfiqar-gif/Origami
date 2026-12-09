@@ -48,6 +48,8 @@ export interface Lead {
     fundingStatus: string;
     desiredStart: string;
     expectedDuration: string;
+    designDuration?: string;
+    constructionDuration?: string;
     expectedLengthOfOwnership: string;
     clientPersonality: string;
     website?: string;
@@ -81,6 +83,8 @@ export const LEAD_DROPDOWN_OPTIONS = {
     fundingStatus: ['Funds Ready', 'Partial – Needs Help', 'Possible / Uncertain', 'Needs Financing', 'No'],
     desiredStart: ['Ready to Start', 'Ready in 1 Month', 'Ready in 3 Months', 'Ready in 6 Months', 'Ready in 12 Months'],
     expectedDuration: ['1–2 Months', '5–6 Months', '6–8 Months', '12 Months', '18+ Months', 'Doesn\u2019t Matter', 'Unknown'],
+    designDuration: ['1–2 Months', '3–4 Months', '5–6 Months', '6–9 Months', '12+ Months', 'Doesn\u2019t Matter', 'Unknown'],
+    constructionDuration: ['1–3 Months', '4–6 Months', '6–8 Months', '9–12 Months', '12–18 Months', '18+ Months', 'Doesn\u2019t Matter', 'Unknown'],
     expectedLengthOfOwnership: ['Up to 5 Years', '5–10 Years', 'Forever Home', 'Rental', 'Selling', 'Unknown', 'Doesn\u2019t Matter'],
     clientPersonality: ['Analytical / Detail-Oriented', 'Driver / Decisive', 'Expressive / Visionary', 'Amiable / Collaborative', 'Skeptical / Cautious', 'Overwhelmed / Needs Guidance', 'Hands-Off / Delegator', 'Not Yet Determined'],
 };

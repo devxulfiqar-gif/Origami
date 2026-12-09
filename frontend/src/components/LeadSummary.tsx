@@ -30,6 +30,7 @@ export function LeadSummary({ lead }: { lead: Record<string, any> }) {
     ['Property', join(lead.propertyType, lead.occupancyStatus, lead.hasHOA === 'Yes' ? 'HOA' : '')],
     ['Budget', join(lead.budgetPosition, lead.fundingStatus)],
     ['Wants to start', join(lead.desiredStart, lead.expectedDuration && `about ${lead.expectedDuration}`)],
+    ['Expected durations', join((lead as any).designDuration && `design ${(lead as any).designDuration}`, (lead as any).constructionDuration && `construction ${(lead as any).constructionDuration}`)],
     ['Decision makers', lead.decisionMakers || ''],
     ['First meeting', when(lead.virtualMeetingAt)],
     ['Site visit', when(lead.siteVisitAt)],

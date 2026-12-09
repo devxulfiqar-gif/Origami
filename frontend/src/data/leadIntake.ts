@@ -21,7 +21,7 @@ export const INTAKE_FIELDS: { key: string; label: string; tab: number; when?: (l
   { key: 'propertyType', label: 'Property Type', tab: 4 }, { key: 'potentialProjectType', label: 'Potential Project Type', tab: 4 }, { key: 'contractType', label: 'Contract Type', tab: 4 },
   { key: 'website', label: 'Website', tab: 4 }, { key: 'projectVision', label: 'Project Vision / Scope', tab: 4 },
   { key: 'reasonForProject', label: 'Reason for Project', tab: 5 }, { key: 'budgetPosition', label: 'Budget Position', tab: 5 }, { key: 'fundingStatus', label: 'Funding Status', tab: 5 },
-  { key: 'desiredStart', label: 'Desired Start', tab: 5 }, { key: 'expectedDuration', label: 'Expected Duration', tab: 5 }, { key: 'expectedLengthOfOwnership', label: 'Expected Length of Ownership', tab: 5 },
+  { key: 'desiredStart', label: 'Desired Start', tab: 5 }, { key: 'designDuration', label: 'Design Duration', tab: 5 }, { key: 'constructionDuration', label: 'Construction Duration', tab: 5 }, { key: 'expectedLengthOfOwnership', label: 'Expected Length of Ownership', tab: 5 },
   { key: 'decisionMakers', label: 'Decision Makers', tab: 6 }, { key: 'clientPersonality', label: 'Client Personality', tab: 6 },
 ];
 

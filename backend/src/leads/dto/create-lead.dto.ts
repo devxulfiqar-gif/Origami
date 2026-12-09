@@ -51,6 +51,8 @@ export class CreateLeadDto {
     @IsString() @IsOptional() fundingStatus?: string;
     @IsString() @IsOptional() desiredStart?: string;
     @IsString() @IsOptional() expectedDuration?: string;
+    @IsString() @IsOptional() designDuration?: string;
+    @IsString() @IsOptional() constructionDuration?: string;
     @IsString() @IsOptional() expectedLengthOfOwnership?: string;
     @IsString() @IsOptional() clientPersonality?: string;
     @IsString() @IsOptional() virtualMeetingAt?: string;

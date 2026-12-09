@@ -31,6 +31,8 @@ export const SCOPE_FIELDS: [label: string, key: string][] = [
   ['Budget', 'budgetPosition'],
   ['Funding', 'fundingStatus'],
   ['Desired start', 'desiredStart'],
+  ['Design duration', 'designDuration'],
+  ['Construction duration', 'constructionDuration'],
   ['Expected duration', 'expectedDuration'],
 ];
 

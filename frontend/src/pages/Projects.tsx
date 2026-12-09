@@ -1214,7 +1214,7 @@ export function Projects() {
           { title: '3. Communication', rows: [['Decision Makers', lead.decisionMakers], ['Preferred Method', lead.preferredContactMethod], ['Lead Source', lead.leadSource]] },
           { title: '4. Location', rows: [['Street Address', lead.projectStreetAddress], ['Street Name', lead.projectStreetName], ['City', lead.projectCity], ['ZIP', lead.projectZipCode], ['County', lead.countyLocation]] },
           { title: '5. Project', rows: [['Property Type', lead.propertyType], ['Potential Project Type', lead.potentialProjectType], ['Homework Completed', (lead.homeworkCompleted || []).join(', ')], ['Vision / Scope', lead.projectVision]] },
-          { title: '6. Budget & Timeline', rows: [['Reason for Project', lead.reasonForProject], ['Budget Position', lead.budgetPosition], ['Funding Status', lead.fundingStatus], ['Desired Start', lead.desiredStart], ['Expected Duration', lead.expectedDuration], ['Length of Ownership', lead.expectedLengthOfOwnership]] },
+          { title: '6. Budget & Timeline', rows: [['Reason for Project', lead.reasonForProject], ['Budget Position', lead.budgetPosition], ['Funding Status', lead.fundingStatus], ['Desired Start', lead.desiredStart], ['Design Duration', (lead as any).designDuration], ['Construction Duration', (lead as any).constructionDuration], ['Expected Duration', lead.expectedDuration], ['Length of Ownership', lead.expectedLengthOfOwnership]] },
           { title: '7. Client Profile', rows: [['Client Personality', lead.clientPersonality]] },
         ].map((s) => ({ title: s.title, rows: s.rows.filter(([, v]) => v && String(v).trim()) as [string, string][] })).filter((s) => s.rows.length > 0) : [];
         // Edits collect in a draft and save 3 seconds after typing stops, or at
