@@ -62,6 +62,9 @@ const inputStyle: React.CSSProperties = {
   fontFamily: 'inherit', color: 'var(--ink)', outline: 'none',
 };
 
+/** Now, in the form a datetime-local input wants (local time). */
+const localNow = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
+
 const shortWhen = (iso: string) => {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
@@ -91,6 +94,8 @@ export function FollowUpPanel({ dealId, followUps, users, onLogged }: Props) {
   const [contactName, setContactName] = useState('');
   const [assignToId, setAssignToId] = useState('');
   const [direction, setDirection] = useState<'out' | 'in'>('out');
+  /** When it happened -- now, unless it's being logged after the fact (Dec 3, Astrid). */
+  const [when, setWhen] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -113,13 +118,14 @@ export function FollowUpPanel({ dealId, followUps, users, onLogged }: Props) {
     api.pipeline.logFollowUp(dealId, {
       direction, method, outcome, note: note.trim(), target,
       contactName: contactName.trim(),
+      at: when ? new Date(when).toISOString() : undefined,
       assignToId: isLast ? assignToId : undefined,
       assignToName: isLast ? assignTo?.name : undefined,
     })
       .then((deal: any) => {
         onLogged((deal?.followUps || []) as FollowUp[], deal?.assignee);
         setOpen(false); setNote(''); setContactName(''); setTarget('lead');
-        setMethod('Called'); setOutcome('No answer'); setAssignToId(''); setDirection('out');
+        setMethod('Called'); setOutcome('No answer'); setAssignToId(''); setDirection('out'); setWhen('');
       })
       .catch((e: Error) => setError(e.message))
       .finally(() => setSaving(false));
@@ -238,6 +244,12 @@ export function FollowUpPanel({ dealId, followUps, users, onLogged }: Props) {
           <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--body)', marginBottom: 6 }}>What happened?</div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
             {outcomes.map((o) => <span key={o} onClick={() => setOutcome(o)} style={chip(outcome === o, 'outcome')}>{o}</span>)}
+          </div>
+
+          <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--body)', marginBottom: 6 }}>When?</div>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10, flexWrap: 'wrap' }}>
+            <input type="datetime-local" aria-label="When it happened" value={when} max={localNow()} onChange={(e) => setWhen(e.target.value)} style={{ ...inputStyle, width: 'auto' }} />
+            <span style={{ fontSize: 10.5, color: 'var(--muted)' }}>{when ? <span onClick={() => setWhen('')} style={{ cursor: 'pointer', textDecoration: 'underline' }}>Just now instead</span> : 'Leave empty for just now — set it if you’re logging this later.'}</span>
           </div>
 
           <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="Anything worth remembering…" style={{ ...inputStyle, resize: 'vertical', marginBottom: 10 }} />

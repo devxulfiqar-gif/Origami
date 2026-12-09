@@ -28,6 +28,8 @@ export interface FollowUpInput {
   /** Who was chased: the lead, or one of their referrals. */
   target?: string;
   contactName?: string;
+  /** When it actually happened, if logged later (Dec 3, Astrid). Defaults to now; never in the future. */
+  at?: string;
   /** On the last attempt, the person the lead is handed to. */
   assignToId?: string;
   assignToName?: string;
@@ -552,6 +554,16 @@ export class PipelineService implements OnApplicationBootstrap {
       throw new BadRequestException(`All ${MAX_FOLLOW_UPS} attempts have been logged for ${deal.name}.`);
     }
 
+    const now = new Date();
+    let when = now;
+    if (input.at) {
+      const d = new Date(input.at);
+      if (Number.isNaN(d.getTime())) throw new BadRequestException('That date isn’t valid.');
+      if (d.getTime() > now.getTime() + 5 * 60_000) throw new BadRequestException('A contact can’t be logged in the future.');
+      if (d.getTime() < now.getTime() - 365 * 86_400_000) throw new BadRequestException('That date is more than a year ago.');
+      when = d;
+    }
+    const backdated = now.getTime() - when.getTime() > 60 * 60_000;
     const inbound = input.direction === 'in';
     const outboundSoFar = existing.filter((e) => e.direction !== 'in').length;
     const attempt = inbound ? 0 : outboundSoFar + 1;
@@ -566,7 +578,8 @@ export class PipelineService implements OnApplicationBootstrap {
       note: (input.note || '').trim(),
       target: input.target || 'lead',
       contactName: input.contactName?.trim() || '',
-      at: new Date().toISOString(),
+      at: when.toISOString(),
+      ...(backdated ? { loggedAt: now.toISOString() } : {}),
       by: actor?.name || 'Unknown',
       byId: actor?.id || '',
       assignedTo: isLast ? (input.assignToName || '') : '',
@@ -583,9 +596,10 @@ export class PipelineService implements OnApplicationBootstrap {
       deal.status = 'awaiting_pm';
     }
 
-    const detail = inbound
+    const on = backdated ? ` — on ${when.toLocaleString('en-US', { timeZone: 'America/Los_Angeles', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : '';
+    const detail = (inbound
       ? `They got in touch — ${input.method}, ${input.outcome} (${who})`
-      : `Attempt ${attempt} of ${MAX_FOLLOW_UPS} — ${input.method}, ${input.outcome} (${who})`;
+      : `Attempt ${attempt} of ${MAX_FOLLOW_UPS} — ${input.method}, ${input.outcome} (${who})`) + on;
     deal.timeline = [
       ...((deal.timeline as unknown[]) || []),
       this.event(detail, actor, 'pc'),

@@ -200,6 +200,18 @@ describe('PipelineService', () => {
             expect((saved.followUps as any[])[0]).toEqual(expect.objectContaining({ direction: 'out', attempt: 1 }));
         });
 
+        it('records the date it really happened when logged later, and refuses the future', async () => {
+            dealsRepo.findOneBy.mockResolvedValue(baseDeal());
+            const at = new Date(Date.now() - 2 * 86_400_000).toISOString();
+            const saved = await service.logFollowUp('PL-1', { method: 'Called', outcome: 'Left voicemail', at });
+            const e = (saved.followUps as any[])[0];
+            expect(e.at).toBe(at);
+            expect(e.loggedAt).toBeDefined();
+            expect(String((saved.timeline as any[]).at(-1).action || (saved.timeline as any[]).at(-1).detail || JSON.stringify((saved.timeline as any[]).at(-1)))).toMatch(/ — on /);
+            dealsRepo.findOneBy.mockResolvedValue(baseDeal());
+            await expect(service.logFollowUp('PL-1', { method: 'Called', outcome: 'No answer', at: new Date(Date.now() + 86_400_000).toISOString() })).rejects.toBeInstanceOf(BadRequestException);
+        });
+
         it(`blocks a ${MAX_FOLLOW_UPS + 1}th outbound attempt`, async () => {
             const deal = baseDeal();
             deal.followUps = Array.from({ length: MAX_FOLLOW_UPS }, (_, i) => ({ direction: 'out', attempt: i + 1 }));
