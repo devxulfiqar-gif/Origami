@@ -87,5 +87,9 @@ describe('client welcome email + upload link (F11)', () => {
 
   it('the summary leaves out blanks and N/A', () => {
     expect(intakeSummary({ leadName: 'X', contractType: 'n/a', propertyType: '' } as any)).toEqual([['Project', 'X']]);
+    // Dec 3: contact details and how they want to be reached.
+    const rows = intakeSummary({ leadName: 'X', firstName: 'Jo', lastName: 'Lee', phone: '555', email: 'jo@x.com', preferredContactMatrix: { Email: 'Primary', 'Text Message': 'Primary', 'Cell Phone Call': 'Secondary', 'Video Call': 'No' } } as any);
+    expect(rows).toContainEqual(['Your contact details', 'Jo Lee · 555 · jo@x.com']);
+    expect(rows).toContainEqual(['How we’ll reach you', 'Primary: Email, Text Message · Secondary: Cell Phone Call']);
   });
 });

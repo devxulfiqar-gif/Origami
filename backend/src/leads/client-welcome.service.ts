@@ -28,8 +28,21 @@ export function intakeSummary(l: Partial<LeadEntity>): [string, string][] {
     ['Type of project', na((l as any).potentialProjectType)],
     ['How you’d like to work with us', na((l as any).contractType)],
     ['What you have in mind', na((l as any).projectVision).slice(0, 700)],
+    // Dec 3 (Edward): so the client can check we have the right details and know how we'll reach them.
+    ['Your contact details', [[na((l as any).firstName), na((l as any).lastName)].filter(Boolean).join(' '), na((l as any).phone), na((l as any).email)].filter(Boolean).join(' · ')],
+    ['How we’ll reach you', contactPreferences(l)],
   ];
   return rows.filter(([, v]) => !!v);
+}
+
+/** "Primary: Email, Text · Secondary: Cell Phone Call" from the lead's contact-method grid (or the single answer). */
+export function contactPreferences(l: Partial<LeadEntity>): string {
+  const m = ((l as any).preferredContactMatrix || {}) as Record<string, string>;
+  const parts = ['Primary', 'Secondary'].map((pref) => {
+    const ways = Object.keys(m).filter((k) => m[k] === pref && k !== 'No Preference');
+    return ways.length ? `${pref}: ${ways.join(', ')}` : '';
+  }).filter(Boolean);
+  return parts.join(' · ') || na((l as any).preferredContactMethod);
 }
 
 const para = (t: string) => escapeHtml(t).replace(/\n/g, '<br>');
@@ -59,7 +72,8 @@ export function welcomeBody({ tpl, vars, note, summary, items }: {
         return `<li style="margin-bottom:4px;"><b>${escapeHtml(i)}</b>${d ? `<span style="color:#43514D;"> — ${para(d)}</span>` : ''}</li>`;
       }).join('')}</ul>` : ''}
       ${tpl.moreDocuments ? `<p style="margin:0 0 16px;font-size:13px;line-height:1.6;color:#43514D;">${para(fillTemplate(tpl.moreDocuments, vars))}</p>` : ''}
-      <p style="margin:0;font-size:13px;line-height:1.6;color:#43514D;">${para(fillTemplate(tpl.closing, vars))}</p>`;
+      <p style="margin:0;font-size:13px;line-height:1.6;color:#43514D;">${para(fillTemplate(tpl.closing, vars))}</p>
+      ${tpl.privacy ? `<p style="margin:18px 0 0;padding-top:12px;border-top:1px solid #E3E8E5;font-size:11.5px;line-height:1.55;color:#7E9B93;">${para(fillTemplate(tpl.privacy, vars))}</p>` : ''}`;
 }
 
 /**

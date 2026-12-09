@@ -99,7 +99,7 @@ export const STAGES: Stage[] = [
 /** The names and owners stages were built with -- renamed stages keep their key (Dec 4). */
 export const BASE_STAGE: Record<string, { name: string; owner: 'PC' | 'PM'; ownerColor: string; ownerBg: string }> = Object.fromEntries(STAGES.map((s) => [s.key, { name: s.name, owner: s.owner as 'PC' | 'PM', ownerColor: s.ownerColor, ownerBg: s.ownerBg }]));
 
-export interface WelcomeEmailTemplate { subject: string; intro: string; documentsHeading: string; definitions: Record<string, string>; moreDocuments: string; closing: string }
+export interface WelcomeEmailTemplate { subject: string; intro: string; documentsHeading: string; definitions: Record<string, string>; moreDocuments: string; closing: string; privacy: string }
 export interface PipelineConfig { slaDays: Record<string, number>; stageNames: Record<string, string>; stageOwners: Record<string, 'PC' | 'PM'>; defaultAgenda: string; siteVisitAgenda: string; welcomeEmail: WelcomeEmailTemplate }
 
 /**

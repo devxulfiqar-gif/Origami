@@ -30,6 +30,8 @@ export interface WelcomeEmailTemplate {
   definitions: Record<string, string>;
   moreDocuments: string;
   closing: string;
+  /** Dec 3 (Edward): a short note on how their information is used. Empty leaves it out. */
+  privacy: string;
 }
 
 export const DEFAULT_WELCOME: WelcomeEmailTemplate = {
@@ -52,7 +54,7 @@ export const DEFAULT_WELCOME: WelcomeEmailTemplate = {
     'Sketches': 'Your own sketches or notes — hand-drawn is fine.',
   },
   moreDocuments: 'Anything else you have is welcome too — old plans, permits, reports, warranties, photos of the property, or notes.',
-  closing: 'Upload whatever you have with the button below — photos from your phone are fine. The link is private to you and works for {days} days; no account needed.',
+  closing: 'Upload whatever you have with the button below — photos from your phone are fine. The link is private to you and works for {days} days; no account needed.',  privacy: 'We use what you share with us only to plan and run your project. We never sell or rent your personal information, and you can ask us to delete it at any time.',
 };
 
 export const DEFAULT_AGENDA = '5-minute introductions, then a walkthrough of the project and next steps.';
@@ -135,6 +137,7 @@ export function cleanWelcome(v: unknown): WelcomeEmailTemplate {
     documentsHeading: text(o.documentsHeading, 80),
     definitions: defs,
     moreDocuments: text(o.moreDocuments, 1000),
+    privacy: text(o.privacy, 600),
     closing: text(o.closing, 1000),
   };
 }
@@ -147,6 +150,7 @@ export function readWelcome(raw: string | null | undefined): WelcomeEmailTemplat
     subject: pick('subject'), intro: pick('intro'), documentsHeading: pick('documentsHeading'), closing: pick('closing'),
     // The "anything else" line can be switched off by clearing it.
     moreDocuments: typeof saved.moreDocuments === 'string' ? saved.moreDocuments : DEFAULT_WELCOME.moreDocuments,
+    privacy: typeof saved.privacy === 'string' ? saved.privacy : DEFAULT_WELCOME.privacy,
     definitions: saved.definitions && typeof saved.definitions === 'object' ? saved.definitions : { ...DEFAULT_WELCOME.definitions },
   };
 }

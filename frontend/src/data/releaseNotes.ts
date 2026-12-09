@@ -20,6 +20,7 @@ export const RELEASES: Release[] = [
     date: '2026-12-04',
     title: 'Dec 4 sync: CRM stages you can change yourselves',
     items: [
+      { area: 'Client emails', kind: 'improved', text: 'The welcome email now lists the client’s contact details and how they’d like us to reach them, so they can correct anything before the first meeting. A short privacy note at the bottom says their information is only used for their project and never sold — change or remove it under Settings → Client emails.', where: 'CRM → lead → Client → Welcome email' },
       { area: 'CRM', kind: 'improved', text: 'Budget & Timeline asks how long the client expects design to take and how long construction will take, as two separate answers. Leads that already have the single “Expected Duration” keep it, shown as the earlier overall answer.', where: 'CRM → lead → Initial Questions → Budget & Timeline' },
       { area: 'CRM', kind: 'new', text: 'When a client you’re chasing rings back: “📞 They called back → start Initial Questions” logs the call and opens Initial Questions in one click, so you can go straight into it on the phone.', where: 'CRM → lead at New Lead / Contact Attempted → Follow-up' },
       { area: 'CRM', kind: 'improved', text: 'Logging a contact after the fact: pick when it really happened (date and time). Leave it empty for just now. The lead’s history shows the real time.', where: 'CRM → lead → Follow-up → Log an attempt' },
