@@ -503,6 +503,8 @@ export function Pipeline() {
   const [myEvents, setMyEvents] = useState<{ start: string; end: string; allDay: boolean }[] | null>(null);
   const [visitByDeal, setVisitByDeal] = useState<Record<string, { when: string }>>({});
   const [visitWhen, setVisitWhen] = useState('');
+  /** Dec 3 (Edward): availability follows whichever date was picked last -- the virtual meeting or the site visit. */
+  const [availFor, setAvailFor] = useState<'meet' | 'visit'>('meet');
   // The site visit invite: the default team (Settings -> Calendars), who's on this one, extra notes, zoning or not.
   const [visitTeam, setVisitTeam] = useState<Guest[] | null>(null);
   const [visitGuests, setVisitGuests] = useState<Guest[]>([]);
@@ -569,20 +571,21 @@ export function Pipeline() {
 
   // The signed-in user's own busy blocks for the picked day, same shape as
   // the office-calendar availability below so both render in one strip.
+  const availWhen = availFor === 'visit' ? visitWhen : meetWhen;
   useEffect(() => {
-    const day = meetWhen.slice(0, 10);
+    const day = availWhen.slice(0, 10);
     if (!day || !myCalendarConnected) { setMyEvents(null); return; }
     const from = `${day}T00:00:00`;
     const to = `${day}T23:59:59`;
     api.google.myCalendar.events(from, to)
       .then((res: any) => setMyEvents(Array.isArray(res) ? res.map((e: any) => ({ start: e.start, end: e.end, allDay: e.allDay })) : []))
       .catch(() => setMyEvents([]));
-  }, [meetWhen.slice(0, 10), myCalendarConnected]);
+  }, [availWhen.slice(0, 10), myCalendarConnected]);
 
   // Re-checked whenever the picked date changes, so a time is chosen knowing
   // the day's conflicts, not discovered after saving.
   useEffect(() => {
-    const day = meetWhen.slice(0, 10);
+    const day = availWhen.slice(0, 10);
     if (!day || !scheduleCalendars.length) { setAvailability([]); return; }
     setAvailabilityLoading(true);
     const from = `${day}T00:00:00`;
@@ -594,7 +597,7 @@ export function Pipeline() {
       })
       .catch(() => setAvailability([]))
       .finally(() => setAvailabilityLoading(false));
-  }, [meetWhen.slice(0, 10), scheduleCalendars]);
+  }, [availWhen.slice(0, 10), scheduleCalendars]);
 
   useEffect(() => {
     api.pipeline.list(showArchived).then((res) => {
@@ -1274,6 +1277,55 @@ export function Pipeline() {
     if (reason === null) return;
     applyOverride(deal.id, { stage: to.key, stageIdx: to.idx, daysInStage: 0, status: 'in_progress' });
     if (reason.trim()) logEvent(deal.id, `Moved back to ${to.name}: ${reason.trim()}`);
+  };
+
+  /** Who's free at the picked time: you and the office calendars (Settings → Scheduling). */
+  const availabilityStrip = (when: string, minutes: number) => {
+    if (!when || !(scheduleCalendars.length > 0 || myCalendarConnected) || when.slice(0, 10) !== availWhen.slice(0, 10)) return null;
+    return (
+                    <div style={{ marginBottom: 10, padding: '8px 10px', background: 'var(--surface)', borderRadius: 8 }}>
+                      <div style={{ fontSize: 9.5, fontWeight: 700, color: 'var(--c-9aa39d)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>
+                        Availability on {new Date(when).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}
+                      </div>
+                      {availabilityLoading ? (
+                        <div style={{ fontSize: 11, color: 'var(--c-9aa39d)' }}>Checking…</div>
+                      ) : (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                          {myCalendarConnected && (() => {
+                            const pickedMs = new Date(when).getTime();
+                            const conflict = myEvents?.some((b) => !b.allDay && pickedMs < new Date(b.end).getTime() && pickedMs + minutes * 60000 > new Date(b.start).getTime());
+                            return (
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11 }}>
+                                <span style={{ width: 6, height: 6, borderRadius: 999, flexShrink: 0, background: myEvents === null ? 'var(--c-d6ded8)' : conflict ? '#C0392B' : 'var(--success)' }} />
+                                <span style={{ fontWeight: 600, color: 'var(--ink)' }}>You</span>
+                                <span style={{ color: 'var(--muted)', marginLeft: 'auto' }}>
+                                  {myEvents === null ? "can't check" : conflict ? 'busy at this time' : 'free'}
+                                </span>
+                              </div>
+                            );
+                          })()}
+                          {availability.map((a) => {
+                            const pickedMs = new Date(when).getTime();
+                            const conflict = a.busy?.some((b) => pickedMs < new Date(b.end).getTime() && pickedMs + minutes * 60000 > new Date(b.start).getTime());
+                            return (
+                              <div key={a.email} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11 }}>
+                                <span style={{ width: 6, height: 6, borderRadius: 999, flexShrink: 0, background: a.busy === null ? 'var(--c-d6ded8)' : conflict ? '#C0392B' : 'var(--success)' }} />
+                                <span style={{ fontWeight: 600, color: 'var(--ink)' }}>{a.name || a.email}</span>
+                                <span style={{ color: 'var(--muted)', marginLeft: 'auto' }}>
+                                  {a.busy === null ? "can't check" : conflict ? 'busy at this time' : 'free'}
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                      {!myCalendarConnected && (
+                        <div style={{ fontSize: 10, color: 'var(--muted)', marginTop: 6 }}>
+                          Connect your own calendar under Settings → My Calendar to see your availability here too.
+                        </div>
+                      )}
+                    </div>
+    );
   };
 
   /**
@@ -2010,7 +2062,7 @@ export function Pipeline() {
                     ))}
                   </div>
 
-                  <input type="datetime-local" value={meetWhen} onChange={(e) => setMeetWhen(e.target.value)} style={{ ...inputStyle, marginBottom: 8 }} />
+                  <input type="datetime-local" value={meetWhen} onChange={(e) => { setMeetWhen(e.target.value); setAvailFor('meet'); }} style={{ ...inputStyle, marginBottom: 8 }} />
 
                   <textarea
                     value={meetingAgenda}
@@ -2020,50 +2072,7 @@ export function Pipeline() {
                     style={{ ...inputStyle, marginBottom: 8, resize: 'vertical' }}
                   />
 
-                  {meetWhen && (scheduleCalendars.length > 0 || myCalendarConnected) && (
-                    <div style={{ marginBottom: 10, padding: '8px 10px', background: 'var(--surface)', borderRadius: 8 }}>
-                      <div style={{ fontSize: 9.5, fontWeight: 700, color: 'var(--c-9aa39d)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>
-                        Availability on {new Date(meetWhen).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}
-                      </div>
-                      {availabilityLoading ? (
-                        <div style={{ fontSize: 11, color: 'var(--c-9aa39d)' }}>Checking…</div>
-                      ) : (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-                          {myCalendarConnected && (() => {
-                            const pickedMs = new Date(meetWhen).getTime();
-                            const conflict = myEvents?.some((b) => !b.allDay && pickedMs < new Date(b.end).getTime() && pickedMs + 30 * 60000 > new Date(b.start).getTime());
-                            return (
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11 }}>
-                                <span style={{ width: 6, height: 6, borderRadius: 999, flexShrink: 0, background: myEvents === null ? 'var(--c-d6ded8)' : conflict ? '#C0392B' : 'var(--success)' }} />
-                                <span style={{ fontWeight: 600, color: 'var(--ink)' }}>You</span>
-                                <span style={{ color: 'var(--muted)', marginLeft: 'auto' }}>
-                                  {myEvents === null ? "can't check" : conflict ? 'busy at this time' : 'free'}
-                                </span>
-                              </div>
-                            );
-                          })()}
-                          {availability.map((a) => {
-                            const pickedMs = new Date(meetWhen).getTime();
-                            const conflict = a.busy?.some((b) => pickedMs < new Date(b.end).getTime() && pickedMs + 30 * 60000 > new Date(b.start).getTime());
-                            return (
-                              <div key={a.email} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11 }}>
-                                <span style={{ width: 6, height: 6, borderRadius: 999, flexShrink: 0, background: a.busy === null ? 'var(--c-d6ded8)' : conflict ? '#C0392B' : 'var(--success)' }} />
-                                <span style={{ fontWeight: 600, color: 'var(--ink)' }}>{a.name || a.email}</span>
-                                <span style={{ color: 'var(--muted)', marginLeft: 'auto' }}>
-                                  {a.busy === null ? "can't check" : conflict ? 'busy at this time' : 'free'}
-                                </span>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
-                      {!myCalendarConnected && (
-                        <div style={{ fontSize: 10, color: 'var(--muted)', marginTop: 6 }}>
-                          Connect your own calendar under Settings → My Calendar to see your availability here too.
-                        </div>
-                      )}
-                    </div>
-                  )}
+                  {availabilityStrip(meetWhen, 30)}
 
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                     <div onClick={() => saveMeet(selected, selectedStage.name)} style={{ padding: '8px 14px', borderRadius: 999, fontSize: 12, fontWeight: 700, cursor: meetWhen ? 'pointer' : 'not-allowed', background: meetWhen ? 'var(--success)' : 'var(--c-d6ded8)', color: meetWhen ? 'white' : 'var(--c-9aa39d)' }}>Save schedule</div>
@@ -2091,7 +2100,8 @@ export function Pipeline() {
                       <div style={{ fontSize: 10.5, color: 'var(--muted)', marginBottom: 10 }}>PC schedules the on-site visit. Full lead details are in the “Full Details” tab.</div>
                       <div style={{ fontSize: 11, fontWeight: 600, color: addr ? 'var(--forest)' : 'var(--c-9aa39d)', marginBottom: 8 }}>{addr ? <>Location: <MapLink address={addr} pin={false} /></> : 'No project address on file — add it in Full Details / Edit Lead.'}</div>
                       {visitByDeal[selected.id] && <div style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--forest)', marginBottom: 8 }}>Scheduled: {new Date(visitByDeal[selected.id].when).toLocaleString()}</div>}
-                      <input type="datetime-local" value={visitWhen} onChange={(e) => setVisitWhen(e.target.value)} aria-label="Site visit date and time" style={{ ...inputStyle, marginBottom: 10 }} />
+                      <input type="datetime-local" value={visitWhen} onChange={(e) => { setVisitWhen(e.target.value); setAvailFor('visit'); }} aria-label="Site visit date and time" style={{ ...inputStyle, marginBottom: 10 }} />
+                      {availabilityStrip(visitWhen, 60)}
                       <div style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--muted)', marginBottom: 6 }}>Who's invited</div>
                       <SiteVisitGuests guests={visitGuests} onChange={setVisitGuests} lockedEmail={selected.email} />
                       <div style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--muted)', margin: '12px 0 6px' }}>Agenda</div>
