@@ -6,10 +6,27 @@ import type { User } from '../data/users';
 export const MAX_FOLLOW_UPS = 3;
 
 const METHODS = ['Called', 'WhatsApp', 'Voice note', 'Email', 'SMS', 'In person', 'Other'];
-/** What came of a chase we made. */
-const OUTBOUND_OUTCOMES = ['No answer', 'No reply', 'Spoke to them', 'Call back later', 'Not interested', 'Wrong number'];
+/**
+ * What came of a chase we made -- it depends on how we tried (Dec 3, Edward):
+ * a call is unanswered or gets a voicemail, a message gets no reply.
+ */
+const CALL_OUTCOMES = ['No answer', 'Left voicemail', 'Spoke to them', 'Call back later', 'Not interested', 'Wrong number'];
+const MESSAGE_OUTCOMES = ['No reply', 'Replied', 'Not interested', 'Wrong number'];
+const EMAIL_OUTCOMES = ['No reply', 'Replied', 'Not interested', 'Bounced'];
+const IN_PERSON_OUTCOMES = ['Spoke to them', 'Call back later', 'Not interested'];
+const OTHER_OUTCOMES = ['No answer', 'Left voicemail', 'No reply', 'Spoke to them', 'Call back later', 'Not interested', 'Wrong number'];
 /** What they wanted when they got in touch. */
 const INBOUND_OUTCOMES = ['Wants to talk', 'Asked a question', 'Ready to proceed', 'Wants to reschedule', 'Not interested', 'Left a message'];
+
+/** The outcomes offered for a chase made this way, or for them getting in touch. */
+export function outcomesFor(direction: 'out' | 'in', method: string): string[] {
+  if (direction === 'in') return INBOUND_OUTCOMES;
+  if (method === 'Called') return CALL_OUTCOMES;
+  if (method === 'Email') return EMAIL_OUTCOMES;
+  if (method === 'SMS' || method === 'WhatsApp' || method === 'Voice note') return MESSAGE_OUTCOMES;
+  if (method === 'In person') return IN_PERSON_OUTCOMES;
+  return OTHER_OUTCOMES;
+}
 
 /** What each attempt is for, shown before it has been made. */
 const PLAN = [
@@ -83,7 +100,8 @@ export function FollowUpPanel({ dealId, followUps, users, onLogged }: Props) {
   const attempt = Math.min(done + 1, MAX_FOLLOW_UPS);
   const isLast = direction === 'out' && attempt === MAX_FOLLOW_UPS;
   const exhausted = done >= MAX_FOLLOW_UPS;
-  const outcomes = direction === 'in' ? INBOUND_OUTCOMES : OUTBOUND_OUTCOMES;
+  const outcomes = outcomesFor(direction, method);
+  const pickMethod = (m: string) => { setMethod(m); const list = outcomesFor(direction, m); if (!list.includes(outcome)) setOutcome(list[0]); };
   const internal = users.filter((u) => u.tier === 'internal' && u.status !== 'suspended');
 
   const submit = () => {
@@ -214,7 +232,7 @@ export function FollowUpPanel({ dealId, followUps, users, onLogged }: Props) {
 
           <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--body)', marginBottom: 6 }}>{direction === 'in' ? 'How did they reach you?' : 'How did you try?'}</div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
-            {METHODS.map((m) => <span key={m} onClick={() => setMethod(m)} style={chip(method === m, 'method')}>{m}</span>)}
+            {METHODS.map((m) => <span key={m} onClick={() => pickMethod(m)} style={chip(method === m, 'method')}>{m}</span>)}
           </div>
 
           <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--body)', marginBottom: 6 }}>What happened?</div>

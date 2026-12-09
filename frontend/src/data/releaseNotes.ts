@@ -20,6 +20,7 @@ export const RELEASES: Release[] = [
     date: '2026-12-04',
     title: 'Dec 4 sync: CRM stages you can change yourselves',
     items: [
+      { area: 'CRM', kind: 'improved', text: 'Logging a contact attempt: a call now has “Left voicemail” as well as “No answer”, and the choices follow how you tried — a call can be unanswered or get a voicemail, a text or email gets “No reply” or “Replied”, an email can bounce.', where: 'CRM → lead → Follow-up → Log an attempt' },
       { area: 'CRM', kind: 'fixed', text: 'A new lead no longer sends the “Incoming lead” text or email while you’re still typing it in. It goes out once, when you press Done, with the full name, phone, email and source.', where: 'CRM → New Lead' },
       { area: 'User access', kind: 'improved', text: 'Every role now uses the same switch on every line: Off, View or Manage — no more level dropdowns, and the finance actions use it too. A faded switch follows the role’s overall access; click it to give that line its own setting. Overall access also has an Assigned / Portfolio button. Saved levels stay as they are until you click.', where: 'Admin → User Access & Roles' },
       { area: 'Dashboard', kind: 'improved', text: 'On a computer the greeting and numbers stay at the top while you scroll; “Needs attention” and This week scroll in their own windows with their headings frozen — drag a window’s corner to make it taller. The week is wider, each day shows everything, and titles wrap instead of being cut off. Phones are unchanged.', where: 'Dashboard' },
