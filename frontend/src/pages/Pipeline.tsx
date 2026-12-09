@@ -712,8 +712,10 @@ export function Pipeline() {
   const leadIdRef = useRef<string | null>(null);
   const leadDetailsRef = useRef(leadDetails);
   leadDetailsRef.current = leadDetails;
+  const cardRef = useRef<Promise<unknown> | null>(null);
   const startLeadSession = (id: string | null, rec: NewLead) => {
     leadIdRef.current = id;
+    cardRef.current = null;
     setLeadSavedRec(id ? rec : null);
     setLeadSession((n) => n + 1);
   };
@@ -751,7 +753,9 @@ export function Pipeline() {
       setLeadDetails((prev) => ({ ...prev, [deal.id]: { ...resolved, updatedAt: saved?.updatedAt } }));
       setLeadBaseline((prev) => ({ ...prev, [deal.id]: { ...resolved } }));
       toast(`${deal.name} added to the pipeline`);
-      void persist(() => api.pipeline.create(deal)).catch((e: Error) => toast('⚠ The lead was saved but its board card was not — ' + (e.message || 'refresh and check')));
+      // Dec 3 (Edward): no "Incoming lead" notice while the form is still open -- it goes on Done.
+      cardRef.current = persist(() => api.pipeline.create(deal, true)).catch((e: Error) => { toast('⚠ The lead was saved but its board card was not — ' + (e.message || 'refresh and check')); throw e; });
+      cardRef.current.catch(() => { });
       return { ...draft, updatedAt: saved?.updatedAt };
     }
     const saved: any = await api.leads.update(existing, { ...patch, expectedUpdatedAt: leadStamp(existing, leadDetailsRef.current[existing]?.updatedAt ?? draft.updatedAt) });
@@ -788,7 +792,11 @@ export function Pipeline() {
   const openNewLead = () => { setNl({ ...BLANK_LEAD }); setEditingId(null); setFormTab(1); startLeadSession(null, { ...BLANK_LEAD }); setShowNew(true); };
   /** Done / close: whatever is still pending saves, and the edit is recorded once. */
   const closeLeadForm = () => {
-    if (leadNameOk && leadAuto.dirty) void leadAuto.saveNow();
+    const pending = leadNameOk && leadAuto.dirty ? leadAuto.saveNow() : Promise.resolve();
+    // A lead made in this form is announced once, now that it's done (its full name and details).
+    if (!leadSavedRec && leadNameOk) {
+      void Promise.resolve(pending).then(() => cardRef.current).then(() => { const lid = leadIdRef.current; if (lid) return api.pipeline.announce(lid); }).catch(() => { });
+    }
     const id = leadIdRef.current;
     const createdNow = id && !leadSavedRec;
     if (id && !createdNow) auditLeadEdits(id, withRoleAssignments(nl), leadSavedRec);

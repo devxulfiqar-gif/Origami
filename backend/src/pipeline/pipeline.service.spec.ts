@@ -51,6 +51,31 @@ describe('PipelineService', () => {
         });
     });
 
+    describe('new-lead notice (Dec 3: only once the form is Done)', () => {
+        it('a quiet create sends nothing; announce sends the lead as it stands then', async () => {
+            const hub = { broadcast: jest.fn().mockResolvedValue(undefined) };
+            const svc = new PipelineService(dealsRepo, leadsRepo, projects, undefined, undefined, hub as any);
+            dealsRepo.findOneBy.mockResolvedValue(null);
+            leadsRepo.findOneBy.mockResolvedValue({ id: 'PL-3', leadName: 'Jo' } as any);
+            await svc.create({ id: 'PL-3', name: 'Jo' }, { quiet: true });
+            await new Promise((r) => setImmediate(r));
+            expect(hub.broadcast).not.toHaveBeenCalled();
+            leadsRepo.findOneBy.mockResolvedValue({ id: 'PL-3', leadName: 'Jo Smith', phone: '555', leadSource: 'Referral' } as any);
+            expect(await svc.announce('PL-3')).toEqual({ sent: true });
+            expect(hub.broadcast).toHaveBeenCalledWith('lead_new', expect.objectContaining({ title: 'New lead: Jo Smith', body: 'Source: Referral · 555' }));
+        });
+
+        it('a normal create still announces straight away', async () => {
+            const hub = { broadcast: jest.fn().mockResolvedValue(undefined) };
+            const svc = new PipelineService(dealsRepo, leadsRepo, projects, undefined, undefined, hub as any);
+            dealsRepo.findOneBy.mockResolvedValue(null);
+            leadsRepo.findOneBy.mockResolvedValue({ id: 'PL-4', leadName: 'Ann' } as any);
+            await svc.create({ id: 'PL-4', name: 'Ann' });
+            await new Promise((r) => setImmediate(r));
+            expect(hub.broadcast).toHaveBeenCalledWith('lead_new', expect.objectContaining({ title: 'New lead: Ann' }));
+        });
+    });
+
     describe('findOne', () => {
         it('throws NotFoundException when the deal does not exist', async () => {
             dealsRepo.findOneBy.mockResolvedValue(null);

@@ -220,7 +220,7 @@ export class PipelineService implements OnApplicationBootstrap {
     return this.overlayLead(deal, await this.leads.findOneBy({ id }));
   }
 
-  async create(dto: any) {
+  async create(dto: any, opts: { quiet?: boolean } = {}) {
     // save() upserts by primary key -- a client-minted id that collided with
     // an existing deal used to merge silently onto it instead of failing, so
     // guard explicitly rather than relying on ids never colliding.
@@ -229,16 +229,33 @@ export class PipelineService implements OnApplicationBootstrap {
     }
     const deal = await this.repo.save(this.repo.create(dto as Partial<DealEntity>));
     // "Incoming lead": a text or an email straight away for whoever wants one.
-    if (this.hub) {
-      void this.leadName(deal.id, dto?.name).then((name) => this.hub!.broadcast('lead_new', {
-        title: `New lead: ${name}`, body: [dto?.source && `Source: ${dto.source}`, dto?.phone, dto?.email].filter(Boolean).join(' · ') || undefined,
-        path: `/pipeline?open=${encodeURIComponent(deal.id)}`,
-      })).catch((e) => this.log.warn(`New lead notice for ${deal.id}: ${(e as Error).message}`));
-    }
+    // Dec 3 (Edward): the new-lead form saves as you type, so it asks for a
+    // quiet create and announces the lead once Done is pressed (announce()).
+    if (!opts.quiet) void this.announce(deal.id, dto);
     // A Kickoff-stage placeholder project is created once the lead clears
     // Project Fit Review (see updateStage), not the moment it's created --
     // a brand-new, unreviewed lead shouldn't already have a project entry.
     return this.overlayLead(deal, await this.leads.findOneBy({ id: deal.id }));
+  }
+
+  /** The "Incoming lead" notice, with the lead as it stands now (its full name, phone, email and source). */
+  async announce(id: string, fallback?: { name?: string; source?: string; phone?: string; email?: string }) {
+    if (!this.hub) return { sent: false };
+    try {
+      const lead: any = (await this.leads.findOneBy({ id })) || {};
+      const name = await this.leadName(id, fallback?.name);
+      const source = lead.leadSource || fallback?.source;
+      const phone = lead.phone || fallback?.phone;
+      const email = lead.email || fallback?.email;
+      await this.hub.broadcast('lead_new', {
+        title: `New lead: ${name}`, body: [source && `Source: ${source}`, phone, email].filter(Boolean).join(' · ') || undefined,
+        path: `/pipeline?open=${encodeURIComponent(id)}`,
+      });
+      return { sent: true };
+    } catch (e) {
+      this.log.warn(`New lead notice for ${id}: ${(e as Error).message}`);
+      return { sent: false };
+    }
   }
 
   async updateStage(id: string, stage: string, actor?: DealActor) {

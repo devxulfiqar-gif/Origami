@@ -771,7 +771,9 @@ export const api = {
     list: (includeArchived = false) => request(`/pipeline${includeArchived ? '?archived=true' : ''}`),
     stages: () => request('/pipeline/stages'),
     get: (id: string) => request(`/pipeline/${id}`),
-    create: (data: unknown) => request('/pipeline', { method: 'POST', body: JSON.stringify(data) }),
+    /** quiet: no "Incoming lead" notice yet -- the new-lead form announces it on Done. */
+    create: (data: unknown, quiet = false) => request(`/pipeline${quiet ? '?quiet=1' : ''}`, { method: 'POST', body: JSON.stringify(data) }),
+    announce: (id: string) => request<{ sent: boolean }>(`/pipeline/${encodeURIComponent(id)}/announce`, { method: 'POST' }),
     updateStage: (id: string, stage: string) => request(`/pipeline/${id}/stage`, { method: 'PUT', body: JSON.stringify({ stage }) }),
     setArchived: (id: string, archived: boolean) =>
       request(`/pipeline/${id}/archived`, { method: 'PUT', body: JSON.stringify({ archived }) }),

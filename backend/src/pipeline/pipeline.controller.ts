@@ -82,9 +82,17 @@ export class PipelineController {
     return deal;
   }
 
+  /** `?quiet=1`: the new-lead form saves as it goes and announces the lead on Done (POST :id/announce). */
   @Post()
-  create(@Body() dto: CreateDealDto) {
-    return this.pipelineService.create(dto);
+  create(@Body() dto: CreateDealDto, @Query('quiet') quiet?: string) {
+    return this.pipelineService.create(dto, { quiet: quiet === '1' || quiet === 'true' });
+  }
+
+  /** Send the "Incoming lead" notice for a lead made quietly. */
+  @Post(':id/announce')
+  async announce(@Param('id') id: string, @Claims() claims?: SessionClaims) {
+    await this.findOne(id, claims ?? null);
+    return this.pipelineService.announce(id);
   }
 
   @Put(':id/stage')
