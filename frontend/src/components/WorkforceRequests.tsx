@@ -80,7 +80,7 @@ export function WorkforceRequests(props: Ctx & { canManage: boolean; reloadAssig
           {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
         <div style={{ flex: 1 }} />
-        {canManage && <div onClick={() => setEditing({ requiredDate: todayISO(), lines: [{ tradeId: '', quantity: 1 }] })} style={btn(true)}>+ New request</div>}
+        {canManage && <button type="button" onClick={() => setEditing({ requiredDate: todayISO(), lines: [{ tradeId: '', quantity: 1 }] })} style={btn(true)}>+ New request</button>}
       </div>
 
       <div style={{ ...card, overflow: 'hidden' }}>
@@ -182,9 +182,9 @@ function RequestEditor({ request, projects, trades, onClose, onSaved }: {
     <Drawer title={request.id ? 'Edit workforce request' : 'New workforce request'} subtitle="Ask for workers by trade. HR approves, then allocates people from the available pool."
       onClose={onClose}
       footer={<>
-        <div onClick={onClose} style={btn()}>Cancel</div>
-        <div onClick={saving ? undefined : () => save(false)} style={btn(false, saving)}>Save draft</div>
-        <div onClick={saving ? undefined : () => save(true)} style={btn(true, saving)}>{saving ? 'Saving…' : 'Submit for approval'}</div>
+        <button type="button" onClick={onClose} style={btn()}>Cancel</button>
+        <button type="button" onClick={saving ? undefined : () => save(false)} style={btn(false, saving)}>Save draft</button>
+        <button type="button" onClick={saving ? undefined : () => save(true)} style={btn(true, saving)}>{saving ? 'Saving…' : 'Submit for approval'}</button>
       </>}
     >
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))', gap: 12, marginBottom: 18 }}>
@@ -267,8 +267,8 @@ function RequestDetail(props: Ctx & {
         {/* Nov 23: Approve / Reject stay side by side; the rest under More ▾. */}
         {r.status === 'submitted' && !mine && <>
           <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note (optional)" style={{ ...input, width: 200 }} />
-          <div onClick={busy ? undefined : () => act(() => api.workforceRequests.reject(r.id, note), 'Rejected')} style={{ ...btn(false, busy), color: DANGER }}>Reject</div>
-          <div onClick={busy ? undefined : () => act(() => api.workforceRequests.approve(r.id, note), 'Approved')} style={btn(true, busy)}>Approve</div>
+          <button type="button" onClick={busy ? undefined : () => act(() => api.workforceRequests.reject(r.id, note), 'Rejected')} style={{ ...btn(false, busy), color: DANGER }}>Reject</button>
+          <button type="button" onClick={busy ? undefined : () => act(() => api.workforceRequests.approve(r.id, note), 'Approved')} style={btn(true, busy)}>Approve</button>
         </>}
         {r.status === 'submitted' && mine && <span style={{ fontSize: 12, color: MUTED, alignSelf: 'center' }}>You raised this request — someone else approves it.</span>}
         <ButtonBar
@@ -358,7 +358,7 @@ function AllocateDrawer({ employees, assignments, request, line, tradeName, onCl
     <Drawer title={`Allocate ${tradeName(line.tradeId)}`} width={520}
       subtitle={`${need} still needed. Picking someone deploys them to this project from the start date.`}
       onClose={onClose}
-      footer={<><div onClick={onClose} style={btn()}>Cancel</div><div onClick={saving ? undefined : submit} style={btn(true, saving)}>{saving ? 'Allocating…' : `Allocate ${picked.size || ''}`}</div></>}
+      footer={<><button type="button" onClick={onClose} style={btn()}>Cancel</button><button type="button" onClick={saving ? undefined : submit} style={btn(true, saving)}>{saving ? 'Allocating…' : `Allocate ${picked.size || ''}`}</button></>}
     >
       <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', marginBottom: 12, flexWrap: 'wrap' }}>
         <div style={{ width: 180 }}><Label text="Start date" /><input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} style={input} /></div>

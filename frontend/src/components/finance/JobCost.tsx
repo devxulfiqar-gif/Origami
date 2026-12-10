@@ -173,7 +173,7 @@ function ByCode({ v, projectId, onChanged }: { v: CostsView; projectId: number; 
   const csv = () => downloadCsv(`job-cost-${projectId}`, [['code', 'Code'], ['division', 'Division'], ['budget', 'Budget'], ['committed', 'Committed'], ['actual', 'Actual'], ['open', 'Open commitments'], ['eac', 'Forecast (EAC)'], ['variance', 'Variance'], ['labor', 'Labor'], ['laborHours', 'Labor hours']], v.rows);
   return (
     <div style={{ display: 'grid', gap: 10 }}>
-      <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}><div style={{ flex: 1, fontSize: 11.5, color: MUTED }}>Forecast is your estimate where you've set one (✎); otherwise the larger of the budget and cost to date plus what's committed but not yet billed.</div><div onClick={csv} style={btn()}>Export CSV</div></div>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}><div style={{ flex: 1, fontSize: 11.5, color: MUTED }}>Forecast is your estimate where you've set one (✎); otherwise the larger of the budget and cost to date plus what's committed but not yet billed.</div><button type="button" onClick={csv} style={btn()}>Export CSV</button></div>
       <div style={{ ...card, overflow: 'hidden' }}>
         <div style={{ overflowX: 'auto' }}>
           <div style={{ minWidth: 820 }}>
@@ -202,9 +202,9 @@ function ByCode({ v, projectId, onChanged }: { v: CostsView; projectId: number; 
                   <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', padding: '8px 14px 12px', background: '#FBF9F4', flexWrap: 'wrap' }}>
                     <div style={{ width: 160 }}><Label text="Forecast at completion ($)" /><input autoFocus type="number" value={edit.eac} onChange={(e) => setEdit({ ...edit, eac: e.target.value })} style={input} /></div>
                     <div style={{ flex: 1, minWidth: 220 }}><Label text="Why" /><input value={edit.note} onChange={(e) => setEdit({ ...edit, note: e.target.value })} placeholder="e.g. Soils report: deeper footings" style={input} /></div>
-                    <div onClick={() => save()} style={btn(true)}>Set forecast</div>
-                    {r.eacOverridden && <div onClick={() => save(true)} style={btn()}>Back to automatic</div>}
-                    <div onClick={() => setEdit(null)} style={btn()}>Cancel</div>
+                    <button type="button" onClick={() => save()} style={btn(true)}>Set forecast</button>
+                    {r.eacOverridden && <button type="button" onClick={() => save(true)} style={btn()}>Back to automatic</button>}
+                    <button type="button" onClick={() => setEdit(null)} style={btn()}>Cancel</button>
                   </div>
                 )}
               </div>
@@ -294,7 +294,7 @@ function Commitments({ v, projectId, pick, onChanged }: { v: CostsView; projectI
   const current = open && open !== 'new' ? v.commitments.find((c) => c.id === open) || null : null;
   return (
     <div style={{ display: 'grid', gap: 10 }}>
-      <div style={{ display: 'flex', gap: 8 }}><div style={{ flex: 1 }} />{v.rights.manageCosts && <div onClick={() => setOpen('new')} style={btn(true)}>+ Subcontract / PO</div>}</div>
+      <div style={{ display: 'flex', gap: 8 }}><div style={{ flex: 1 }} />{v.rights.manageCosts && <button type="button" onClick={() => setOpen('new')} style={btn(true)}>+ Subcontract / PO</button>}</div>
       <div style={{ ...card, overflow: 'hidden' }}>
         <div style={{ overflowX: 'auto' }}>
           <div style={{ minWidth: 960 }}>
@@ -375,7 +375,7 @@ function CommitmentDrawer({ c, v, projectId, pick, onClose, onChanged }: {
             </div>
           ))}
           <div style={{ display: 'flex', gap: 10, padding: '9px 14px', borderTop: '1px solid ' + LINE, alignItems: 'center' }}>
-            {editable && <div onClick={() => { setLines([...lines, { description: '', csiCodeId: '', amount: '', item: '' }]); setDirty(true); }} style={btn()}>+ Line</div>}
+            {editable && <button type="button" onClick={() => { setLines([...lines, { description: '', csiCodeId: '', amount: '', item: '' }]); setDirty(true); }} style={btn()}>+ Line</button>}
             <div style={{ flex: 1 }} /><b style={{ fontFamily: BG, fontSize: 16 }}>{usd(total)}</b>
           </div>
         </div>
@@ -438,8 +438,8 @@ function Costs({ v, projectId, pick, onChanged }: { v: CostsView; projectId: num
           <option value="live">All but void</option><option value="recorded">To approve</option><option value="approved">Approved, not yet paid</option><option value="paid">Paid</option><option value="void">Void</option><option value="all">Everything</option>
         </select>
         <div style={{ flex: 1 }} />
-        <div onClick={() => downloadCsv(`costs-${projectId}`, [['date', 'Date'], ['type', 'Type'], ['vendorName', 'Vendor'], ['reference', 'Reference'], ['description', 'Description'], ['amount', 'Amount'], ['status', 'Status'], ['dueDate', 'Due'], ['paidDate', 'Paid']], shown)} style={btn()}>Export CSV</div>
-        {v.rights.manageCosts && <div onClick={() => setOpen('new')} style={btn(true)}>+ Cost</div>}
+        <button type="button" onClick={() => downloadCsv(`costs-${projectId}`, [['date', 'Date'], ['type', 'Type'], ['vendorName', 'Vendor'], ['reference', 'Reference'], ['description', 'Description'], ['amount', 'Amount'], ['status', 'Status'], ['dueDate', 'Due'], ['paidDate', 'Paid']], shown)} style={btn()}>Export CSV</button>
+        {v.rights.manageCosts && <button type="button" onClick={() => setOpen('new')} style={btn(true)}>+ Cost</button>}
       </div>
       <div style={{ ...card, overflow: 'hidden' }}>
         <div style={{ overflowX: 'auto' }}>
@@ -619,7 +619,7 @@ function SubInvoices({ projectId, onPaid }: { projectId: number; onPaid: () => v
                   <span style={{ color: r.checked ? 'var(--c-1e6b36)' : 'var(--c-8a6d12)' }}>{r.checked ? `✓ ${r.label}` : r.kind ? `Sub says: ${r.label} — not checked` : 'Type not marked yet'}</span>
                   {r.amount != null && <span style={{ color: MUTED }}>{usd(r.amount)}</span>}
                   {r.throughDate && <span style={{ color: MUTED }}>through {fmtDate(r.throughDate)}</span>}
-                  <div onClick={() => setMark({ id: r.id, kind: r.kind || '', amount: r.amount != null ? String(r.amount) : '', throughDate: r.throughDate || '' })} style={btn()}>{r.checked ? 'Change' : 'Mark type'}</div>
+                  <button type="button" onClick={() => setMark({ id: r.id, kind: r.kind || '', amount: r.amount != null ? String(r.amount) : '', throughDate: r.throughDate || '' })} style={btn()}>{r.checked ? 'Change' : 'Mark type'}</button>
                 </div>
               ))}
               {!inv.releases.length && inv.status !== 'returned' && <div style={{ fontSize: 12, color: MUTED }}>No lien release uploaded yet.</div>}
@@ -637,7 +637,7 @@ function SubInvoices({ projectId, onPaid }: { projectId: number; onPaid: () => v
                   <b style={{ flex: 1, fontSize: 13.5 }}>{r.vendorName} · {r.number}</b>
                   <span style={{ fontSize: 12, color: MUTED }}>Held <b style={{ color: INK }}>{usd(r.held)}</b></span>
                   {r.paidDate ? <span style={{ fontSize: 12, color: 'var(--c-1e6b36)', fontWeight: 700 }}>Paid {fmtDate(r.paidDate)}{r.paymentRef ? ` · ${r.paymentRef}` : ''}</span>
-                    : <div onClick={() => r.block ? toast(r.block) : setPay({ id: r.commitmentId, paidDate: todayISO(), paymentRef: '' })} style={{ ...btn(!r.block), opacity: r.block ? 0.55 : 1 }} title={r.block || ''}>Release retention</div>}
+                    : <button type="button" onClick={() => r.block ? toast(r.block) : setPay({ id: r.commitmentId, paidDate: todayISO(), paymentRef: '' })} style={{ ...btn(!r.block), opacity: r.block ? 0.55 : 1 }} title={r.block || ''}>Release retention</button>}
                 </div>
                 {!r.paidDate && r.block && <div style={{ fontSize: 12, color: 'var(--c-8a6d12)' }}>{r.block}</div>}
                 {r.waitingUnconditional && <div style={{ fontSize: 12, color: 'var(--c-8a6d12)' }}>Waiting for the sub’s unconditional final release.</div>}
@@ -645,7 +645,7 @@ function SubInvoices({ projectId, onPaid }: { projectId: number; onPaid: () => v
                   <div key={x.id} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', fontSize: 12 }}>
                     <span onClick={() => openRelease(x.id, toast)} style={{ color: ACCENT, fontWeight: 700, cursor: 'pointer' }}>📄 {x.name || 'Release'}</span>
                     <span style={{ color: x.checked ? 'var(--c-1e6b36)' : 'var(--c-8a6d12)' }}>{x.checked ? `✓ ${x.label}` : x.kind ? `Sub says: ${x.label} — not checked` : 'Type not marked yet'}</span>
-                    <div onClick={() => setMark({ id: x.id, kind: x.kind || '', amount: '', throughDate: '' })} style={btn()}>{x.checked ? 'Change' : 'Mark type'}</div>
+                    <button type="button" onClick={() => setMark({ id: x.id, kind: x.kind || '', amount: '', throughDate: '' })} style={btn()}>{x.checked ? 'Change' : 'Mark type'}</button>
                   </div>
                 ))}
               </div>
@@ -657,7 +657,7 @@ function SubInvoices({ projectId, onPaid }: { projectId: number; onPaid: () => v
         <Drawer title="Check the lien release" onClose={() => setMark(null)}>
           <div style={{ display: 'grid', gap: 10 }}>
             <div style={{ fontSize: 12, color: MUTED }}>Open the PDF, then say which statutory form it is. Only checked releases count.</div>
-            <div onClick={() => openRelease(mark.id, toast)} style={btn()}>Open the release</div>
+            <button type="button" onClick={() => openRelease(mark.id, toast)} style={btn()}>Open the release</button>
             <Label text="Kind" />
             <select aria-label="Release kind" value={mark.kind} onChange={(e) => setMark({ ...mark, kind: e.target.value as ReleaseKind })} style={input}>
               <option value="">Pick one…</option>
@@ -667,7 +667,7 @@ function SubInvoices({ projectId, onPaid }: { projectId: number; onPaid: () => v
             <input aria-label="Release amount" type="number" value={mark.amount} onChange={(e) => setMark({ ...mark, amount: e.target.value })} style={input} />
             <Label text="Through date (optional)" />
             <input aria-label="Through date" type="date" value={mark.throughDate} onChange={(e) => setMark({ ...mark, throughDate: e.target.value })} style={input} />
-            <div onClick={saveMark} style={btn(true)}>Save</div>
+            <button type="button" onClick={saveMark} style={btn(true)}>Save</button>
           </div>
         </Drawer>
       )}
@@ -679,7 +679,7 @@ function SubInvoices({ projectId, onPaid }: { projectId: number; onPaid: () => v
             <input aria-label="Paid on" type="date" value={pay.paidDate} onChange={(e) => setPay({ ...pay, paidDate: e.target.value })} style={input} />
             <Label text="Payment reference" />
             <input aria-label="Payment reference" value={pay.paymentRef} onChange={(e) => setPay({ ...pay, paymentRef: e.target.value })} style={input} placeholder="Check no. or transfer ref" />
-            <div onClick={payRetention} style={btn(true)}>Record payment</div>
+            <button type="button" onClick={payRetention} style={btn(true)}>Record payment</button>
           </div>
         </Drawer>
       )}

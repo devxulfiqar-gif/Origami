@@ -1,5 +1,5 @@
 import {
-  Body, Controller, Delete, Get, Headers, NotFoundException, Param, Post, Put, Query, Res, UploadedFiles, UseInterceptors,
+  Body, Controller, Delete, ForbiddenException, Get, Headers, NotFoundException, Param, Post, Put, Query, Res, UploadedFiles, UseInterceptors,
 } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
@@ -9,10 +9,9 @@ import { CreateTaskDto } from './dto/create-task.dto';
 import { UpdateTaskDto, AddCommentDto, AddLinkDto, LinkDto, LinkedTaskDto } from './dto/update-task.dto';
 import { AuthService } from '../auth/auth.service';
 import { AttachmentsService, MAX_FILE_BYTES, MAX_FILES_PER_UPLOAD } from '../google/attachments.service';
-import { scopeTasks, isRestrictedViewer, assignedTo, onMyProjects } from '../database/viewer.util';
+import { scopeTasks, isRestrictedViewer, onMyProjects } from '../database/viewer.util';
 import { Roles } from '../auth/guards/roles.decorator';
 import { queryLog, type Scope } from './task-query';
-import { hiddenFrom } from '../database/task.types';
 import { Perm } from '../auth/guards/perm.guard';
 import type { SessionClaims } from '../auth/crypto.util';
 import { Claims } from '../auth/guards/claims.decorator';
@@ -30,8 +29,13 @@ export class TasksController {
 
   /** Restricted viewers: their own entries; staff on "Assigned projects": their projects' entries (Oct 30 sync). */
   private async scoped<T extends Record<string, any>>(rows: T[], claims: SessionClaims | null): Promise<T[]> {
+    if (claims && isRestrictedViewer(claims)) {
+      // Dec 10: entries ticked for their side on a project they're linked to, as well as their own.
+      const names = await this.access.allowedNames(claims);
+      return scopeTasks(rows, claims, (t) => names === 'all' || names.has(String(t.project || '').trim()));
+    }
     const mine = scopeTasks(rows, claims);
-    if (!claims || isRestrictedViewer(claims)) return mine;
+    if (!claims) return mine;
     return onMyProjects(mine, await this.access.allowedNames(claims), claims);
   }
 
@@ -113,7 +117,7 @@ export class TasksController {
   async activity(@Param('id') id: string, @Query() q: Record<string, string>, @Headers('authorization') auth?: string) {
     const claims = await this.auth.verify(auth);
     const { task, page } = await this.tasksService.activityPage(id, q);
-    if (claims && isRestrictedViewer(claims) && (!assignedTo(task as any, claims) || hiddenFrom((task as any).tags, claims.tier))) throw new NotFoundException(`Task ${id} not found`);
+    if (claims && !(await this.scoped([task as any], claims)).some((t: any) => t.id === (task as any).id && !t.contextOnly)) throw new NotFoundException(`Task ${id} not found`);
     return page;
   }
 
@@ -121,11 +125,8 @@ export class TasksController {
   async findOne(@Param('id') id: string, @Headers('authorization') auth?: string) {
     const claims = await this.auth.verify(auth);
     const task = await this.tasksService.findOne(id);
-    // A restricted viewer must not reach someone else's task by guessing an id.
-    if (claims && isRestrictedViewer(claims) && (!assignedTo(task, claims) || hiddenFrom((task as any).tags, claims.tier))) {
-      throw new NotFoundException(`Task ${id} not found`);
-    }
-    if (claims && !(await this.scoped([task as any], claims)).length) throw new NotFoundException(`Task ${id} not found`);
+    // A restricted viewer must not reach someone else's task by guessing an id (Dec 10: unless it's shared with their side, on their project).
+    if (claims && !(await this.scoped([task as any], claims)).some((t: any) => t.id === task.id && !t.contextOnly)) throw new NotFoundException(`Task ${id} not found`);
     return task;
   }
 
@@ -202,7 +203,11 @@ export class TasksController {
     @Param('attId') attId: string,
     @Query('thumb') thumb: string,
     @Res() res: Response,
+    @Claims() claims?: SessionClaims | null,
   ) {
+    // Dec 10: only for someone who may open the entry (it loads as an <img>, so the session is the cookie).
+    if (!claims) throw new ForbiddenException('Sign in first.');
+    if (!(await this.scoped([(await this.tasksService.findOne(id)) as any], claims)).some((t: any) => t.id === id && !t.contextOnly)) throw new NotFoundException(`Task ${id} not found`);
     const att = await this.tasksService.attachment(id, attId);
     const file = await this.attachments.download(att, thumb === '1');
     const inline = AttachmentsService.inlineSafe(file.mimeType);

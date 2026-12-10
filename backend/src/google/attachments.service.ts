@@ -33,7 +33,8 @@ export class AttachmentsService {
     return !!mimeType && INLINE_TYPES.includes(mimeType.split(';')[0].trim().toLowerCase());
   }
 
-  private assertAllowed(name: string) {
+  /** Refuse executables and script-bearing types (also used before a file goes up in pieces). */
+  assertAllowed(name: string) {
     const lower = (name || '').toLowerCase();
     const ext = lower.slice(lower.lastIndexOf('.'));
     if (BLOCKED_EXTENSIONS.includes(ext)) {

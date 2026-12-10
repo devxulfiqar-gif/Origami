@@ -161,7 +161,7 @@ export function ReimbursementBoard({ rights }: { rights: Rights }) {
                     <span className="rb-state">
                       {r.status === 'submitted' && rights.approveReimbursables
                         ? <button type="button" className="rb-approve" disabled={busy === r.id} onClick={(e) => { e.stopPropagation(); approve(r); }}>{busy === r.id ? '…' : 'Approve'}</button>
-                        : <span className={STATUS[r.status][1]}>{r.status === 'approved' && r.invoiceId ? 'On invoice' : STATUS[r.status][0]}</span>}
+                        : <span className={(STATUS[r.status] || ['', ''])[1]}>{r.status === 'approved' && r.invoiceId ? 'On invoice' : (STATUS[r.status] || [r.status])[0]}</span>}
                     </span>
                   </div>
                 );

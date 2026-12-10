@@ -1097,7 +1097,7 @@ export function PdfMarkupViewer({ file, projectId, projectName, focusMarkupId, i
         if (ask.kind === 'rfi') {
           if (!projectId) throw new Error('This file isn’t in a project.');
           const rfi = await api.rfis.create({
-            projectId, subject, question: ms.length > 1 ? from : m.data.text || '',
+            projectId, subject, question: brief.rfiQuestion,
             drawingRef: brief.drawingRef,
             drawings: ms.map((x) => ({ fileId: file.id, name: file.name, markupId: x.id, page: x.page })),
             ...(csi ? { csiCodeId: csi } : {}),

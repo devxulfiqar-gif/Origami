@@ -1,4 +1,5 @@
-import { BadRequestException, Body, Controller, Get, Post, Query, Req, Res } from '@nestjs/common';
+import { LetterheadService } from '../settings/letterhead.service';
+import { BadRequestException, Body, Controller, Get, Optional, Post, Query, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { GoogleService } from './google.service';
 import { CalendarService } from './calendar.service';
@@ -19,6 +20,7 @@ export class GoogleController {
     private readonly settings: SettingsService,
     private readonly auth: AuthService,
     private readonly calendar: CalendarService,
+    @Optional() private readonly letterheads?: LetterheadService,
   ) {}
 
   /** Whether Google is configured, and which account is currently connected. */
@@ -271,6 +273,7 @@ export class GoogleController {
       contactName: body.contactName,
       contactPhone: body.contactPhone,
       contactEmail: body.contactEmail,
+      letterhead: await this.letterheads?.render('letter', { title: body.docTitle || body.subject, project: body.subtitle, date: body.date }),
     });
     // A footer written into the HTML only appears where it sits in the
     // content flow -- once per section, not once per printed page. Setting

@@ -7,6 +7,7 @@ import { api } from '../api';
 import { useApp } from '../AppContext';
 import { PHASE_SCOPES } from '../data/projects';
 import { Skeleton } from '../components/Skeleton';
+import { useUrlState } from '../components/useUrlState';
 
 const BG = 'var(--font-display)';
 
@@ -75,7 +76,7 @@ export function Design({ scope = 'design' }: { scope?: 'design' | 'construction'
   const [templates, setTemplates] = useState<LibraryEntryLite[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useUrlState('q');
 
   useEffect(() => {
     api.projectPhases.overview()

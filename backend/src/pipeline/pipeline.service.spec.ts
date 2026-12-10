@@ -51,6 +51,31 @@ describe('PipelineService', () => {
         });
     });
 
+    describe('new-lead notice (Dec 3: only once the form is Done)', () => {
+        it('a quiet create sends nothing; announce sends the lead as it stands then', async () => {
+            const hub = { broadcast: jest.fn().mockResolvedValue(undefined) };
+            const svc = new PipelineService(dealsRepo, leadsRepo, projects, undefined, undefined, hub as any);
+            dealsRepo.findOneBy.mockResolvedValue(null);
+            leadsRepo.findOneBy.mockResolvedValue({ id: 'PL-3', leadName: 'Jo' } as any);
+            await svc.create({ id: 'PL-3', name: 'Jo' }, { quiet: true });
+            await new Promise((r) => setImmediate(r));
+            expect(hub.broadcast).not.toHaveBeenCalled();
+            leadsRepo.findOneBy.mockResolvedValue({ id: 'PL-3', leadName: 'Jo Smith', phone: '555', leadSource: 'Referral' } as any);
+            expect(await svc.announce('PL-3')).toEqual({ sent: true });
+            expect(hub.broadcast).toHaveBeenCalledWith('lead_new', expect.objectContaining({ title: 'New lead: Jo Smith', body: 'Source: Referral · 555' }));
+        });
+
+        it('a normal create still announces straight away', async () => {
+            const hub = { broadcast: jest.fn().mockResolvedValue(undefined) };
+            const svc = new PipelineService(dealsRepo, leadsRepo, projects, undefined, undefined, hub as any);
+            dealsRepo.findOneBy.mockResolvedValue(null);
+            leadsRepo.findOneBy.mockResolvedValue({ id: 'PL-4', leadName: 'Ann' } as any);
+            await svc.create({ id: 'PL-4', name: 'Ann' });
+            await new Promise((r) => setImmediate(r));
+            expect(hub.broadcast).toHaveBeenCalledWith('lead_new', expect.objectContaining({ title: 'New lead: Ann' }));
+        });
+    });
+
     describe('findOne', () => {
         it('throws NotFoundException when the deal does not exist', async () => {
             dealsRepo.findOneBy.mockResolvedValue(null);
@@ -173,6 +198,18 @@ describe('PipelineService', () => {
             dealsRepo.findOneBy.mockResolvedValue(baseDeal());
             const saved = await service.logFollowUp('PL-1', { method: 'Phone', outcome: 'No answer' });
             expect((saved.followUps as any[])[0]).toEqual(expect.objectContaining({ direction: 'out', attempt: 1 }));
+        });
+
+        it('records the date it really happened when logged later, and refuses the future', async () => {
+            dealsRepo.findOneBy.mockResolvedValue(baseDeal());
+            const at = new Date(Date.now() - 2 * 86_400_000).toISOString();
+            const saved = await service.logFollowUp('PL-1', { method: 'Called', outcome: 'Left voicemail', at });
+            const e = (saved.followUps as any[])[0];
+            expect(e.at).toBe(at);
+            expect(e.loggedAt).toBeDefined();
+            expect(String((saved.timeline as any[]).at(-1).action || (saved.timeline as any[]).at(-1).detail || JSON.stringify((saved.timeline as any[]).at(-1)))).toMatch(/ — on /);
+            dealsRepo.findOneBy.mockResolvedValue(baseDeal());
+            await expect(service.logFollowUp('PL-1', { method: 'Called', outcome: 'No answer', at: new Date(Date.now() + 86_400_000).toISOString() })).rejects.toBeInstanceOf(BadRequestException);
         });
 
         it(`blocks a ${MAX_FOLLOW_UPS + 1}th outbound attempt`, async () => {

@@ -152,7 +152,7 @@ interface NewLead {
   // for a third address); same Address shape People already uses.
   addresses?: Record<string, Address>;
   projectVision: string; reasonForProject: string; budgetPosition: string; fundingStatus: string;
-  desiredStart: string; expectedDuration: string; expectedLengthOfOwnership: string; clientPersonality: string;
+  desiredStart: string; expectedDuration: string; designDuration: string; constructionDuration: string; expectedLengthOfOwnership: string; clientPersonality: string;
   zoningImages?: string; // JSON string of [{name,dataUrl}]
   zoningAnalysis?: string; // JSON string of the Zoning Code Analysis field map
 }
@@ -220,7 +220,7 @@ const BLANK_LEAD: NewLead = {
   projectAddress2: '', occupancyStatus: '', countyLocation: '', hasHOA: 'No', propertyType: '', potentialProjectType: '', contractType: '', homeworkCompleted: [],
   addresses: {},
   projectVision: '', reasonForProject: '', budgetPosition: '', fundingStatus: '',
-  desiredStart: '', expectedDuration: '', expectedLengthOfOwnership: '', clientPersonality: '',
+  desiredStart: '', expectedDuration: '', designDuration: '', constructionDuration: '', expectedLengthOfOwnership: '', clientPersonality: '',
 };
 
 /** A hold whose follow-up date has arrived — time to touch base. */
@@ -400,7 +400,8 @@ const LEAD_SECTIONS: { key: string; title: string; fields: FieldSpec[]; gate?: {
     { key: 'budgetPosition', label: 'Budget Position', kind: 'select', optKey: 'budgetPosition' },
     { key: 'fundingStatus', label: 'Funding Status', kind: 'select', optKey: 'fundingStatus' },
     { key: 'desiredStart', label: 'Desired Start', kind: 'select', optKey: 'desiredStart' },
-    { key: 'expectedDuration', label: 'Expected Duration', kind: 'select', optKey: 'expectedDuration' },
+    { key: 'designDuration', label: 'Design Duration', kind: 'select', optKey: 'designDuration' },
+    { key: 'constructionDuration', label: 'Construction Duration', kind: 'select', optKey: 'constructionDuration' },
     { key: 'expectedLengthOfOwnership', label: 'Expected Length of Ownership', kind: 'select', optKey: 'expectedLengthOfOwnership' },
   ] },
   { key: 'clientProfile', title: '6. Client Profile', fields: [
@@ -502,6 +503,8 @@ export function Pipeline() {
   const [myEvents, setMyEvents] = useState<{ start: string; end: string; allDay: boolean }[] | null>(null);
   const [visitByDeal, setVisitByDeal] = useState<Record<string, { when: string }>>({});
   const [visitWhen, setVisitWhen] = useState('');
+  /** Dec 3 (Edward): availability follows whichever date was picked last -- the virtual meeting or the site visit. */
+  const [availFor, setAvailFor] = useState<'meet' | 'visit'>('meet');
   // The site visit invite: the default team (Settings -> Calendars), who's on this one, extra notes, zoning or not.
   const [visitTeam, setVisitTeam] = useState<Guest[] | null>(null);
   const [visitGuests, setVisitGuests] = useState<Guest[]>([]);
@@ -568,20 +571,21 @@ export function Pipeline() {
 
   // The signed-in user's own busy blocks for the picked day, same shape as
   // the office-calendar availability below so both render in one strip.
+  const availWhen = availFor === 'visit' ? visitWhen : meetWhen;
   useEffect(() => {
-    const day = meetWhen.slice(0, 10);
+    const day = availWhen.slice(0, 10);
     if (!day || !myCalendarConnected) { setMyEvents(null); return; }
     const from = `${day}T00:00:00`;
     const to = `${day}T23:59:59`;
     api.google.myCalendar.events(from, to)
       .then((res: any) => setMyEvents(Array.isArray(res) ? res.map((e: any) => ({ start: e.start, end: e.end, allDay: e.allDay })) : []))
       .catch(() => setMyEvents([]));
-  }, [meetWhen.slice(0, 10), myCalendarConnected]);
+  }, [availWhen.slice(0, 10), myCalendarConnected]);
 
   // Re-checked whenever the picked date changes, so a time is chosen knowing
   // the day's conflicts, not discovered after saving.
   useEffect(() => {
-    const day = meetWhen.slice(0, 10);
+    const day = availWhen.slice(0, 10);
     if (!day || !scheduleCalendars.length) { setAvailability([]); return; }
     setAvailabilityLoading(true);
     const from = `${day}T00:00:00`;
@@ -593,7 +597,7 @@ export function Pipeline() {
       })
       .catch(() => setAvailability([]))
       .finally(() => setAvailabilityLoading(false));
-  }, [meetWhen.slice(0, 10), scheduleCalendars]);
+  }, [availWhen.slice(0, 10), scheduleCalendars]);
 
   useEffect(() => {
     api.pipeline.list(showArchived).then((res) => {
@@ -712,8 +716,10 @@ export function Pipeline() {
   const leadIdRef = useRef<string | null>(null);
   const leadDetailsRef = useRef(leadDetails);
   leadDetailsRef.current = leadDetails;
+  const cardRef = useRef<Promise<unknown> | null>(null);
   const startLeadSession = (id: string | null, rec: NewLead) => {
     leadIdRef.current = id;
+    cardRef.current = null;
     setLeadSavedRec(id ? rec : null);
     setLeadSession((n) => n + 1);
   };
@@ -751,7 +757,9 @@ export function Pipeline() {
       setLeadDetails((prev) => ({ ...prev, [deal.id]: { ...resolved, updatedAt: saved?.updatedAt } }));
       setLeadBaseline((prev) => ({ ...prev, [deal.id]: { ...resolved } }));
       toast(`${deal.name} added to the pipeline`);
-      void persist(() => api.pipeline.create(deal)).catch((e: Error) => toast('⚠ The lead was saved but its board card was not — ' + (e.message || 'refresh and check')));
+      // Dec 3 (Edward): no "Incoming lead" notice while the form is still open -- it goes on Done.
+      cardRef.current = persist(() => api.pipeline.create(deal, true)).catch((e: Error) => { toast('⚠ The lead was saved but its board card was not — ' + (e.message || 'refresh and check')); throw e; });
+      cardRef.current.catch(() => { });
       return { ...draft, updatedAt: saved?.updatedAt };
     }
     const saved: any = await api.leads.update(existing, { ...patch, expectedUpdatedAt: leadStamp(existing, leadDetailsRef.current[existing]?.updatedAt ?? draft.updatedAt) });
@@ -786,9 +794,19 @@ export function Pipeline() {
       .catch(() => { });
   };
   const openNewLead = () => { setNl({ ...BLANK_LEAD }); setEditingId(null); setFormTab(1); startLeadSession(null, { ...BLANK_LEAD }); setShowNew(true); };
+  // "+ New" in the top bar lands here with ?new=1.
+  useEffect(() => {
+    if (searchParams.get('new') !== '1') return;
+    setSearchParams((p) => { p.delete('new'); return p; }, { replace: true });
+    openNewLead();
+  }, [searchParams]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Done / close: whatever is still pending saves, and the edit is recorded once. */
   const closeLeadForm = () => {
-    if (leadNameOk && leadAuto.dirty) void leadAuto.saveNow();
+    const pending = leadNameOk && leadAuto.dirty ? leadAuto.saveNow() : Promise.resolve();
+    // A lead made in this form is announced once, now that it's done (its full name and details).
+    if (!leadSavedRec && leadNameOk) {
+      void Promise.resolve(pending).then(() => cardRef.current).then(() => { const lid = leadIdRef.current; if (lid) return api.pipeline.announce(lid); }).catch(() => { });
+    }
     const id = leadIdRef.current;
     const createdNow = id && !leadSavedRec;
     if (id && !createdNow) auditLeadEdits(id, withRoleAssignments(nl), leadSavedRec);
@@ -1180,7 +1198,7 @@ export function Pipeline() {
                     ] as [string, string, string?][]) : []),
                   ] },
                   { key: 'project', title: '4. Project', rows: [['Property Type', ld?.propertyType || '', 'propertyType'], ['Potential Project Type', ld?.potentialProjectType || '', 'potentialProjectType'], ['Contract Type', ld?.contractType || '', 'contractType'], ['Homework Completed', (ld?.homeworkCompleted || []).join(', '), 'homeworkCompleted'], ['Vision / Scope', ld?.projectVision || selected.notes || '', 'projectVision'], ['Website', ld?.website || '', 'website']] },
-                  { key: 'budget', title: '5. Budget & Timeline', rows: [['Reason for Project', ld?.reasonForProject || '', 'reasonForProject'], ['Budget Position', ld?.budgetPosition || '', 'budgetPosition'], ['Funding Status', ld?.fundingStatus || '', 'fundingStatus'], ['Desired Start', ld?.desiredStart || '', 'desiredStart'], ['Expected Duration', ld?.expectedDuration || '', 'expectedDuration'], ['Length of Ownership', ld?.expectedLengthOfOwnership || '', 'expectedLengthOfOwnership']] },
+                  { key: 'budget', title: '5. Budget & Timeline', rows: [['Reason for Project', ld?.reasonForProject || '', 'reasonForProject'], ['Budget Position', ld?.budgetPosition || '', 'budgetPosition'], ['Funding Status', ld?.fundingStatus || '', 'fundingStatus'], ['Desired Start', ld?.desiredStart || '', 'desiredStart'], ['Design Duration', ld?.designDuration || '', 'designDuration'], ['Construction Duration', ld?.constructionDuration || '', 'constructionDuration'], ...(ld?.expectedDuration ? [['Expected Duration (earlier, overall)', ld.expectedDuration, 'expectedDuration'] as [string, string, string]] : []), ['Length of Ownership', ld?.expectedLengthOfOwnership || '', 'expectedLengthOfOwnership']] },
                   { key: 'clientProfile', title: '6. Client Profile', rows: [['Decision Makers', ld?.decisionMakers || '', 'decisionMakers'], ['Client Personality', ld?.clientPersonality || '', 'clientPersonality']] },
                 ].map((s) => ({
                   key: s.key,
@@ -1265,6 +1283,55 @@ export function Pipeline() {
     if (reason === null) return;
     applyOverride(deal.id, { stage: to.key, stageIdx: to.idx, daysInStage: 0, status: 'in_progress' });
     if (reason.trim()) logEvent(deal.id, `Moved back to ${to.name}: ${reason.trim()}`);
+  };
+
+  /** Who's free at the picked time: you and the office calendars (Settings → Scheduling). */
+  const availabilityStrip = (when: string, minutes: number) => {
+    if (!when || !(scheduleCalendars.length > 0 || myCalendarConnected) || when.slice(0, 10) !== availWhen.slice(0, 10)) return null;
+    return (
+                    <div style={{ marginBottom: 10, padding: '8px 10px', background: 'var(--surface)', borderRadius: 8 }}>
+                      <div style={{ fontSize: 9.5, fontWeight: 700, color: 'var(--c-9aa39d)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>
+                        Availability on {new Date(when).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}
+                      </div>
+                      {availabilityLoading ? (
+                        <div style={{ fontSize: 11, color: 'var(--c-9aa39d)' }}>Checking…</div>
+                      ) : (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                          {myCalendarConnected && (() => {
+                            const pickedMs = new Date(when).getTime();
+                            const conflict = myEvents?.some((b) => !b.allDay && pickedMs < new Date(b.end).getTime() && pickedMs + minutes * 60000 > new Date(b.start).getTime());
+                            return (
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11 }}>
+                                <span style={{ width: 6, height: 6, borderRadius: 999, flexShrink: 0, background: myEvents === null ? 'var(--c-d6ded8)' : conflict ? '#C0392B' : 'var(--success)' }} />
+                                <span style={{ fontWeight: 600, color: 'var(--ink)' }}>You</span>
+                                <span style={{ color: 'var(--muted)', marginLeft: 'auto' }}>
+                                  {myEvents === null ? "can't check" : conflict ? 'busy at this time' : 'free'}
+                                </span>
+                              </div>
+                            );
+                          })()}
+                          {availability.map((a) => {
+                            const pickedMs = new Date(when).getTime();
+                            const conflict = a.busy?.some((b) => pickedMs < new Date(b.end).getTime() && pickedMs + minutes * 60000 > new Date(b.start).getTime());
+                            return (
+                              <div key={a.email} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11 }}>
+                                <span style={{ width: 6, height: 6, borderRadius: 999, flexShrink: 0, background: a.busy === null ? 'var(--c-d6ded8)' : conflict ? '#C0392B' : 'var(--success)' }} />
+                                <span style={{ fontWeight: 600, color: 'var(--ink)' }}>{a.name || a.email}</span>
+                                <span style={{ color: 'var(--muted)', marginLeft: 'auto' }}>
+                                  {a.busy === null ? "can't check" : conflict ? 'busy at this time' : 'free'}
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                      {!myCalendarConnected && (
+                        <div style={{ fontSize: 10, color: 'var(--muted)', marginTop: 6 }}>
+                          Connect your own calendar under Settings → My Calendar to see your availability here too.
+                        </div>
+                      )}
+                    </div>
+    );
   };
 
   /**
@@ -1637,6 +1704,7 @@ export function Pipeline() {
                     : d)));
                   toast(assignee ? `Handed to ${assignee}` : 'Contact logged');
                 }}
+                onCalledBack={selected.stage === 'contact_attempted' || selected.stage === 'new_lead' ? () => { moveTo(selected, 'initial_questions'); setViewStageKey(null); setDetailTab('overview'); toast('Initial Questions — go ahead'); } : undefined}
               />
               <div style={{ padding: '14px 20px', display: 'grid', gap: 10 }}>
                 <TextClient entityType="lead" entityId={selected.id} phone={leadDetails[selected.id]?.phone || selected.phone}
@@ -2000,7 +2068,7 @@ export function Pipeline() {
                     ))}
                   </div>
 
-                  <input type="datetime-local" value={meetWhen} onChange={(e) => setMeetWhen(e.target.value)} style={{ ...inputStyle, marginBottom: 8 }} />
+                  <input type="datetime-local" value={meetWhen} onChange={(e) => { setMeetWhen(e.target.value); setAvailFor('meet'); }} style={{ ...inputStyle, marginBottom: 8 }} />
 
                   <textarea
                     value={meetingAgenda}
@@ -2010,50 +2078,7 @@ export function Pipeline() {
                     style={{ ...inputStyle, marginBottom: 8, resize: 'vertical' }}
                   />
 
-                  {meetWhen && (scheduleCalendars.length > 0 || myCalendarConnected) && (
-                    <div style={{ marginBottom: 10, padding: '8px 10px', background: 'var(--surface)', borderRadius: 8 }}>
-                      <div style={{ fontSize: 9.5, fontWeight: 700, color: 'var(--c-9aa39d)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>
-                        Availability on {new Date(meetWhen).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}
-                      </div>
-                      {availabilityLoading ? (
-                        <div style={{ fontSize: 11, color: 'var(--c-9aa39d)' }}>Checking…</div>
-                      ) : (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-                          {myCalendarConnected && (() => {
-                            const pickedMs = new Date(meetWhen).getTime();
-                            const conflict = myEvents?.some((b) => !b.allDay && pickedMs < new Date(b.end).getTime() && pickedMs + 30 * 60000 > new Date(b.start).getTime());
-                            return (
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11 }}>
-                                <span style={{ width: 6, height: 6, borderRadius: 999, flexShrink: 0, background: myEvents === null ? 'var(--c-d6ded8)' : conflict ? '#C0392B' : 'var(--success)' }} />
-                                <span style={{ fontWeight: 600, color: 'var(--ink)' }}>You</span>
-                                <span style={{ color: 'var(--muted)', marginLeft: 'auto' }}>
-                                  {myEvents === null ? "can't check" : conflict ? 'busy at this time' : 'free'}
-                                </span>
-                              </div>
-                            );
-                          })()}
-                          {availability.map((a) => {
-                            const pickedMs = new Date(meetWhen).getTime();
-                            const conflict = a.busy?.some((b) => pickedMs < new Date(b.end).getTime() && pickedMs + 30 * 60000 > new Date(b.start).getTime());
-                            return (
-                              <div key={a.email} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11 }}>
-                                <span style={{ width: 6, height: 6, borderRadius: 999, flexShrink: 0, background: a.busy === null ? 'var(--c-d6ded8)' : conflict ? '#C0392B' : 'var(--success)' }} />
-                                <span style={{ fontWeight: 600, color: 'var(--ink)' }}>{a.name || a.email}</span>
-                                <span style={{ color: 'var(--muted)', marginLeft: 'auto' }}>
-                                  {a.busy === null ? "can't check" : conflict ? 'busy at this time' : 'free'}
-                                </span>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
-                      {!myCalendarConnected && (
-                        <div style={{ fontSize: 10, color: 'var(--muted)', marginTop: 6 }}>
-                          Connect your own calendar under Settings → My Calendar to see your availability here too.
-                        </div>
-                      )}
-                    </div>
-                  )}
+                  {availabilityStrip(meetWhen, 30)}
 
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                     <div onClick={() => saveMeet(selected, selectedStage.name)} style={{ padding: '8px 14px', borderRadius: 999, fontSize: 12, fontWeight: 700, cursor: meetWhen ? 'pointer' : 'not-allowed', background: meetWhen ? 'var(--success)' : 'var(--c-d6ded8)', color: meetWhen ? 'white' : 'var(--c-9aa39d)' }}>Save schedule</div>
@@ -2081,7 +2106,8 @@ export function Pipeline() {
                       <div style={{ fontSize: 10.5, color: 'var(--muted)', marginBottom: 10 }}>PC schedules the on-site visit. Full lead details are in the “Full Details” tab.</div>
                       <div style={{ fontSize: 11, fontWeight: 600, color: addr ? 'var(--forest)' : 'var(--c-9aa39d)', marginBottom: 8 }}>{addr ? <>Location: <MapLink address={addr} pin={false} /></> : 'No project address on file — add it in Full Details / Edit Lead.'}</div>
                       {visitByDeal[selected.id] && <div style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--forest)', marginBottom: 8 }}>Scheduled: {new Date(visitByDeal[selected.id].when).toLocaleString()}</div>}
-                      <input type="datetime-local" value={visitWhen} onChange={(e) => setVisitWhen(e.target.value)} aria-label="Site visit date and time" style={{ ...inputStyle, marginBottom: 10 }} />
+                      <input type="datetime-local" value={visitWhen} onChange={(e) => { setVisitWhen(e.target.value); setAvailFor('visit'); }} aria-label="Site visit date and time" style={{ ...inputStyle, marginBottom: 10 }} />
+                      {availabilityStrip(visitWhen, 60)}
                       <div style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--muted)', marginBottom: 6 }}>Who's invited</div>
                       <SiteVisitGuests guests={visitGuests} onChange={setVisitGuests} lockedEmail={selected.email} />
                       <div style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--muted)', margin: '12px 0 6px' }}>Agenda</div>
@@ -2162,6 +2188,7 @@ export function Pipeline() {
                       : d)));
                     toast(assignee ? `Handed to ${assignee}` : 'Attempt logged');
                   }}
+                  onCalledBack={selected.stage === 'contact_attempted' || selected.stage === 'new_lead' ? () => { moveTo(selected, 'initial_questions'); setViewStageKey(null); setDetailTab('overview'); toast('Initial Questions — go ahead'); } : undefined}
                 />
               ) : (
                 <div style={{ padding: '14px 20px', borderBottom: '1px solid rgba(var(--rgb-shade), 0.06)' }}>
@@ -2772,7 +2799,9 @@ export function Pipeline() {
                     <FormField field="budgetPosition" label="Budget Position" hint="How the client currently thinks about budget."><select value={nl.budgetPosition} onChange={(e) => setField('budgetPosition', e.target.value)} style={inputStyle}><option value="">Select...</option>{OPT.budgetPosition.map((o) => <option key={o}>{o}</option>)}</select></FormField>
                     <FormField field="fundingStatus" label="Funding Status" hint="How prepared the client is to fund the project."><select value={nl.fundingStatus} onChange={(e) => setField('fundingStatus', e.target.value)} style={inputStyle}><option value="">Select...</option>{OPT.fundingStatus.map((o) => <option key={o}>{o}</option>)}</select></FormField>
                     <FormField field="desiredStart" label="Desired Start"><select value={nl.desiredStart} onChange={(e) => setField('desiredStart', e.target.value)} style={inputStyle}><option value="">Select...</option>{OPT.desiredStart.map((o) => <option key={o}>{o}</option>)}</select></FormField>
-                    <FormField field="expectedDuration" label="Expected Duration" hint="Client's expectation, not our estimated schedule."><select value={nl.expectedDuration} onChange={(e) => setField('expectedDuration', e.target.value)} style={inputStyle}><option value="">Select...</option>{OPT.expectedDuration.map((o) => <option key={o}>{o}</option>)}</select></FormField>
+                    <FormField field="designDuration" label="Design Duration" hint="How long the client expects design to take — their expectation, not our schedule."><select value={nl.designDuration} onChange={(e) => setField('designDuration', e.target.value)} style={inputStyle}><option value="">Select...</option>{OPT.designDuration.map((o) => <option key={o}>{o}</option>)}</select></FormField>
+                    <FormField field="constructionDuration" label="Construction Duration" hint="How long the client expects construction to take."><select value={nl.constructionDuration} onChange={(e) => setField('constructionDuration', e.target.value)} style={inputStyle}><option value="">Select...</option>{OPT.constructionDuration.map((o) => <option key={o}>{o}</option>)}</select></FormField>
+                    {nl.expectedDuration && <FormField field="expectedDuration" label="Expected Duration (earlier, overall)" hint="From before design and construction were asked separately."><select value={nl.expectedDuration} onChange={(e) => setField('expectedDuration', e.target.value)} style={inputStyle}><option value="">Select...</option>{OPT.expectedDuration.map((o) => <option key={o}>{o}</option>)}</select></FormField>}
                     <FormField field="expectedLengthOfOwnership" label="Expected Length of Ownership"><select value={nl.expectedLengthOfOwnership} onChange={(e) => setField('expectedLengthOfOwnership', e.target.value)} style={inputStyle}><option value="">Select...</option>{OPT.expectedLengthOfOwnership.map((o) => <option key={o}>{o}</option>)}</select></FormField>
                   </FormGrid>
                   <SectionExtras {...sectionExtrasProps('budget')} />
@@ -2870,12 +2899,22 @@ function RoleAssignmentTable({
   const row = (code: string) => assignments[code] || { sameAsPrimary: false, name: '' };
   const patch = (code: string, p: Partial<{ sameAsPrimary: boolean; name: string }>) =>
     onChange({ ...assignments, [code]: { ...row(code), ...p } });
+  const roles = CONTACT_ROLES.filter((r) => r.code !== 'PC');
+  const allSame = roles.every((r) => row(r.code).sameAsPrimary);
 
   return (
     <div style={{ gridColumn: '1 / -1' }}>
-      <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>Roles</div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6, flexWrap: 'wrap' }}>
+        <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Roles</span>
+        {/* Dec 3 (Edward): one tick when the same person holds every role, instead of ticking each one. */}
+        <label style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, fontWeight: 600, color: 'var(--forest)', cursor: 'pointer' }}>
+          <input type="checkbox" aria-label="Same person for every role" checked={allSame}
+            onChange={(e) => onChange(Object.fromEntries(roles.map((r) => [r.code, { sameAsPrimary: e.target.checked, name: e.target.checked ? '' : row(r.code).name }])))} />
+          {primaryName.trim() || 'Primary Contact'} for every role
+        </label>
+      </div>
       <div style={{ border: '1px solid rgba(var(--rgb-shade), 0.08)', borderRadius: 10, overflow: 'hidden' }}>
-        {CONTACT_ROLES.filter((r) => r.code !== 'PC').map((r, i) => {
+        {roles.map((r, i) => {
           const a = row(r.code);
           return (
             <div key={r.code} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 12px', borderTop: i ? '1px solid rgba(var(--rgb-shade), 0.05)' : 'none', flexWrap: 'wrap' }}>

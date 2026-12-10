@@ -119,10 +119,13 @@ tr.eg-scope td { background: var(--eg-head); border-top: 2px solid rgba(var(--rg
 .eg-side-toggle { display: none; }
 @media (min-width: 1280px) {
   .eg-side-toggle { display: inline-block; }
-  .eg-body.has-side { display: grid; grid-template-columns: minmax(0, 1fr) 440px; gap: 12px; align-items: start; }
+  .eg-body.has-side { display: grid; grid-template-columns: minmax(0, 1fr) clamp(480px, 36vw, 540px); gap: 12px; align-items: start; }
   .eg-body.has-side .eg-below { grid-template-columns: minmax(0, 1fr); position: sticky; top: 8px; max-height: calc(100vh - 160px); overflow: auto; overscroll-behavior: contain; }
   .eg-body.has-side .eg-gr { min-width: 0; }
   .eg-body.has-side .eg-gr .gr-num, .eg-body.has-side .eg-gr .gr-unit { display: none; }
+  /* Dec 10: the columns added up to more than the panel, so amounts showed as "95" for 9500. */
+  .eg-body.has-side .eg-gr th:nth-child(2) { min-width: 110px !important; }
+  .eg-body.has-side .eg-gr th:last-child:empty { width: 24px !important; }
   .eg-body.is-closed .eg-below { display: none; }
 }
 .eg-body { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
@@ -216,3 +219,7 @@ tr.eg-scope td { background: var(--eg-head); border-top: 2px solid rgba(var(--rg
 .bp-copy { padding: 2px 8px; font-size: 11px; margin-top: 2px; }
 /* Nov 23 (Edward p30): an estimate's building · paid-by chip in the list. */
 .eg-tag { display: inline-block; margin-left: 8px; padding: 2px 9px; border-radius: 999px; background: var(--c-e7f0e8, #E7F0E8); color: var(--c-1e6b36, #1E6B36); font-size: 11px; font-weight: 700; vertical-align: 1px; white-space: nowrap; }
+/* Dec 10: the invite list wraps on a phone; its headings span the whole list. */
+.bp-subs .eg-scope-fig { white-space: normal; }
+.bp-subs > .eg-scope-fig, .bp-subs > button { grid-column: 1 / -1; }
+.bp-check { flex-wrap: wrap; min-width: 0; }

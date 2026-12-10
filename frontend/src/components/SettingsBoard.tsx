@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api';
 import { useApp } from '../AppContext';
 import { TIER_STYLE } from '../data/users';
@@ -29,6 +29,34 @@ export function SettingsBoard({ sections, initialTab, initialSection }: { sectio
     ...(initialSection ? { [initialTab]: initialSection } : {}),
   });
   const [sending, setSending] = useState(false);
+  const [, setParams] = useSearchParams();
+  // Dec 10: typing in a section and then switching away lost the edits without a word.
+  // Typing marks the open section as changed; pressing a Save-type button clears it.
+  const dirty = useRef(false);
+  const onPanelInput = () => { dirty.current = true; };
+  const onPanelClick = (e: React.MouseEvent) => {
+    const b = (e.target as HTMLElement).closest('button');
+    if (b && /save|apply|update|send|connect/i.test(b.textContent || '')) dirty.current = false;
+  };
+  const leaveOk = () => {
+    if (!dirty.current) return true;
+    if (!confirm('You have changes here that aren’t saved. Leave without saving?')) return false;
+    dirty.current = false;
+    return true;
+  };
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => { if (dirty.current) { e.preventDefault(); e.returnValue = ''; } };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, []);
+  // The open section lives in the address (?tab=<section>) so refresh, Back and shared links land on it.
+  const show = (t: SettingsTab, key?: string) => {
+    if (!leaveOk()) return;
+    setTab(t);
+    if (key) setPicked((p) => ({ ...p, [t]: key }));
+    const k = key || (t === 'account' ? 'notifications' : picked[t] || firstOf(t));
+    setParams((q) => { const n = new URLSearchParams(q); n.set('tab', k); return n; }, { replace: true });
+  };
 
   const inTab = sections.filter((s) => s.tab === tab);
   const current = inTab.find((s) => s.key === picked[tab]) || inTab[0];
@@ -49,7 +77,7 @@ export function SettingsBoard({ sections, initialTab, initialSection }: { sectio
       <p className="st-lead">Your account, how Origami reaches you, and how the workspace is set up.</p>
       <div className="st-tabs" role="tablist">
         {TABS.map(([k, l]) => (
-          <button type="button" role="tab" key={k} aria-selected={tab === k} className={tab === k ? 'is-on' : ''} onClick={() => setTab(k)}>{l}</button>
+          <button type="button" role="tab" key={k} aria-selected={tab === k} className={tab === k ? 'is-on' : ''} onClick={() => { if (k !== tab) show(k); }}>{l}</button>
         ))}
       </div>
 
@@ -93,6 +121,8 @@ export function SettingsBoard({ sections, initialTab, initialSection }: { sectio
               </div>
             </section>
 
+            {/* Dec 10: the two-step section existed but this tab never showed it. */}
+            {section('two-step') && <section className="st-card st-embed">{section('two-step')!.render()}</section>}
             {section('my-calendar') && <section className="st-card st-embed">{section('my-calendar')!.render()}</section>}
           </div>
           <div className="st-col">
@@ -103,12 +133,12 @@ export function SettingsBoard({ sections, initialTab, initialSection }: { sectio
         <div className="st-split">
           <nav className="st-nav">
             {inTab.map((s) => (
-              <button type="button" key={s.key} className={current?.key === s.key ? 'is-on' : ''} onClick={() => setPicked((p) => ({ ...p, [tab]: s.key }))}>
+              <button type="button" key={s.key} className={current?.key === s.key ? 'is-on' : ''} onClick={() => { if (s.key !== current?.key) show(tab, s.key); }}>
                 <b>{s.label}</b><small>{s.hint}</small>
               </button>
             ))}
           </nav>
-          <section className="st-card st-embed st-panel" key={current?.key}>{current?.render()}</section>
+          <section className="st-card st-embed st-panel" key={current?.key} onInput={onPanelInput} onClick={onPanelClick}>{current?.render()}</section>
         </div>
       )}
     </div>

@@ -5,6 +5,7 @@ import { useApp } from '../AppContext';
 import type { Employee } from './EmployeeDirectory';
 import { ACCENT, BG, DANGER, INK, MUTED, Badge, Drawer, Label, bodyRow, btn, card, fmtDate, headRow, input, money, todayISO } from './manpowerUi';
 import { Skeleton } from './Skeleton';
+import { useUrlState } from './useUrlState';
 
 interface AssetIssue {
   id: string; assetId: string; employeeId: string; issuedAt: string; expectedReturn?: string; status: 'open' | 'returned' | 'lost';
@@ -33,9 +34,9 @@ const activeStaff = (employees: Employee[]) => employees.filter((e) => !['resign
 
 export function AssetRegister({ employees, canManage, currency, onOpenEmployee }: { employees: Employee[]; canManage: boolean; currency: string; onOpenEmployee: (id: string) => void }) {
   const [rows, setRows] = useState<Asset[] | null>(null);
-  const [status, setStatus] = useState('');
+  const [status, setStatus] = useUrlState('status');
   const [category, setCategory] = useState('');
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useUrlState('q');
   const [adding, setAdding] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const load = () => api.assets.list().then((r: any) => setRows(Array.isArray(r) ? r : [])).catch(() => setRows([]));
@@ -71,7 +72,7 @@ export function AssetRegister({ employees, canManage, currency, onOpenEmployee }
         </select>
         <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Tag, name, serial or holder…" style={{ ...input, width: 240 }} />
         <div style={{ flex: 1 }} />
-        {canManage && <div onClick={() => setAdding(true)} style={btn(true)}>+ Register asset</div>}
+        {canManage && <button type="button" onClick={() => setAdding(true)} style={btn(true)}>+ Register asset</button>}
       </div>
       <div style={{ ...card, overflow: 'hidden' }}>
         <div style={{ overflowX: 'auto' }}>
@@ -126,7 +127,7 @@ function AssetFormDrawer({ asset, onClose, onSaved }: { asset?: Asset; onClose: 
   };
   return (
     <Drawer title={asset ? `Edit ${asset.assetTag}` : 'Register asset'} width={520} onClose={onClose}
-      footer={<><div onClick={onClose} style={btn()}>Cancel</div><div onClick={saving ? undefined : submit} style={btn(true, saving)}>{saving ? 'Saving…' : 'Save'}</div></>}>
+      footer={<><button type="button" onClick={onClose} style={btn()}>Cancel</button><button type="button" onClick={saving ? undefined : submit} style={btn(true, saving)}>{saving ? 'Saving…' : 'Save'}</button></>}>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
         <div style={{ gridColumn: '1 / -1' }}><Label text="Name / model *" /><input value={f.name} onChange={set('name')} placeholder="e.g. Dell Latitude 5440" style={input} /></div>
         <div><Label text="Category" /><select value={f.category} onChange={set('category')} style={input}>{ASSET_CATEGORIES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
@@ -242,8 +243,8 @@ function IssueForm({ asset, employees, fixedEmployeeId, onCancel, onDone }: { as
         <div style={{ gridColumn: '1 / -1' }}><Label text="Notes" /><input value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} placeholder="e.g. with charger and bag" style={input} /></div>
       </div>
       <div style={{ display: 'flex', gap: 8, marginTop: 12, justifyContent: 'flex-end' }}>
-        <div onClick={onCancel} style={btn()}>Cancel</div>
-        <div onClick={f.assetId && f.employeeId ? submit : undefined} style={btn(true, !f.assetId || !f.employeeId)}>Issue</div>
+        <button type="button" onClick={onCancel} style={btn()}>Cancel</button>
+        <button type="button" onClick={f.assetId && f.employeeId ? submit : undefined} style={btn(true, !f.assetId || !f.employeeId)}>Issue</button>
       </div>
     </div>
   );
@@ -272,8 +273,8 @@ function CloseForm({ lost, issue, asset, currency, onCancel, onDone }: { lost: b
       </div>
       <div style={{ fontSize: 11.5, color: MUTED, marginTop: 8 }}>Charges are recorded against the employee for their final settlement.</div>
       <div style={{ display: 'flex', gap: 8, marginTop: 12, justifyContent: 'flex-end' }}>
-        <div onClick={onCancel} style={btn()}>Cancel</div>
-        <div onClick={submit} style={btn(true)}>{lost ? 'Report lost' : 'Record return'}</div>
+        <button type="button" onClick={onCancel} style={btn()}>Cancel</button>
+        <button type="button" onClick={submit} style={btn(true)}>{lost ? 'Report lost' : 'Record return'}</button>
       </div>
     </div>
   );
@@ -297,7 +298,7 @@ export function EmployeeAssetsPanel({ employee, employees, canManage, currency }
       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
         <div style={{ fontFamily: BG, fontSize: 15, fontWeight: 700, color: INK, flex: 1 }}>Holding now ({holding.length})</div>
         {charges > 0 && <Badge tone="red">Charges {money(charges, currency)}</Badge>}
-        {canManage && !mode && <div onClick={() => setMode({ kind: 'issue' })} style={btn(true)}>+ Issue asset</div>}
+        {canManage && !mode && <button type="button" onClick={() => setMode({ kind: 'issue' })} style={btn(true)}>+ Issue asset</button>}
       </div>
       {mode?.kind === 'issue' && <IssueForm employees={employees} fixedEmployeeId={employee.id} onCancel={() => setMode(null)} onDone={() => done('Issued')} />}
       {mode && mode.kind !== 'issue' && <CloseForm lost={mode.kind === 'lost'} issue={mode.issue} asset={mode.issue.asset} currency={currency} onCancel={() => setMode(null)} onDone={() => done(mode.kind === 'lost' ? 'Recorded as lost' : 'Return recorded')} />}

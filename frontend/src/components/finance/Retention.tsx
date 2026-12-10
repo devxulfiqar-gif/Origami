@@ -67,7 +67,7 @@ export function RetentionPanel({ projectId, overview, rights, onOpenInvoice, onC
 
       <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
         <div style={{ fontSize: 13, fontWeight: 700, color: INK, flex: 1 }}>Where it's held</div>
-        {v.canRequest && v.available > 0 && <div onClick={() => setForm({ scope: 'project', targetId: '', amount: String(v.available), reason: 'substantial_completion', notes: '' })} style={btn(true)}>Request release</div>}
+        {v.canRequest && v.available > 0 && <button type="button" onClick={() => setForm({ scope: 'project', targetId: '', amount: String(v.available), reason: 'substantial_completion', notes: '' })} style={btn(true)}>Request release</button>}
       </div>
       {form && (
         <div style={{ ...card, padding: '12px 14px', borderColor: ACCENT, display: 'grid', gap: 10 }}>
@@ -80,7 +80,7 @@ export function RetentionPanel({ projectId, overview, rights, onOpenInvoice, onC
             <div><Label text="Reason" /><select value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} style={input}>{RELEASE_REASONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
             <div style={{ gridColumn: '1 / -1' }}><Label text="Notes" /><input value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} placeholder="e.g. Certificate of substantial completion issued 9/18" style={input} /></div>
           </div>
-          <div style={{ display: 'flex', gap: 8 }}><div onClick={request} style={btn(true)}>Request</div><div onClick={() => setForm(null)} style={btn()}>Cancel</div></div>
+          <div style={{ display: 'flex', gap: 8 }}><button type="button" onClick={request} style={btn(true)}>Request</button><button type="button" onClick={() => setForm(null)} style={btn()}>Cancel</button></div>
           <div style={{ fontSize: 11.5, color: MUTED }}>A whole-project release is shared across the items in proportion to what each holds. Nothing is billed until the release is approved and its retention invoice issued.</div>
         </div>
       )}

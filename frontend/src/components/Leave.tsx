@@ -42,7 +42,7 @@ export function LeaveModule({ employees, projects, assignments, settings, canMan
     <div>
       <div style={{ display: 'flex', gap: 6, marginBottom: 14 }}>
         {([['requests', 'Requests'], ['calendar', 'Calendar'], ['balances', 'Balances']] as const).map(([k, l]) => (
-          <div key={k} onClick={() => setView(k)} style={{ ...btn(view === k), padding: '6px 13px', fontSize: 12 }}>{l}</div>
+          <button type="button" key={k} onClick={() => setView(k)} style={{ ...btn(view === k), padding: '6px 13px', fontSize: 12 }}>{l}</button>
         ))}
       </div>
       {view === 'requests' && <LeaveRequests employees={employees} types={types} canManage={canManage} onOpenEmployee={onOpenEmployee} />}
@@ -79,7 +79,7 @@ function LeaveRequests({ employees, types, canManage, onOpenEmployee, employeeId
         </select>
         {!employeeId && <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search employee…" style={{ ...input, width: 200 }} />}
         <div style={{ flex: 1 }} />
-        <div onClick={() => setAdding(true)} style={btn(true)}>+ Request leave</div>
+        <button type="button" onClick={() => setAdding(true)} style={btn(true)}>+ Request leave</button>
       </div>
       <div style={{ ...card, overflow: 'hidden' }}>
         <div style={{ overflowX: 'auto' }}>
@@ -136,7 +136,7 @@ export function RequestLeaveDrawer({ employees, types, employeeId, onClose, onDo
 
   return (
     <Drawer title="Request leave" subtitle="Weekends and public holidays inside the dates don't count against the balance." width={500} onClose={onClose}
-      footer={<><div onClick={onClose} style={btn()}>Cancel</div><div onClick={saving ? undefined : submit} style={btn(true, saving)}>{saving ? 'Submitting…' : 'Submit request'}</div></>}>
+      footer={<><button type="button" onClick={onClose} style={btn()}>Cancel</button><button type="button" onClick={saving ? undefined : submit} style={btn(true, saving)}>{saving ? 'Submitting…' : 'Submit request'}</button></>}>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
         {!employeeId && (
           <div style={{ gridColumn: '1 / -1' }}>
@@ -194,10 +194,10 @@ function LeaveDetail({ r, employee, type, canManage, onOpenEmployee, onClose, on
     <Drawer title={`${employee?.name || 'Leave'} — ${type?.name || r.type} leave`} width={480} onClose={onClose}
       subtitle={`${fmtDate(r.startDate)}${r.startDate !== r.endDate ? ' – ' + fmtDate(r.endDate) : r.halfDay ? ' (half day)' : ''} · ${days(r.days)}`}
       footer={<>
-        {canCancel && <div onClick={busy ? undefined : () => act(() => api.leave.cancel(r.id), 'Cancelled')} style={btn(false, busy)}>Cancel leave</div>}
+        {canCancel && <button type="button" onClick={busy ? undefined : () => act(() => api.leave.cancel(r.id), 'Cancelled')} style={btn(false, busy)}>Cancel leave</button>}
         {r.status === 'pending' && canManage && !own && <>
-          <div onClick={busy ? undefined : () => act(() => api.leave.reject(r.id, note), 'Rejected')} style={{ ...btn(false, busy), color: DANGER }}>Reject</div>
-          <div onClick={busy ? undefined : () => act(() => api.leave.approve(r.id, note), 'Approved')} style={btn(true, busy)}>Approve</div>
+          <button type="button" onClick={busy ? undefined : () => act(() => api.leave.reject(r.id, note), 'Rejected')} style={{ ...btn(false, busy), color: DANGER }}>Reject</button>
+          <button type="button" onClick={busy ? undefined : () => act(() => api.leave.approve(r.id, note), 'Approved')} style={btn(true, busy)}>Approve</button>
         </>}
       </>}>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 14 }}>
@@ -247,9 +247,9 @@ function LeaveCalendar({ employees, projects, assignments, types, settings, onOp
   return (
     <div>
       <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
-        <div onClick={() => shiftMonth(-1)} style={{ ...btn(), padding: '6px 11px' }}>‹</div>
+        <button type="button" onClick={() => shiftMonth(-1)} style={{ ...btn(), padding: '6px 11px' }}>‹</button>
         <div style={{ fontFamily: BG, fontSize: 16, fontWeight: 700, color: INK, minWidth: 150, textAlign: 'center' }}>{new Date(month.y, month.m, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}</div>
-        <div onClick={() => shiftMonth(1)} style={{ ...btn(), padding: '6px 11px' }}>›</div>
+        <button type="button" onClick={() => shiftMonth(1)} style={{ ...btn(), padding: '6px 11px' }}>›</button>
         <select value={projectId} onChange={(e) => setProjectId(e.target.value ? Number(e.target.value) : '')} style={{ ...input, width: 'auto' }}>
           <option value="">All projects</option>
           {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -412,8 +412,8 @@ export function EmployeeLeavePanel({ employee, employees, canManage, currency }:
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
             <div style={{ width: 150 }}><Label text={action.kind === 'adjust' ? 'Days (+ add, − remove)' : `Days (max ${Math.max(0, action.b.available - action.b.pending)})`} /><input type="number" step={0.5} value={amount} onChange={(e) => setAmount(e.target.value)} style={input} /></div>
             {action.kind === 'adjust' && <div style={{ flex: 1, minWidth: 200 }}><Label text="Reason" /><input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Days worked on a holiday" style={input} /></div>}
-            <div onClick={submit} style={btn(true)}>Save</div>
-            <div onClick={() => setAction(null)} style={btn()}>Cancel</div>
+            <button type="button" onClick={submit} style={btn(true)}>Save</button>
+            <button type="button" onClick={() => setAction(null)} style={btn()}>Cancel</button>
           </div>
           {action.kind === 'encash' && <div style={{ fontSize: 11.5, color: MUTED, marginTop: 8 }}>Valued at the employee's daily rate and paid ({currency}) in the next payroll run.</div>}
         </div>
@@ -488,7 +488,7 @@ export function LeaveSetup({ canManage }: { canManage: boolean }) {
         {canManage && (
           <div style={{ display: 'flex', gap: 8, padding: '10px 14px', borderTop: '1px solid ' + LINE }}>
             <input value={newType} onChange={(e) => setNewType(e.target.value)} placeholder="e.g. Hajj leave" style={{ ...input, maxWidth: 260 }} />
-            <div onClick={() => newType.trim() && run(() => api.leave.createType({ name: newType.trim() }), 'Leave type added', () => { setNewType(''); reload(); })} style={btn(true)}>+ Add type</div>
+            <button type="button" onClick={() => newType.trim() && run(() => api.leave.createType({ name: newType.trim() }), 'Leave type added', () => { setNewType(''); reload(); })} style={btn(true)}>+ Add type</button>
           </div>
         )}
       </div>
@@ -511,7 +511,7 @@ export function LeaveSetup({ canManage }: { canManage: boolean }) {
             <div style={{ display: 'flex', gap: 8, padding: '10px 16px', borderTop: '1px solid ' + LINE }}>
               <input type="date" value={hol.date} onChange={(e) => setHol({ ...hol, date: e.target.value })} style={{ ...input, width: 150 }} />
               <input value={hol.name} onChange={(e) => setHol({ ...hol, name: e.target.value })} placeholder="e.g. Independence Day" style={input} />
-              <div onClick={() => run(() => api.leave.addHoliday(hol), 'Holiday added', () => { setHol({ date: '', name: '' }); loadHolidays(); })} style={btn(true)}>Add</div>
+              <button type="button" onClick={() => run(() => api.leave.addHoliday(hol), 'Holiday added', () => { setHol({ date: '', name: '' }); loadHolidays(); })} style={btn(true)}>Add</button>
             </div>
           )}
           {canManage && (
@@ -528,9 +528,9 @@ export function LeaveSetup({ canManage }: { canManage: boolean }) {
             <div style={{ fontSize: 12, color: MUTED, margin: '6px 0 12px', lineHeight: 1.6 }}>
               Moves each person's unused days into next year, up to each type's carry-forward limit. Running it again replaces the previous result, so it's safe to re-run after late leave approvals.
             </div>
-            <div onClick={() => { const y = new Date().getFullYear() - (new Date().getMonth() < 6 ? 1 : 0); if (confirm(`Carry unused ${y} leave into ${y + 1}?`)) run(async () => { const r: any = await api.leave.carryForward(y); toast(`${r.carried} balance(s) carried into ${r.year} — ${r.days} days in total`); }); }} style={btn(true)}>
+            <button type="button" onClick={() => { const y = new Date().getFullYear() - (new Date().getMonth() < 6 ? 1 : 0); if (confirm(`Carry unused ${y} leave into ${y + 1}?`)) run(async () => { const r: any = await api.leave.carryForward(y); toast(`${r.carried} balance(s) carried into ${r.year} — ${r.days} days in total`); }); }} style={btn(true)}>
               Carry {new Date().getFullYear() - (new Date().getMonth() < 6 ? 1 : 0)} forward
-            </div>
+            </button>
           </div>
         )}
       </div>
@@ -605,8 +605,8 @@ export function EmployeeTimeOffCard({ employee, canManage }: { employee: Employe
           )}
           <input value={entry.reason} onChange={(e) => setEntry({ ...entry, reason: e.target.value })} placeholder="Note (optional)" style={input} />
           <div style={{ display: 'flex', gap: 8 }}>
-            <div onClick={busy ? undefined : record} style={btn(true, busy)}>{busy ? 'Saving…' : canManage ? 'Record' : 'Request'}</div>
-            <div onClick={() => setEntry(null)} style={btn()}>Cancel</div>
+            <button type="button" onClick={busy ? undefined : record} style={btn(true, busy)}>{busy ? 'Saving…' : canManage ? 'Record' : 'Request'}</button>
+            <button type="button" onClick={() => setEntry(null)} style={btn()}>Cancel</button>
           </div>
         </div>
       )}

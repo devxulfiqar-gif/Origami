@@ -22,7 +22,7 @@ export const INTAKE_FIELDS: { key: string; label: string; when?: (lead: Record<s
   { key: 'propertyType', label: 'Property Type' }, { key: 'potentialProjectType', label: 'Potential Project Type' }, { key: 'contractType', label: 'Contract Type' },
   { key: 'website', label: 'Website' }, { key: 'projectVision', label: 'Project Vision / Scope' },
   { key: 'reasonForProject', label: 'Reason for Project' }, { key: 'budgetPosition', label: 'Budget Position' }, { key: 'fundingStatus', label: 'Funding Status' },
-  { key: 'desiredStart', label: 'Desired Start' }, { key: 'expectedDuration', label: 'Expected Duration' }, { key: 'expectedLengthOfOwnership', label: 'Expected Length of Ownership' },
+  { key: 'desiredStart', label: 'Desired Start' }, { key: 'designDuration', label: 'Design Duration' }, { key: 'constructionDuration', label: 'Construction Duration' }, { key: 'expectedLengthOfOwnership', label: 'Expected Length of Ownership' },
   { key: 'decisionMakers', label: 'Decision Makers' }, { key: 'clientPersonality', label: 'Client Personality' },
 ];
 

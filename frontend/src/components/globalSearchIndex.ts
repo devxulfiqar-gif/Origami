@@ -3,7 +3,7 @@
  * can be unit tested. Each record becomes a SearchItem with the text it is
  * found by and the link that opens it.
  */
-export type SearchKind = 'page' | 'project' | 'deal' | 'person' | 'employee' | 'task';
+export type SearchKind = 'page' | 'project' | 'deal' | 'person' | 'employee' | 'task' | 'contract' | 'co' | 'rfi' | 'meeting' | 'file' | 'create';
 
 export interface SearchItem {
   kind: SearchKind;
@@ -19,7 +19,7 @@ export interface SearchItem {
 }
 
 /** Order the groups appear in. */
-const KIND_ORDER: SearchKind[] = ['page', 'project', 'deal', 'person', 'employee', 'task'];
+const KIND_ORDER: SearchKind[] = ['page', 'project', 'deal', 'person', 'contract', 'co', 'rfi', 'meeting', 'task', 'file', 'employee'];
 /** At most this many of each kind are listed. */
 export const PER_KIND = 6;
 
@@ -35,6 +35,12 @@ export interface IndexSources {
   employees?: any[];
   projectTasks?: any[];
   logTasks?: any[];
+  /** Dec 10: contracts, change orders, RFIs, meetings and files (files come from a server search as you type). */
+  contracts?: any[];
+  changeOrders?: any[];
+  rfis?: any[];
+  meetings?: any[];
+  files?: any[];
   /** First line of a request-log description, used as its title. */
   headline?: (text: string) => string;
 }
@@ -79,6 +85,31 @@ export function buildIndex(src: IndexSources): SearchItem[] {
     const title = String(t.subject || '').trim() || (src.headline ? src.headline(t.description || '') : String(t.description || '').split('\n')[0]) || 'Untitled request';
     add({ kind: 'task', id: 'l:' + t.id, title, sub: join('Request log', t.project, t.assignedTo), badge: t.status,
       to: `/tasks?task=${encodeURIComponent(t.id)}&type=log` }, t.subject, t.description, t.originator);
+  }
+  for (const c of src.contracts || []) {
+    if (!c?.id) continue;
+    add({ kind: 'contract', id: String(c.id), title: c.title || c.number || 'Contract', sub: join(c.number, c.projectName || projectName.get(Number(c.projectId))), badge: c.status,
+      to: `/contracts?contract=${encodeURIComponent(c.id)}` }, 'contract', c.type, ...(Array.isArray(c.parties) ? c.parties.map((x: any) => x?.name) : []));
+  }
+  for (const c of src.changeOrders || []) {
+    if (!c?.id) continue;
+    add({ kind: 'co', id: String(c.id), title: join(c.number, c.title) || 'Change order', sub: c.projectName || projectName.get(Number(c.projectId)), badge: c.status,
+      to: `/changeorders?co=${encodeURIComponent(c.id)}` }, 'change order', c.description, c.reason);
+  }
+  for (const r of src.rfis || []) {
+    if (!r?.id) continue;
+    add({ kind: 'rfi', id: String(r.id), title: join(r.number, r.shortLabel || r.subject) || 'RFI', sub: join(r.projectName || projectName.get(Number(r.projectId)), r.ballInCourt), badge: r.status,
+      to: `/rfis?rfi=${encodeURIComponent(r.id)}` }, 'rfi', r.subject, r.discipline, r.drawingRef);
+  }
+  for (const m of src.meetings || []) {
+    if (!m?.id) continue;
+    add({ kind: 'meeting', id: String(m.id), title: m.title || 'Meeting', sub: join(m.date, m.project), badge: m.type,
+      to: `/meetings?open=${encodeURIComponent(m.id)}` }, 'meeting', m.location);
+  }
+  for (const f of src.files || []) {
+    if (!f?.id || !f.name) continue;
+    add({ kind: 'file', id: String(f.id), title: f.name, sub: join(projectName.get(Number(f.projectId)), Array.isArray(f.path) ? f.path.join(' › ') : f.folder),
+      to: `/allfiles?file=${encodeURIComponent(f.id)}${f.projectId ? `&project=${f.projectId}` : ''}` }, f.notes);
   }
   return out;
 }

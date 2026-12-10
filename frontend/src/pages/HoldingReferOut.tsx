@@ -6,6 +6,7 @@ import { AkDate, AkPage, AkPill, AkRow, AkSeg, AkStats, akDay, akDaysFrom, akTod
 import { Skeleton } from '../components/Skeleton';
 import { askPerson } from '../components/AskPerson';
 import { useApp } from '../AppContext';
+import { useUrlState } from '../components/useUrlState';
 
 type View = 'hold' | 'referred' | 'closed';
 const stageOf = (k: string) => STAGES.find((s) => s.key === k);
@@ -42,7 +43,7 @@ export function HoldingReferOut() {
     );
   };
   const [view, setView] = useState<View>('hold');
-  const [q, setQ] = useState('');
+  const [q, setQ] = useUrlState('q');
   const [archived, setArchived] = useState(false);
   useEffect(() => { api.pipeline.list().then((r: any) => setDeals(Array.isArray(r) ? r : [])).catch(() => setDeals([])); }, []);
 

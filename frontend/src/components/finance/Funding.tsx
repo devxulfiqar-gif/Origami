@@ -47,7 +47,7 @@ export function FundingPanel({ projectId }: { projectId: number }) {
           {v.gap > 0.005 ? `${usd0(v.gap)} still to cover` : v.gap < -0.005 ? `Funded ${usd0(-v.gap)} beyond the contract` : 'Fully funded'}
         </span>
         <span style={{ flex: 1 }} />
-        {v.canManage && <div onClick={() => setEdit({ kind: 'loan', name: '', approvedAmount: '', notes: '' })} style={btn(true)}>+ Add funding source</div>}
+        {v.canManage && <button type="button" onClick={() => setEdit({ kind: 'loan', name: '', approvedAmount: '', notes: '' })} style={btn(true)}>+ Add funding source</button>}
       </div>
 
       {!v.sources.length ? (
@@ -69,7 +69,7 @@ export function FundingPanel({ projectId }: { projectId: number }) {
                 <div style={{ display: 'flex', fontSize: 12.5, fontWeight: 700, color: s.over ? DANGER : INK }}><span style={{ flex: 1 }}>{s.over ? 'Over by' : 'Left'}</span><span style={{ fontVariantNumeric: 'tabular-nums' }}>{usd(Math.abs(s.left))}</span></div>
                 {s.changeOrders > 0 && <div style={{ fontSize: 11.5, color: MUTED }}>Change orders paid from it: {usd(s.changeOrders)}</div>}
                 {s.notes && <div style={{ fontSize: 11.5, color: MUTED, whiteSpace: 'pre-wrap' }}>{s.notes}</div>}
-                {v.canManage && <div onClick={() => setEdit({ id: s.id, kind: s.kind, name: s.name, approvedAmount: String(s.approved), notes: s.notes || '' })} style={{ ...btn(), justifySelf: 'start' }}>Edit</div>}
+                {v.canManage && <button type="button" onClick={() => setEdit({ id: s.id, kind: s.kind, name: s.name, approvedAmount: String(s.approved), notes: s.notes || '' })} style={{ ...btn(), justifySelf: 'start' }}>Edit</button>}
               </div>
             );
           })}
@@ -113,8 +113,8 @@ export function FundingPanel({ projectId }: { projectId: number }) {
             <Label text="Notes" />
             <textarea aria-label="Funding notes" value={edit.notes} onChange={(e) => setEdit({ ...edit, notes: e.target.value })} style={{ ...input, minHeight: 70 }} placeholder="Draw schedule, lender contact…" />
             <div style={{ display: 'flex', gap: 8 }}>
-              <div onClick={save} style={btn(true)}>Save</div>
-              {edit.id && <div onClick={() => remove(edit.id!, edit.name)} style={{ ...btn(), color: DANGER }}>Remove</div>}
+              <button type="button" onClick={save} style={btn(true)}>Save</button>
+              {edit.id && <button type="button" onClick={() => remove(edit.id!, edit.name)} style={{ ...btn(), color: DANGER }}>Remove</button>}
             </div>
           </div>
         </Drawer>

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { api } from '../api';
+import { api, CHUNKED_FROM_BYTES } from '../api';
 import { Skeleton } from '../components/Skeleton';
+import { PublicFrame, LinkProblem } from '../components/PublicFrame';
 
 interface View {
   company: string; accent?: string; project: string; firstName: string; items: string[]; expiresAt: string;
@@ -20,6 +21,7 @@ export function ClientUpload() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [done, setDone] = useState('');
+  const [progress, setProgress] = useState('');
   const pickFor = useRef<string>('');
   const fileRef = useRef<HTMLInputElement | null>(null);
 
@@ -31,25 +33,25 @@ export function ClientUpload() {
     const item = pickFor.current;
     setBusy(item || '__other'); setDone(''); setError('');
     try {
-      setV(await api.clientUpload.upload(token, list, item) as View);
+      // Dec 3 (plan sets): small files together, big ones in pieces with a progress line.
+      const small = list.filter((f) => f.size <= CHUNKED_FROM_BYTES);
+      if (small.length) setV(await api.clientUpload.upload(token, small, item) as View);
+      for (const f of list.filter((x) => x.size > CHUNKED_FROM_BYTES)) {
+        const mb = (n: number) => Math.round(n / 1048576);
+        setProgress(`${f.name}: 0 of ${mb(f.size)} MB`);
+        const view = await api.clientUpload.uploadBig(token, f, item, (sent) => setProgress(`${f.name}: ${mb(sent)} of ${mb(f.size)} MB — keep this page open`));
+        if (view) setV(view as View);
+      }
       setDone(`${list.length === 1 ? list[0].name : `${list.length} files`} received — thank you.`);
     } catch (e: any) { setError(e.message || 'That didn’t upload — please try again.'); }
-    finally { setBusy(null); }
+    finally { setBusy(null); setProgress(''); }
   };
   const choose = (item: string) => { pickFor.current = item; fileRef.current?.click(); };
 
   const accent = /^#[0-9a-f]{6}$/i.test(v?.accent || '') ? v!.accent! : 'var(--forest)';
-  const wrap: React.CSSProperties = { minHeight: '100vh', background: 'var(--panel)', display: 'flex', justifyContent: 'center', padding: '28px 16px', boxSizing: 'border-box', fontFamily: "'Inter', system-ui, sans-serif", color: 'var(--ink)' };
-  const cardStyle: React.CSSProperties = { width: '100%', maxWidth: 560, background: 'var(--surface)', borderRadius: 16, boxShadow: '0 10px 40px rgba(var(--rgb-ink), 0.08)', padding: '24px 22px', alignSelf: 'flex-start' };
+  const cardStyle: React.CSSProperties = { width: '100%', background: 'var(--surface)', borderRadius: 16, boxShadow: '0 10px 40px rgba(var(--rgb-ink), 0.08)', padding: '24px 22px', boxSizing: 'border-box' };
 
-  if (!v) {
-    return (
-      <div style={wrap}><div style={cardStyle}>
-        {error ? <><div style={{ fontSize: 18, fontWeight: 700, marginBottom: 6 }}>This link isn’t working</div><div style={{ fontSize: 14, color: 'var(--c-5c6b65)', lineHeight: 1.6 }}>{error}</div></>
-          : <Skeleton label="Loading…" />}
-      </div></div>
-    );
-  }
+  if (!v) return <PublicFrame width={560}>{error ? <LinkProblem message={error} /> : <div style={cardStyle}><Skeleton label="Loading…" /></div>}</PublicFrame>;
   const forItem = (item: string) => v.uploaded.filter((u) => u.item === item);
   const others = v.uploaded.filter((u) => !u.item || !v.items.includes(u.item));
   const row = (item: string, label: string, list: View['uploaded']) => (
@@ -65,14 +67,14 @@ export function ClientUpload() {
   );
 
   return (
-    <div style={wrap}>
+    <PublicFrame width={560}>
       <div style={cardStyle}>
-        <div style={{ fontSize: 12, fontWeight: 700, color: accent, textTransform: 'uppercase', letterSpacing: '0.08em' }}>{v.company}</div>
-        <div style={{ fontSize: 22, fontWeight: 700, margin: '6px 0 4px', lineHeight: 1.25 }}>{v.firstName ? `Hi ${v.firstName} — ` : ''}documents for {v.project}</div>
+        <div style={{ fontSize: 22, fontWeight: 700, margin: '0 0 4px', lineHeight: 1.25 }}>{v.firstName ? `Hi ${v.firstName} — ` : ''}documents for {v.project}</div>
         <div style={{ fontSize: 14, color: 'var(--c-5c6b65)', lineHeight: 1.6, marginBottom: 12 }}>
-          Upload whatever you have — PDFs, photos from your phone, scans. Only our team can see them.
+          Upload whatever you have — PDFs, photos from your phone, scans, full plan sets (up to 2 GB a file). Only our team can see them.
         </div>
         <input ref={fileRef} type="file" multiple style={{ display: 'none' }} onChange={(e) => { void upload(e.target.files); e.target.value = ''; }} />
+        {progress && <div role="status" style={{ padding: '10px 12px', borderRadius: 10, background: 'var(--c-e7f0e8)', color: 'var(--forest)', fontSize: 13.5, fontWeight: 600, marginBottom: 8 }}>Uploading {progress}</div>}
         {done && <div style={{ padding: '10px 12px', borderRadius: 10, background: 'var(--c-e4efe5)', color: 'var(--c-145c33)', fontSize: 13.5, fontWeight: 600, marginBottom: 8 }}>{done}</div>}
         {error && <div style={{ padding: '10px 12px', borderRadius: 10, background: '#F7E4DB', color: '#8E2E0A', fontSize: 13.5, fontWeight: 600, marginBottom: 8 }}>{error}</div>}
         {v.items.map((i) => row(i, i, forItem(i)))}
@@ -81,6 +83,6 @@ export function ClientUpload() {
           This private link works until {new Date(v.expiresAt).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}. Questions? Just reply to our email.
         </div>
       </div>
-    </div>
+    </PublicFrame>
   );
 }

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api } from '../api';
 import { SignaturePad } from '../components/SignaturePad';
+import { PublicFrame, LinkProblem } from '../components/PublicFrame';
 import { Skeleton } from '../components/Skeleton';
 import type { BundleItem } from '../components/ClientApprovals';
 
@@ -49,16 +50,9 @@ export function ApproveBundle() {
       .then(() => load()).catch((e: Error) => setError(e.message)).finally(() => setBusy(false));
   };
 
-  const shell = (children: React.ReactNode) => (
-    <div style={{ minHeight: '100vh', background: 'var(--panel)', padding: '24px 16px', boxSizing: 'border-box' }}>
-      <div style={{ maxWidth: 820, margin: '0 auto' }}>
-        <div style={{ fontFamily: 'var(--font-display)', fontWeight: 800, fontSize: 18, color: 'var(--forest)', marginBottom: 18 }}>{doc?.companyName || 'Origami Design + Build'}</div>
-        {children}
-      </div>
-    </div>
-  );
+  const shell = (children: React.ReactNode) => <PublicFrame width={820}>{children}</PublicFrame>;
   if (loading) return shell(<Skeleton label="Loading…" />);
-  if (!doc) return shell(<div role="alert" style={{ fontSize: 13.5, color: '#8E2E0A', fontWeight: 600 }}>{error || 'This approval could not be found.'}</div>);
+  if (!doc) return shell(<LinkProblem message={error || 'This approval could not be found.'} />);
   const signed = doc.status === 'signed';
 
   return shell(

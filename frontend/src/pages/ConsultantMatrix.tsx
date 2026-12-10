@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, persist } from '../api';
 import { useApp } from '../AppContext';
+import { useUrlState } from '../components/useUrlState';
 
 const BG = 'var(--font-display)';
 const inputStyle: React.CSSProperties = { boxSizing: 'border-box', width: '100%', padding: '10px 12px', borderRadius: 9, border: '1px solid rgba(var(--rgb-shade), 0.12)', background: 'var(--panel)', fontSize: 13, fontFamily: 'inherit', color: 'var(--ink)', outline: 'none' };
@@ -25,7 +26,7 @@ export function ConsultantMatrix() {
   const { can, toast } = useApp();
   const canManage = can('prequal', 'manage');
   const [rows, setRows] = useState<Consultant[]>([]);
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useUrlState('q');
   const [typeFilter, setTypeFilter] = useState('');
   const [editing, setEditing] = useState<Consultant | null>(null);
 

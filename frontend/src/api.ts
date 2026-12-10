@@ -1,3 +1,4 @@
+import type { LetterheadSettings, LhTemplate } from './data/letterhead';
 import type { ContractorBid } from './data/contractorBids';
 import type { CardScan } from './data/businessCard';
 import type { ContactActivity, ContactInteraction, DupMatch } from './data/people';
@@ -514,6 +515,10 @@ export const api = {
   settings: {
     get: () => request<Record<string, string>>('/settings'),
     save: (data: Record<string, unknown>) => request<Record<string, string>>('/settings', { method: 'PUT', body: JSON.stringify(data) }),
+    /** Dec 10: named letterheads and which one each kind of document and the emails use. */
+    letterheads: () => request<LetterheadSettings>('/settings/letterheads', { cache: 'no-store' } as any),
+    saveLetterheads: (v: { templates: LhTemplate[]; assign: Record<string, string> }) => request<LetterheadSettings>('/settings/letterheads', { method: 'PUT', body: JSON.stringify(v) }),
+    previewLetterhead: (template: LhTemplate) => request<{ header: string; footer: string }>('/settings/letterheads/preview', { method: 'POST', body: JSON.stringify({ template }) }),
   },
   /** Nov 20: what Origami used of each paid service, and the credit loaded (admins). */
   usage: {
@@ -771,7 +776,9 @@ export const api = {
     list: (includeArchived = false) => request(`/pipeline${includeArchived ? '?archived=true' : ''}`),
     stages: () => request('/pipeline/stages'),
     get: (id: string) => request(`/pipeline/${id}`),
-    create: (data: unknown) => request('/pipeline', { method: 'POST', body: JSON.stringify(data) }),
+    /** quiet: no "Incoming lead" notice yet -- the new-lead form announces it on Done. */
+    create: (data: unknown, quiet = false) => request(`/pipeline${quiet ? '?quiet=1' : ''}`, { method: 'POST', body: JSON.stringify(data) }),
+    announce: (id: string) => request<{ sent: boolean }>(`/pipeline/${encodeURIComponent(id)}/announce`, { method: 'POST' }),
     updateStage: (id: string, stage: string) => request(`/pipeline/${id}/stage`, { method: 'PUT', body: JSON.stringify({ stage }) }),
     setArchived: (id: string, archived: boolean) =>
       request(`/pipeline/${id}/archived`, { method: 'PUT', body: JSON.stringify({ archived }) }),
@@ -837,6 +844,28 @@ export const api = {
   clientUpload: {
     view: (token: string) => request<any>(`/client-upload?token=${encodeURIComponent(token)}`),
     upload: (token: string, files: File[], item?: string) => { const f = filesForm(files); if (item) f.append('item', item); return requestForm<any>(`/client-upload/files?token=${encodeURIComponent(token)}`, f); },
+    /** Dec 3: a big file (a full plan set, up to 2 GB) in 8 MB pieces, each retried if the connection blips. */
+    uploadBig: async (token: string, file: File, item: string, onProgress?: (sent: number) => void) => {
+      const t = encodeURIComponent(token);
+      const start = await request<{ id: string; chunkSize: number }>(`/client-upload/chunked?token=${t}`, { method: 'POST', body: JSON.stringify({ name: file.name, size: file.size, mimeType: file.type || 'application/octet-stream', item }) });
+      let offset = 0;
+      for (;;) {
+        const piece = file.slice(offset, Math.min(file.size, offset + start.chunkSize));
+        let r: { done: boolean; received: number; view?: any } | null = null;
+        for (let attempt = 1; attempt <= 4; attempt++) {
+          try {
+            r = await request<{ done: boolean; received: number; view?: any }>(`/client-upload/chunked/${encodeURIComponent(start.id)}?token=${t}&offset=${offset}`, { method: 'PUT', body: piece, headers: { 'Content-Type': 'application/octet-stream' } });
+            break;
+          } catch (e) {
+            if (attempt === 4 || (e as { status?: number }).status === 404) throw e;
+            await new Promise((ok) => setTimeout(ok, 1500 * attempt));
+          }
+        }
+        if (r!.done) { onProgress?.(file.size); return r!.view; }
+        offset = r!.received;
+        onProgress?.(offset);
+      }
+    },
   },
   rfis: {
     access: () => request<{ view: boolean; manage: boolean }>('/rfis/access'),
@@ -1161,6 +1190,8 @@ export const api = {
     /** Nov 17: tag files Internal / Client / External. */
     /** Nov 27: any combination of internal / client / external. */
     setAccess: (ids: string[], access: ('internal' | 'client' | 'external')[]) => request<{ updated: number; access: string }>('/file-room/files/access', { method: 'PUT', body: JSON.stringify({ ids, access }) }),
+    /** Dec 10: every active account -- can it see this file, and what's in the way if not (staff). */
+    whoCanSee: (id: string) => request<WhoCanSeeRow[]>(`/file-room/files/${encodeURIComponent(id)}/who-can-see`, { cache: 'no-store' } as any),
     /** Nov 17 (admin): untagged build-set files clients would stop seeing -- preview, then apply (tags them Client). */
     buildSetPlan: () => request<{ applied: boolean; untagged: number; toClient: number; projects: { projectId: number; project: string; files: number }[] }>('/file-room/access/build-set-plan', { cache: 'no-store' } as any),
     applyBuildSetPlan: () => request<{ applied: boolean; untagged: number; toClient: number; projects: { projectId: number; project: string; files: number }[] }>('/file-room/access/build-set-plan/apply', { method: 'POST', body: JSON.stringify({ confirm: true }) }),
@@ -1406,7 +1437,7 @@ export const api = {
     /** Nov 19: bid packages across projects; edit one; suggested subs by CSI; answer a sub's question. */
     bidPackagesAll: () => request<any[]>('/finance/bid-packages', { cache: 'no-store' } as any),
     updateBidPackage: (projectId: number, packageId: string, d: Record<string, unknown>) => request<any>(`/finance/projects/${projectId}/bid-packages/${encodeURIComponent(packageId)}`, { method: 'PUT', body: JSON.stringify(d) }),
-    suggestBidSubs: (projectId: number, packageId: string) => request<{ contractorId: string; companyName: string; matches: string[]; prequalBlock: string | null; turnedDown: boolean }[]>(`/finance/projects/${projectId}/bid-packages/${encodeURIComponent(packageId)}/suggest`),
+    suggestBidSubs: (projectId: number, packageId: string) => request<{ contractorId: string; companyName: string; matches: string[]; trades?: string[]; prequalBlock: string | null; turnedDown: boolean }[]>(`/finance/projects/${projectId}/bid-packages/${encodeURIComponent(packageId)}/suggest`),
     answerBidQuestion: (projectId: number, packageId: string, inviteId: string, questionId: string, answer: string) => request<{ answered: boolean; emailed: boolean }>(`/finance/projects/${projectId}/bid-packages/${encodeURIComponent(packageId)}/invites/${encodeURIComponent(inviteId)}/questions/${encodeURIComponent(questionId)}/answer`, { method: 'POST', body: JSON.stringify({ answer }) }),
     bidPublic: {
       get: (token: string) => request<any>(`/bid-public?token=${encodeURIComponent(token)}`),
@@ -1894,3 +1925,5 @@ export interface DriveFile {
   webViewLink?: string;
   iconLink?: string;
 }
+
+export interface WhoCanSeeRow { id: string; name: string; email: string; roleKey: string; tier: string; ok: boolean; reason: string | null }

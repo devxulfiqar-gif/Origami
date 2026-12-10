@@ -1,3 +1,4 @@
+import { LetterheadService } from '../settings/letterhead.service';
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { RFI_LABEL_MAX, rfiLabel } from './rfi-label';
 import { NotifyHub } from '../notifications/notify-hub.service';
@@ -14,10 +15,10 @@ import { emailShell, loadEmailBrand } from '../email/shell';
 import { RFI_DISCIPLINES, rfiDocumentHtml, rfiEmailBody } from './rfi.document';
 import { canSeeRfi, isMine, isRfiApprover, privacyState } from './rfi-privacy';
 import { logCounts, rfiLogHtml } from './rfi-log';
-import { FileRoomFileEntity, PdfMarkupEntity, PersonEntity } from '../database/entities';
+import { FileRoomFileEntity, MarkupSymbolEntity, PdfMarkupEntity, PersonEntity } from '../database/entities';
 import { appendReport, type ReportItem, type ReportPhoto } from './rfi-drawings';
 import { calloutLabel, kindName, numberCallouts, rfiDraftLayer } from './rfi-markups';
-import { layerKey } from '../file-room/markups';
+import { isPdfName, isPhotoName, layerKey, photoToPdf } from '../file-room/markups';
 
 export const RFI_MODULE = 'rfis';
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -75,6 +76,8 @@ export class RfisService {
     @Optional() @InjectRepository(PersonEntity) private readonly people?: Repository<PersonEntity>,
     @Optional() @InjectRepository(PdfMarkupEntity) private readonly markups?: Repository<PdfMarkupEntity>,
     @Optional() @InjectRepository(FileRoomFileEntity) private readonly files?: Repository<FileRoomFileEntity>,
+    @Optional() @InjectRepository(MarkupSymbolEntity) private readonly symbols?: Repository<MarkupSymbolEntity>,
+    @Optional() private readonly letterheads?: LetterheadService,
   ) {}
 
   /**
@@ -102,7 +105,13 @@ export class RfisService {
         if (!fileOf.has(m.fileId)) fileOf.set(m.fileId, await this.files.findOneBy({ id: m.fileId }));
         const f = fileOf.get(m.fileId);
         if (!bytesOf.has(m.fileId)) {
-          bytesOf.set(m.fileId, f?.driveId && /pdf$/i.test(`${f.ext || ''} ${f.mimeType || ''}`) && Number(f.size || 0) < 60e6 ? await this.google.driveFileBuffer(f.driveId).catch(() => null) : null);
+          // Dec 10: PDFs by name or type (some are stored as octet-stream), and marked-up photos turned into a page first.
+          const pdf = !!f && (isPdfName(f) || /pdf$/i.test(`${f.ext || ''}`));
+          const photo = !!f && !pdf && isPhotoName(f);
+          let raw: Uint8Array | null = f?.driveId && (pdf || photo) && Number(f.size || 0) < 60e6 ? await this.google.driveFileBuffer(f.driveId).catch(() => null) : null;
+          if (raw && photo) raw = await photoToPdf(raw, f!.name).catch(() => null);
+          if (!raw && f) this.log.warn(`${r.number}: ${f.name} couldn’t be added to the report (${pdf || photo ? 'download failed' : 'not a PDF or photo'})`);
+          bytesOf.set(m.fileId, raw);
         }
         const bytes = bytesOf.get(m.fileId);
         if (!bytes) continue;
@@ -126,7 +135,9 @@ export class RfisService {
           if (bytes) photos.push({ bytes, mimeType: a.mimeType || '', caption: `${a.name} — ${n.by}, ${String(n.at).slice(0, 10)}${n.text ? ` — ${n.text}` : ''}` });
         }
       }
-      return Buffer.from(await appendReport(form, { number: r.number, question: r.question, items, photos }));
+      // Dec 10: symbols from the library drawn as themselves, not grey boxes.
+      const symbols = Object.fromEntries(((await this.symbols?.find().catch(() => [])) || []).map((x) => [x.id, { name: x.name, image: x.image }]));
+      return Buffer.from(await appendReport(form, { number: r.number, question: r.question, items, photos, flatten: { symbols } }));
     } catch (e) {
       this.log.warn(`${r.number} drawings not added to the PDF: ${(e as Error).message}`);
       return form;
@@ -333,7 +344,7 @@ export class RfisService {
     const r = await this.load(id, actor);
     const project = await this.projects.findOneBy({ id: r.projectId });
     const brand = await loadEmailBrand(this.settings);
-    const buffer = await this.withDrawings(r, await this.google.htmlToPdf(rfiDocumentHtml(r, { name: project?.name || '', location: project?.location }, brand.companyName), r.number));
+    const buffer = await this.withDrawings(r, await this.google.htmlToPdf(rfiDocumentHtml(r, { name: project?.name || '', location: project?.location }, brand.companyName, await this.letterheads?.render('rfi', { title: r.subject, number: r.number, project: project?.name || '' })), r.number));
     return { buffer, filename: `${r.number} ${r.subject}`.replace(/[^\w\- ]+/g, '').slice(0, 80) + '.pdf' };
   }
 
@@ -372,7 +383,7 @@ export class RfisService {
     const owner = r.ownerId ? await this.users.findOneBy({ id: r.ownerId }) : null;
     let attachments: { filename: string; mimeType: string; content: Buffer }[] = [];
     try {
-      const pdf = await this.withDrawings(r, await this.google.htmlToPdf(rfiDocumentHtml(r, { name: project?.name || '', location: project?.location }, brand.companyName), r.number));
+      const pdf = await this.withDrawings(r, await this.google.htmlToPdf(rfiDocumentHtml(r, { name: project?.name || '', location: project?.location }, brand.companyName, await this.letterheads?.render('rfi', { title: r.subject, number: r.number, project: project?.name || '' })), r.number));
       attachments = [{ filename: `${r.number}.pdf`, mimeType: 'application/pdf', content: pdf }];
     } catch (err) {
       this.log.warn(`${r.number} PDF not attached: ${(err as Error).message}`);
@@ -560,8 +571,10 @@ export class RfisService {
     return r.attachments;
   }
 
-  async attachment(id: string, attId: string) {
-    const att = normalizeAttachments((await this.load(id)).attachments).find((a) => a.id === attId);
+  /** Dec 10: the same check as opening the RFI (role includes RFIs; a private draft only for those who may see it). */
+  async attachment(id: string, attId: string, actor?: Actor) {
+    if (actor) await this.need(actor, 'view');
+    const att = normalizeAttachments((await this.load(id, actor)).attachments).find((a) => a.id === attId);
     if (!att) throw new NotFoundException('Attachment not found');
     return att;
   }

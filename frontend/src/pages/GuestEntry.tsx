@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api, session } from '../api';
-
-const BG = 'var(--font-display)';
+import { PublicFrame, LinkProblem } from '../components/PublicFrame';
 
 /**
  * Where a guest access link lands: no login form, just the token from the
@@ -27,15 +26,8 @@ export function GuestEntry() {
   }, [token]);
 
   return (
-    <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', background: 'var(--panel)', padding: 24 }}>
-      <div style={{ textAlign: 'center', maxWidth: 380 }}>
-        <div style={{ fontFamily: BG, fontWeight: 800, fontSize: 18, color: 'var(--forest)', marginBottom: 14 }}>Origami Design + Build</div>
-        {error ? (
-          <div style={{ fontSize: 13.5, color: '#8E2E0A', fontWeight: 600, lineHeight: 1.6 }}>{error}</div>
-        ) : (
-          <div style={{ fontSize: 13, color: 'var(--muted)' }}>Signing you in…</div>
-        )}
-      </div>
-    </div>
+    <PublicFrame width={480}>
+      {error ? <LinkProblem message={error} /> : <div role="status" style={{ fontSize: 14, color: 'var(--muted)' }}>Signing you in…</div>}
+    </PublicFrame>
   );
 }

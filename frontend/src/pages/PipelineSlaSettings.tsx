@@ -25,6 +25,7 @@ export function PipelineSlaSettings() {
   const [owners, setOwners] = useState<Record<string, 'PC' | 'PM'>>({});
   const [agenda, setAgenda] = useState(DEFAULT_AGENDA);
   const [siteAgenda, setSiteAgenda] = useState('');
+  const [texts, setTexts] = useState({ enabled: true, minutes: 60 });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -38,6 +39,7 @@ export function PipelineSlaSettings() {
     setOwners({ ...(cfg.stageOwners || {}) });
     setAgenda(cfg.defaultAgenda || DEFAULT_AGENDA);
     setSiteAgenda(cfg.siteVisitAgenda || '');
+    if (cfg.meetingTexts) setTexts(cfg.meetingTexts);
   };
   useEffect(() => {
     api.pipeline.config().then(take).catch((e: Error) => setError(e.message)).finally(() => setLoading(false));
@@ -51,7 +53,7 @@ export function PipelineSlaSettings() {
   const save = () => {
     setSaving(true);
     setError('');
-    api.pipeline.setConfig({ slaDays: days, stageNames: names, stageOwners: owners, defaultAgenda: agenda, siteVisitAgenda: siteAgenda })
+    api.pipeline.setConfig({ slaDays: days, stageNames: names, stageOwners: owners, defaultAgenda: agenda, siteVisitAgenda: siteAgenda, meetingTexts: texts })
       .then((cfg) => { take(cfg); applyStageConfig(cfg); toast('CRM stages saved'); })
       .catch((e: Error) => setError(e.message))
       .finally(() => setSaving(false));
@@ -124,6 +126,18 @@ export function PipelineSlaSettings() {
       <textarea aria-label="Default site visit agenda" disabled={!canEdit} value={siteAgenda} onChange={(e) => setSiteAgenda(e.target.value)} rows={3} maxLength={1000}
         style={{ ...input, width: '100%', resize: 'vertical', lineHeight: 1.5, marginBottom: 6 }} />
       <div style={{ fontSize: 11.5, color: 'var(--c-9aa39d)', marginBottom: 16 }}>Goes on the site-visit calendar invite the client receives; it can still be changed for each visit. The welcome email asking for documents is under Client emails.</div>
+
+      {/* Dec 3 (Edward): an automatic text before each meeting. */}
+      <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.08em', marginBottom: 6 }}>Reminder texts</div>
+      <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--ink)', marginBottom: 6, flexWrap: 'wrap' }}>
+        <input type="checkbox" aria-label="Text the client before meetings" disabled={!canEdit} checked={texts.enabled} onChange={(e) => setTexts({ ...texts, enabled: e.target.checked })} />
+        Text the client
+        <select aria-label="How long before" disabled={!canEdit || !texts.enabled} value={texts.minutes} onChange={(e) => setTexts({ ...texts, minutes: Number(e.target.value) })} style={{ ...input, width: 'auto', padding: '4px 8px' }}>
+          {[30, 60, 120, 1440].map((m) => <option key={m} value={m}>{m === 1440 ? '1 day' : m >= 60 ? `${m / 60} hour${m > 60 ? 's' : ''}` : `${m} minutes`}</option>)}
+        </select>
+        before their virtual meeting and their site visit
+      </label>
+      <div style={{ fontSize: 11.5, color: 'var(--c-9aa39d)', marginBottom: 16 }}>Sent automatically when texting is set up (Settings → SMS), to the lead’s phone — not to anyone who replied STOP or said no to texts. It ends “We never sell your personal information.” and shows in the lead’s texts.</div>
 
       {canEdit && (
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>

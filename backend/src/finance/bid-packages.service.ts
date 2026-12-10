@@ -1,9 +1,10 @@
 import { prequalBlock } from '../manpower/prequal';
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { readState, signState } from '../auth/crypto.util';
-import { BidInviteEntity, BidPackageEntity, ContractorBidEntity, ContractorEntity, CsiCodeEntity, SubcontractorTradeEntity } from '../database/entities';
+import { BidInviteEntity, BidPackageEntity, ContractorBidEntity, ContractorEntity, CsiCodeEntity, PersonEntity, SubcontractorTradeEntity } from '../database/entities';
+import { matchScopes } from './bid-match';
 import { emailShell, escapeHtml, loadEmailBrand } from '../email/shell';
 import { GoogleService } from '../google/google.service';
 import type { Actor } from '../manpower/manpower-access.service';
@@ -71,6 +72,7 @@ export class BidPackagesService {
     @InjectRepository(ContractorEntity) private readonly contractors: Repository<ContractorEntity>,
     @InjectRepository(CsiCodeEntity) private readonly csi: Repository<CsiCodeEntity>,
     @InjectRepository(SubcontractorTradeEntity) private readonly trades: Repository<SubcontractorTradeEntity>,
+    @Optional() @InjectRepository(PersonEntity) private readonly people?: Repository<PersonEntity>,
   ) {}
 
   private async pkg(projectId: number, id: string) {
@@ -153,13 +155,18 @@ export class BidPackagesService {
   async suggest(projectId: number, packageId: string, actor: Actor) {
     const p = await this.pkg(projectId, packageId);
     await this.estimates.raw(projectId, p.estimateId, actor);
-    const want = new Set(p.content.scopes.map((s) => (s.csi || '').match(/^(\d{2})/)?.[1]).filter((x): x is string => !!x));
     const trades = new Map((await this.trades.find()).map((t) => [t.id, t]));
+    // Dec 10: also by trade name -- the sub's trades, its prequal trades, and the trade on its People entry.
+    const roles = new Map(((await this.people?.find({ select: { id: true, role: true } as any })) || []).map((x) => [x.id, x.role]));
     return (await this.contractors.find()).filter((c) => c.status !== 'inactive').map((c) => {
-      const divs = new Set((c.tradeIds || []).flatMap((id) => trades.get(id)?.csiDivisions || []));
-      const matches = [...want].filter((d) => divs.has(d));
-      return { contractorId: c.id, companyName: c.companyName, matches, prequalBlock: prequalBlock(c), turnedDown: c.prequalStatus === 'rejected' };
-    }).filter((x) => x.matches.length).sort((a, b) => b.matches.length - a.matches.length || a.companyName.localeCompare(b.companyName));
+      const mine = (c.tradeIds || []).map((id) => trades.get(id)).filter((t): t is SubcontractorTradeEntity => !!t);
+      const m = matchScopes(p.content.scopes as any[], {
+        divisions: mine.flatMap((t) => t.csiDivisions || []),
+        names: [...mine.map((t) => t.name), c.prequal?.trades, c.personId != null ? roles.get(c.personId) : null],
+      });
+      return { contractorId: c.id, companyName: c.companyName, matches: m.divisions, trades: m.words, prequalBlock: prequalBlock(c), turnedDown: c.prequalStatus === 'rejected' };
+    }).filter((x) => x.matches.length || x.trades.length)
+      .sort((a, b) => b.matches.length + b.trades.length - (a.matches.length + a.trades.length) || a.companyName.localeCompare(b.companyName));
   }
 
   /** Nov 19: answer a sub's question -- to that sub only (by email when mail is connected, and on their bid page). */

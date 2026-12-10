@@ -38,7 +38,7 @@ export function TransportModule({ employees, projects, canManage, onOpenEmployee
       </div>
       <div style={{ display: 'flex', marginBottom: 12 }}>
         <div style={{ flex: 1, fontSize: 12, color: MUTED, alignSelf: 'center' }}>Company buses and vans taking staff between camps and sites.</div>
-        {canManage && <div onClick={() => setEditing('new')} style={btn(true)}>+ Add route</div>}
+        {canManage && <button type="button" onClick={() => setEditing('new')} style={btn(true)}>+ Add route</button>}
       </div>
       {rows === null && <Skeleton label="Loading…" />}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 12 }}>
@@ -93,7 +93,7 @@ function RouteForm({ route, employees, projects, onClose, onSaved }: { route?: R
   };
   return (
     <Drawer title={route ? `Edit ${route.name}` : 'Add route'} width={520} onClose={onClose}
-      footer={<><div onClick={onClose} style={btn()}>Cancel</div><div onClick={submit} style={btn(true)}>Save</div></>}>
+      footer={<><button type="button" onClick={onClose} style={btn()}>Cancel</button><button type="button" onClick={submit} style={btn(true)}>Save</button></>}>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
         <div style={{ gridColumn: '1 / -1' }}><Label text="Route name *" /><input value={f.name} onChange={set('name')} placeholder="e.g. Camp A → Tower site" style={input} /></div>
         <div><Label text="Vehicle" /><input value={f.vehicle} onChange={set('vehicle')} placeholder="e.g. Coaster LEB-1234" style={input} /></div>
@@ -172,8 +172,8 @@ function RouteDrawer({ route, employees, projects, canManage, onOpenEmployee, on
           </div>
           <div style={{ fontSize: 11.5, color: MUTED, marginTop: 8 }}>Someone already on another route is moved: their old seat ends the day before.</div>
           <div style={{ display: 'flex', gap: 8, marginTop: 10, justifyContent: 'flex-end' }}>
-            <div onClick={() => setAdding(false)} style={btn()}>Cancel</div>
-            <div onClick={f.employeeId ? () => run(() => api.transport.addRider(route.id, { ...f, pickupPoint: f.pickupPoint || undefined }), 'Rider added').then(() => { setAdding(false); setF({ ...f, employeeId: '' }); }) : undefined} style={btn(true, !f.employeeId)}>Add</div>
+            <button type="button" onClick={() => setAdding(false)} style={btn()}>Cancel</button>
+            <button type="button" onClick={f.employeeId ? () => run(() => api.transport.addRider(route.id, { ...f, pickupPoint: f.pickupPoint || undefined }), 'Rider added').then(() => { setAdding(false); setF({ ...f, employeeId: '' }); }) : undefined} style={btn(true, !f.employeeId)}>Add</button>
           </div>
         </div>
       )}
@@ -215,7 +215,7 @@ export function EmployeeTransportCard({ employee, canManage }: { employee: Emplo
     <div style={{ ...card, padding: '14px 16px' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
         <div style={{ fontFamily: BG, fontSize: 15, fontWeight: 700, color: INK, flex: 1 }}>Transport</div>
-        {canManage && routes.some((r) => r.status === 'active') && !assigning && <div onClick={() => setAssigning(true)} style={btn(!current)}>{current ? 'Change route' : '+ Assign route'}</div>}
+        {canManage && routes.some((r) => r.status === 'active') && !assigning && <button type="button" onClick={() => setAssigning(true)} style={btn(!current)}>{current ? 'Change route' : '+ Assign route'}</button>}
       </div>
       {rows === null ? <Skeleton label="Loading…" /> : current ? (
         <div style={{ fontSize: 12.5, color: INK, lineHeight: 1.8 }}>
@@ -237,8 +237,8 @@ export function EmployeeTransportCard({ employee, canManage }: { employee: Emplo
               : <input value={f.pickupPoint} onChange={(e) => setF({ ...f, pickupPoint: e.target.value })} style={input} />}
           </div>
           <div><Label text="From" /><input type="date" value={f.startDate} onChange={(e) => setF({ ...f, startDate: e.target.value })} style={input} /></div>
-          <div onClick={() => setAssigning(false)} style={btn()}>Cancel</div>
-          <div onClick={f.routeId ? () => run(() => api.transport.addRider(f.routeId, { employeeId: employee.id, pickupPoint: f.pickupPoint || undefined, startDate: f.startDate }), 'Route assigned') : undefined} style={btn(true, !f.routeId)}>Save</div>
+          <button type="button" onClick={() => setAssigning(false)} style={btn()}>Cancel</button>
+          <button type="button" onClick={f.routeId ? () => run(() => api.transport.addRider(f.routeId, { employeeId: employee.id, pickupPoint: f.pickupPoint || undefined, startDate: f.startDate }), 'Route assigned') : undefined} style={btn(true, !f.routeId)}>Save</button>
         </div>
       )}
       {past.length > 0 && (

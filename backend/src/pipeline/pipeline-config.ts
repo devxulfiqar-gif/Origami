@@ -1,4 +1,5 @@
 import { STAGES } from '../seed-data/pipeline';
+import { readMeetingTexts, type MeetingTextsConfig } from '../sms/meeting-texts';
 
 /**
  * Dec 4 sync (Edward): "I1 and I2" -- admin and principal -- change the CRM
@@ -14,6 +15,8 @@ export interface PipelineConfig {
   defaultAgenda: string;
   siteVisitAgenda: string;
   welcomeEmail: WelcomeEmailTemplate;
+  /** Dec 3: the automatic text to the client before their virtual meeting and site visit. */
+  meetingTexts: MeetingTextsConfig;
 }
 
 /**
@@ -30,6 +33,8 @@ export interface WelcomeEmailTemplate {
   definitions: Record<string, string>;
   moreDocuments: string;
   closing: string;
+  /** Dec 3 (Edward): a short note on how their information is used. Empty leaves it out. */
+  privacy: string;
 }
 
 export const DEFAULT_WELCOME: WelcomeEmailTemplate = {
@@ -52,12 +57,12 @@ export const DEFAULT_WELCOME: WelcomeEmailTemplate = {
     'Sketches': 'Your own sketches or notes — hand-drawn is fine.',
   },
   moreDocuments: 'Anything else you have is welcome too — old plans, permits, reports, warranties, photos of the property, or notes.',
-  closing: 'Upload whatever you have with the button below — photos from your phone are fine. The link is private to you and works for {days} days; no account needed.',
+  closing: 'Upload whatever you have with the button below — photos from your phone are fine. The link is private to you and works for {days} days; no account needed.',  privacy: 'We use what you share with us only to plan and run your project. We never sell or rent your personal information, and you can ask us to delete it at any time.',
 };
 
 export const DEFAULT_AGENDA = '5-minute introductions, then a walkthrough of the project and next steps.';
 export const DEFAULT_SITE_AGENDA = 'Walk the property together, look at the areas you want to change, take measurements and photos, then agree the next steps.';
-export const CONFIG_KEYS = { slaDays: 'pipeline.slaDays', stageNames: 'pipeline.stageNames', stageOwners: 'pipeline.stageOwners', defaultAgenda: 'pipeline.defaultAgenda', siteVisitAgenda: 'pipeline.siteVisitAgenda', welcomeEmail: 'pipeline.welcomeEmail' } as const;
+export const CONFIG_KEYS = { slaDays: 'pipeline.slaDays', stageNames: 'pipeline.stageNames', stageOwners: 'pipeline.stageOwners', defaultAgenda: 'pipeline.defaultAgenda', siteVisitAgenda: 'pipeline.siteVisitAgenda', welcomeEmail: 'pipeline.welcomeEmail', meetingTexts: 'pipeline.meetingTexts' } as const;
 const KEYS = new Set(STAGES.map((s) => s.key));
 const parse = (v: string | null | undefined) => { try { const o = JSON.parse(v || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch { return {}; } };
 
@@ -99,6 +104,7 @@ export function cleanConfig(input: Partial<Record<keyof PipelineConfig, unknown>
   if (input.siteVisitAgenda !== undefined) out.siteVisitAgenda = String(input.siteVisitAgenda ?? '').trim().slice(0, 1000);
   // null puts the standard wording back.
   if (input.welcomeEmail !== undefined) out.welcomeEmail = input.welcomeEmail === null ? (null as any) : cleanWelcome(input.welcomeEmail);
+  if (input.meetingTexts !== undefined) out.meetingTexts = readMeetingTexts(JSON.stringify(input.meetingTexts ?? {}));
   return out;
 }
 
@@ -110,6 +116,7 @@ export function readConfig(get: Record<string, string | null | undefined>): Pipe
     defaultAgenda: (get[CONFIG_KEYS.defaultAgenda] || '').trim() || DEFAULT_AGENDA,
     siteVisitAgenda: (get[CONFIG_KEYS.siteVisitAgenda] || '').trim() || DEFAULT_SITE_AGENDA,
     welcomeEmail: readWelcome(get[CONFIG_KEYS.welcomeEmail]),
+    meetingTexts: readMeetingTexts(get[CONFIG_KEYS.meetingTexts]),
   };
 }
 
@@ -135,6 +142,7 @@ export function cleanWelcome(v: unknown): WelcomeEmailTemplate {
     documentsHeading: text(o.documentsHeading, 80),
     definitions: defs,
     moreDocuments: text(o.moreDocuments, 1000),
+    privacy: text(o.privacy, 600),
     closing: text(o.closing, 1000),
   };
 }
@@ -147,6 +155,7 @@ export function readWelcome(raw: string | null | undefined): WelcomeEmailTemplat
     subject: pick('subject'), intro: pick('intro'), documentsHeading: pick('documentsHeading'), closing: pick('closing'),
     // The "anything else" line can be switched off by clearing it.
     moreDocuments: typeof saved.moreDocuments === 'string' ? saved.moreDocuments : DEFAULT_WELCOME.moreDocuments,
+    privacy: typeof saved.privacy === 'string' ? saved.privacy : DEFAULT_WELCOME.privacy,
     definitions: saved.definitions && typeof saved.definitions === 'object' ? saved.definitions : { ...DEFAULT_WELCOME.definitions },
   };
 }

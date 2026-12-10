@@ -91,6 +91,7 @@ export function ClientEmailSettings() {
 
       {field('moreDocuments', '“Anything else” line', 2, 'Below the list — leave empty to leave it out.')}
       {field('closing', 'Closing', 3)}
+      {field('privacy', 'Privacy note', 3, 'Small print at the bottom: how their information is used. Leave empty to leave it out.')}
 
       {canEdit && (
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 18 }}>

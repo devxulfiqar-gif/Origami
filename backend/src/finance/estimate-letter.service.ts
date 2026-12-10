@@ -1,3 +1,4 @@
+import { LetterheadService } from '../settings/letterhead.service';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -42,6 +43,7 @@ export class EstimateLetterService {
     @InjectRepository(CsiCodeEntity) private readonly csi: Repository<CsiCodeEntity>,
     @InjectRepository(UserEntity) private readonly users: Repository<UserEntity>,
     @Optional() private readonly fileRoom?: FileRoomService,
+    @Optional() private readonly letterheads?: LetterheadService,
   ) {}
 
   /** What the client's copy shows: the project's book type -> that client role's data types (K7). */
@@ -69,6 +71,7 @@ export class EstimateLetterService {
       estimate: e as any, scopes: sheet.scopes.map((s) => ({ id: s.id, title: s.title, csiLabel: s.csiCodeId ? label.get(s.csiCodeId) || null : null })),
       lines: sheet.lines, gr: sheet.gr, result, money, projectName: project.name,
       client: { name: fs.billToName, address: fs.billToAddress }, brand,
+      letterhead: await this.letterheads?.render('estimate', { title: e.title || 'Estimate', number: `${e.number} Rev ${e.rev}`, project: project.name, date: /^\d{4}-\d{2}-\d{2}/.test(String((e as any).estimateDate || '')) ? new Date(`${String((e as any).estimateDate).slice(0, 10)}T12:00:00Z`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' }) : '' }),
     });
   }
 

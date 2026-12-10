@@ -8,7 +8,7 @@
   display: flex; flex-direction: column; gap: 5px; text-align: left; font: inherit; color: var(--ink); min-width: 0;
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); box-shadow: var(--shadow-card);
   padding: 16px 18px; cursor: pointer; transition: transform 0.3s var(--ease-out, ease), box-shadow 0.3s ease;
-  animation: riseIn 0.45s var(--ease-out, ease) both;
+  animation: riseIn 0.45s var(--ease-out, ease) backwards;
 }
 .ak-stat:disabled { cursor: default; }
 .ak-stat:not(:disabled):hover { transform: translateY(-2px); box-shadow: var(--shadow-pop); }
@@ -44,7 +44,7 @@
 
 .ak-row {
   display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 8px 12px; border-top: 1px solid var(--border); border-radius: 16px;
-  transition: background-color 0.2s; animation: riseIn 0.4s var(--ease-out, ease) both;
+  transition: background-color 0.2s; animation: riseIn 0.4s var(--ease-out, ease) backwards;
 }
 .ak-card-head + .ak-row, .ak-row:first-child { border-top-color: transparent; }
 .ak-row.is-link { cursor: pointer; }
@@ -88,4 +88,12 @@
   .ak-top p { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 13px; cursor: pointer; }
   .ak-top p.is-open { display: block; }
   .ak-top > :not(p) { margin-left: auto; }
+}
+
+/* Dec 10: on a phone the tiles were one per row (about 1.6 screens before the list). Two per row, compact. */
+@media (max-width: 600px) {
+  .ak-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .ak-stat { padding: 10px 12px; gap: 2px; min-height: 0; }
+  .ak-stat-value { font-size: 22px; }
+  .ak-stat-sub { display: none; }
 }

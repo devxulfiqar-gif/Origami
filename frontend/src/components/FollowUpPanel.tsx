@@ -6,10 +6,27 @@ import type { User } from '../data/users';
 export const MAX_FOLLOW_UPS = 3;
 
 const METHODS = ['Called', 'WhatsApp', 'Voice note', 'Email', 'SMS', 'In person', 'Other'];
-/** What came of a chase we made. */
-const OUTBOUND_OUTCOMES = ['No answer', 'No reply', 'Spoke to them', 'Call back later', 'Not interested', 'Wrong number'];
+/**
+ * What came of a chase we made -- it depends on how we tried (Dec 3, Edward):
+ * a call is unanswered or gets a voicemail, a message gets no reply.
+ */
+const CALL_OUTCOMES = ['No answer', 'Left voicemail', 'Spoke to them', 'Call back later', 'Not interested', 'Wrong number'];
+const MESSAGE_OUTCOMES = ['No reply', 'Replied', 'Not interested', 'Wrong number'];
+const EMAIL_OUTCOMES = ['No reply', 'Replied', 'Not interested', 'Bounced'];
+const IN_PERSON_OUTCOMES = ['Spoke to them', 'Call back later', 'Not interested'];
+const OTHER_OUTCOMES = ['No answer', 'Left voicemail', 'No reply', 'Spoke to them', 'Call back later', 'Not interested', 'Wrong number'];
 /** What they wanted when they got in touch. */
 const INBOUND_OUTCOMES = ['Wants to talk', 'Asked a question', 'Ready to proceed', 'Wants to reschedule', 'Not interested', 'Left a message'];
+
+/** The outcomes offered for a chase made this way, or for them getting in touch. */
+export function outcomesFor(direction: 'out' | 'in', method: string): string[] {
+  if (direction === 'in') return INBOUND_OUTCOMES;
+  if (method === 'Called') return CALL_OUTCOMES;
+  if (method === 'Email') return EMAIL_OUTCOMES;
+  if (method === 'SMS' || method === 'WhatsApp' || method === 'Voice note') return MESSAGE_OUTCOMES;
+  if (method === 'In person') return IN_PERSON_OUTCOMES;
+  return OTHER_OUTCOMES;
+}
 
 /** What each attempt is for, shown before it has been made. */
 const PLAN = [
@@ -45,6 +62,9 @@ const inputStyle: React.CSSProperties = {
   fontFamily: 'inherit', color: 'var(--ink)', outline: 'none',
 };
 
+/** Now, in the form a datetime-local input wants (local time). */
+const localNow = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
+
 const shortWhen = (iso: string) => {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
@@ -56,6 +76,12 @@ interface Props {
   /** Internal people the lead can be handed to on the last attempt. */
   users: User[];
   onLogged: (followUps: FollowUp[], assignee?: string) => void;
+  /**
+   * Dec 3 (Edward): the client rings back while you're chasing them -- one
+   * click logs it and opens Initial Questions, instead of filling in a
+   * contact log mid-call. Offered while the lead is still being chased.
+   */
+  onCalledBack?: () => void;
 }
 
 /**
@@ -65,7 +91,7 @@ interface Props {
  * time by the same person. Each attempt records how it was tried, what came of
  * it, and whether it went to the lead or one of their referrals.
  */
-export function FollowUpPanel({ dealId, followUps, users, onLogged }: Props) {
+export function FollowUpPanel({ dealId, followUps, users, onLogged, onCalledBack }: Props) {
   const [open, setOpen] = useState(false);
   const [method, setMethod] = useState('Called');
   const [outcome, setOutcome] = useState('No answer');
@@ -74,6 +100,8 @@ export function FollowUpPanel({ dealId, followUps, users, onLogged }: Props) {
   const [contactName, setContactName] = useState('');
   const [assignToId, setAssignToId] = useState('');
   const [direction, setDirection] = useState<'out' | 'in'>('out');
+  /** When it happened -- now, unless it's being logged after the fact (Dec 3, Astrid). */
+  const [when, setWhen] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -83,8 +111,17 @@ export function FollowUpPanel({ dealId, followUps, users, onLogged }: Props) {
   const attempt = Math.min(done + 1, MAX_FOLLOW_UPS);
   const isLast = direction === 'out' && attempt === MAX_FOLLOW_UPS;
   const exhausted = done >= MAX_FOLLOW_UPS;
-  const outcomes = direction === 'in' ? INBOUND_OUTCOMES : OUTBOUND_OUTCOMES;
+  const outcomes = outcomesFor(direction, method);
+  const pickMethod = (m: string) => { setMethod(m); const list = outcomesFor(direction, m); if (!list.includes(outcome)) setOutcome(list[0]); };
   const internal = users.filter((u) => u.tier === 'internal' && u.status !== 'suspended');
+
+  const calledBack = () => {
+    setSaving(true); setError('');
+    api.pipeline.logFollowUp(dealId, { direction: 'in', method: 'Called', outcome: 'Ready to proceed', note: 'Called back — went straight to Initial Questions', target: 'lead', contactName: '' })
+      .then((deal: any) => { onLogged((deal?.followUps || []) as FollowUp[]); setOpen(false); onCalledBack?.(); })
+      .catch((e: Error) => setError(e.message))
+      .finally(() => setSaving(false));
+  };
 
   const submit = () => {
     if (isLast && !assignToId) { setError('Choose who the lead is handed to.'); return; }
@@ -95,13 +132,14 @@ export function FollowUpPanel({ dealId, followUps, users, onLogged }: Props) {
     api.pipeline.logFollowUp(dealId, {
       direction, method, outcome, note: note.trim(), target,
       contactName: contactName.trim(),
+      at: when ? new Date(when).toISOString() : undefined,
       assignToId: isLast ? assignToId : undefined,
       assignToName: isLast ? assignTo?.name : undefined,
     })
       .then((deal: any) => {
         onLogged((deal?.followUps || []) as FollowUp[], deal?.assignee);
         setOpen(false); setNote(''); setContactName(''); setTarget('lead');
-        setMethod('Called'); setOutcome('No answer'); setAssignToId(''); setDirection('out');
+        setMethod('Called'); setOutcome('No answer'); setAssignToId(''); setDirection('out'); setWhen('');
       })
       .catch((e: Error) => setError(e.message))
       .finally(() => setSaving(false));
@@ -116,6 +154,15 @@ export function FollowUpPanel({ dealId, followUps, users, onLogged }: Props) {
           {open ? 'Cancel' : exhausted ? '+ Log contact' : '+ Log an attempt'}
         </span>
       </div>
+
+      {onCalledBack && (
+        <button type="button" onClick={saving ? undefined : calledBack} disabled={saving}
+          title="Logs that they called you and opens Initial Questions, so you can go straight into it on the call"
+          style={{ display: 'block', width: '100%', marginBottom: 12, padding: '10px 14px', borderRadius: 10, border: '1px solid rgba(var(--rgb-forest), 0.35)', background: 'var(--c-e7f0e8)', color: 'var(--forest)', fontSize: 12.5, fontWeight: 700, fontFamily: 'inherit', cursor: saving ? 'default' : 'pointer', textAlign: 'left' }}>
+          📞 They called back → start Initial Questions
+        </button>
+      )}
+      {!open && error && <div style={{ fontSize: 11.5, fontWeight: 600, color: '#8E2E0A', marginBottom: 8 }}>{error}</div>}
 
       <div style={{ fontSize: 12.5, fontWeight: 700, color: '#14081F', marginBottom: 8 }}>
         {exhausted ? `All ${MAX_FOLLOW_UPS} attempts made` : `Attempt ${attempt} of ${MAX_FOLLOW_UPS}`}
@@ -214,12 +261,18 @@ export function FollowUpPanel({ dealId, followUps, users, onLogged }: Props) {
 
           <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--body)', marginBottom: 6 }}>{direction === 'in' ? 'How did they reach you?' : 'How did you try?'}</div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
-            {METHODS.map((m) => <span key={m} onClick={() => setMethod(m)} style={chip(method === m, 'method')}>{m}</span>)}
+            {METHODS.map((m) => <span key={m} onClick={() => pickMethod(m)} style={chip(method === m, 'method')}>{m}</span>)}
           </div>
 
           <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--body)', marginBottom: 6 }}>What happened?</div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
             {outcomes.map((o) => <span key={o} onClick={() => setOutcome(o)} style={chip(outcome === o, 'outcome')}>{o}</span>)}
+          </div>
+
+          <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--body)', marginBottom: 6 }}>When?</div>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10, flexWrap: 'wrap' }}>
+            <input type="datetime-local" aria-label="When it happened" value={when} max={localNow()} onChange={(e) => setWhen(e.target.value)} style={{ ...inputStyle, width: 'auto' }} />
+            <span style={{ fontSize: 10.5, color: 'var(--muted)' }}>{when ? <span onClick={() => setWhen('')} style={{ cursor: 'pointer', textDecoration: 'underline' }}>Just now instead</span> : 'Leave empty for just now — set it if you’re logging this later.'}</span>
           </div>
 
           <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="Anything worth remembering…" style={{ ...inputStyle, resize: 'vertical', marginBottom: 10 }} />

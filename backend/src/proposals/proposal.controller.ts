@@ -1,4 +1,5 @@
-import { Body, Controller, Get, Post, Put, Query, Req, Res, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Get, Optional, Post, Put, Query, Req, Res, UseInterceptors } from '@nestjs/common';
+import { LetterheadService } from '../settings/letterhead.service';
 import type { Response } from 'express';
 import { ProposalService } from './proposal.service';
 import { Tiers } from '../auth/guards/roles.decorator';
@@ -19,6 +20,7 @@ export class ProposalController {
     private readonly service: ProposalService,
     private readonly google: GoogleService,
     private readonly settings: SettingsService,
+    @Optional() private readonly letterheads?: LetterheadService,
   ) {}
 
   // --- Staff side: preparing and sending the proposal ---
@@ -96,7 +98,9 @@ export class ProposalController {
       amount ? `<p><strong>Proposed contract amount:</strong> ${amount}</p>` : '',
       docHtml || '',
     ].filter(Boolean).join('\n');
-    const html = buildLetterHtml({ brand, title: subject, recipient: dealName, date: new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }), body: bodyWithAmount });
+    const date = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+    const letterhead = await this.letterheads?.render('letter', { title: subject, date });
+    const html = buildLetterHtml({ brand, title: subject, recipient: dealName, date, body: bodyWithAmount, letterhead });
     const filename = safeFilename(subject || 'Document') + '.pdf';
     // A real running footer, not just one written into the HTML flow, so a
     // proposal/agreement that overflows onto another page still carries it.

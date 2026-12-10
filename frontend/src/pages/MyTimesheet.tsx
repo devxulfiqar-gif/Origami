@@ -21,7 +21,7 @@ export function MyTimesheet() {
   }, []);
 
   return (
-    <div style={{ padding: '28px 32px', background: 'var(--panel)', minHeight: '100%' }}>
+    <div style={{ padding: 'clamp(14px, 4vw, 28px) clamp(12px, 4vw, 32px)', background: 'var(--panel)', minHeight: '100%' }}>
       <h1 style={{ fontFamily: BG, fontWeight: 700, fontSize: 24, color: INK, margin: 0 }}>My Timesheet</h1>
       <p style={{ margin: '6px 0 18px', fontSize: 13, color: MUTED }}>
         Log the hours you spend on each project and on internal work, add notes, mark any leave, and submit the week for approval. Approved hours go to payroll.
@@ -34,7 +34,7 @@ export function MyTimesheet() {
         </div>
       )}
       {me && (
-        <div style={{ display: 'grid', gap: 18 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 18 }}>
           <TimesheetEditor employeeId={me.id} weekStart={week} onWeek={setWeek} projects={projects} csiCodes={csiCodes} onChanged={() => setRefresh((n) => n + 1)} />
           <div style={{ maxWidth: 520 }}><RecentTimesheets employeeId={me.id} onPick={setWeek} refreshKey={refresh} /></div>
         </div>

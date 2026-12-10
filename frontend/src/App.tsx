@@ -1,4 +1,5 @@
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { isChunkError, reloadOnce } from './components/chunkError';
 import type { ReactNode } from 'react';
 import { AppShell } from './components/AppShell';
 import { isSiteSuper } from './data/siteSuper';
@@ -13,9 +14,14 @@ import { BusyWhileMounted, PageSkeleton, TopProgress } from './components/Skelet
  * the app shell and the page you land on load first, the rest when needed.
  */
 function page<T extends Record<string, unknown>>(load: () => Promise<T>, name: keyof T & string) {
-  return lazy(() => load().then((m) => ({ default: m[name] as unknown as ComponentType<any> })));
+  // A page file missing after a deploy: reload once to pick up the new build.
+  return lazy(() => load().then((m) => ({ default: m[name] as unknown as ComponentType<any> }), (err) => {
+    if (isChunkError(err) && reloadOnce()) return new Promise<never>(() => {});
+    throw err;
+  }));
 }
 const Approvals = page(() => import('./pages/Approvals'), 'Approvals');
+const MyWork = page(() => import('./pages/MyWork'), 'MyWork');
 const MyTimesheet = page(() => import('./pages/MyTimesheet'), 'MyTimesheet');
 const ClientUpload = page(() => import('./pages/ClientUpload'), 'ClientUpload');
 const RfisPage = page(() => import('./pages/Rfis'), 'RfisPage');
@@ -124,7 +130,8 @@ export default function App() {
       {/* Public on purpose — the text settings link at the foot of every text (Nov 13). */}
       <Route path="/texts" element={<TextPrefs />} />
       {/* Public on purpose — a sub fills in their prequalification from our private link (Nov 13). */}
-      <Route path="/prequal" element={<PrequalForm />} />
+      {/* Dec 10: staff opening /prequal without a link token go to the consultant matrix (the two shared one address). */}
+      <Route path="/prequal" element={new URLSearchParams(window.location.search).get('token') ? <PrequalForm /> : <Navigate to="/consultant_prequal" replace />} />
       {/* Public on purpose — a sub prices a bid package from the emailed link, no account (K10). */}
       <Route path="/bid" element={<SubBid />} />
       <Route path="/sign-contract" element={<SignContract />} />
@@ -160,7 +167,7 @@ export default function App() {
         {/* All Files: the same Drive-backed file browser, opened on every project; its own (limited) permission. */}
         <Route path="/allfiles" element={<FileRoom />} />
         <Route path="/my-program" element={<MyProjectProgram />} />
-        <Route path="/prequal" element={<ConsultantMatrix />} />
+        <Route path="/consultant_prequal" element={<ConsultantMatrix />} />
         <Route path="/manpower_con" element={<Manpower />} />
         <Route path="/manpower_build" element={<Manpower />} />
         <Route path="/help" element={<Help />} />
@@ -179,6 +186,7 @@ export default function App() {
         <Route path="/observations" element={<Observations />} />
         <Route path="/daily_reports" element={<DailyReports />} />
         <Route path="/approvals" element={<Approvals />} />
+        <Route path="/my-work" element={<MyWork />} />
         <Route path="/actions_design" element={<SpecialActions key="design" phase="design" />} />
         <Route path="/actions_con" element={<SpecialActions key="construction" phase="construction" />} />
         <Route path="/progress_photos" element={<ProgressPhotos />} />

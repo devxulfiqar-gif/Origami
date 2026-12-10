@@ -18,6 +18,7 @@ import { EmployeeShiftPanel } from './Shifts';
 import { EmployeeAssetsPanel } from './Assets';
 import { EmployeeHousingCard } from './Accommodation';
 import { EmployeeTransportCard } from './Transport';
+import { useUrlState } from './useUrlState';
 
 const BG = 'var(--font-display)';
 const INK = 'var(--ink)';
@@ -272,8 +273,8 @@ export function EmployeeDirectory(props: DirectoryProps) {
   const { employees, trades, projects, assignments, contractors, reload, canManage, openId, onOpen, startAdding } = props;
   const [adding, setAdding] = useState(!!startAdding && canManage);
   useEffect(() => { if (startAdding && canManage) setAdding(true); }, [startAdding, canManage]);
-  const [query, setQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
+  const [query, setQuery] = useUrlState('q');
+  const [statusFilter, setStatusFilter] = useUrlState('status');
   const [typeFilter, setTypeFilter] = useState('');
   const [tradeFilter, setTradeFilter] = useState('');
   const [workforce, setWorkforce] = useState<'' | 'staff' | 'contractor'>('');
@@ -335,7 +336,7 @@ export function EmployeeDirectory(props: DirectoryProps) {
         </select>
         <span style={{ fontSize: 12, color: MUTED }}>{employees.length} people · {activeCount} active · {deployment.size} deployed</span>
         <div style={{ flex: 1 }} />
-        {canManage && <div onClick={() => setAdding(true)} style={btn(true)}>+ Add employee</div>}
+        {canManage && <button type="button" onClick={() => setAdding(true)} style={btn(true)}>+ Add employee</button>}
       </div>
 
       <div style={{ background: 'var(--surface)', border: '1px solid ' + LINE, borderRadius: 'var(--r-14)', overflow: 'hidden' }}>
@@ -426,8 +427,8 @@ export function AddEmployeeDrawer({ employees, trades, contractors, defaults, ti
           ))}
         </div>
         <div style={{ padding: '14px 22px', borderTop: '1px solid rgba(var(--rgb-shade), 0.06)', display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-          <div onClick={onClose} style={btn()}>Cancel</div>
-          <div onClick={saving ? undefined : create} style={{ ...btn(true), opacity: saving ? 0.6 : 1 }}>{saving ? 'Adding…' : 'Add employee'}</div>
+          <button type="button" onClick={onClose} style={btn()}>Cancel</button>
+          <button type="button" onClick={saving ? undefined : create} style={{ ...btn(true), opacity: saving ? 0.6 : 1 }}>{saving ? 'Adding…' : 'Add employee'}</button>
         </div>
       </div>
     </div>
@@ -518,7 +519,7 @@ function EmployeeProfile(props: DirectoryProps & { employee: Employee; onBack: (
             ))}
           </div>
         </div>
-        {canManage && <div onClick={remove} style={{ ...btn(), color: '#8E2E0A' }}>Delete</div>}
+        {canManage && <button type="button" onClick={remove} style={{ ...btn(), color: '#8E2E0A' }}>Delete</button>}
       </div>
 
       <div style={{ display: 'flex', gap: 4, borderBottom: '1px solid ' + LINE, marginBottom: 16, overflowX: 'auto' }}>
@@ -654,7 +655,7 @@ function EditableSections({ sectionKeys, employee, employees, trades, contractor
       ))}
       {canManage && (
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'flex-end' }}>
-          {auto.state === 'dirty' && <div onClick={() => setDraft(employee)} style={btn()}>Discard</div>}
+          {auto.state === 'dirty' && <button type="button" onClick={() => setDraft(employee)} style={btn()}>Discard</button>}
           <SaveBar auto={auto} blocked={nameMissing ? 'Full name is required' : undefined} />
         </div>
       )}
@@ -718,7 +719,7 @@ function RecordsPanel({ kind, employeeId, records, canManage, onChanged }: {
         </select>
         <span style={{ fontSize: 12, color: MUTED }}>{records.length} {L.many}</span>
         <div style={{ flex: 1 }} />
-        {canManage && <div onClick={add} style={btn(true)}>+ Add {L.one}</div>}
+        {canManage && <button type="button" onClick={add} style={btn(true)}>+ Add {L.one}</button>}
       </div>
 
       <div style={{ background: 'var(--surface)', border: '1px solid ' + LINE, borderRadius: 'var(--r-14)', overflow: 'hidden' }}>

@@ -1,3 +1,4 @@
+import { LetterheadService } from '../settings/letterhead.service';
 import { deliveryLines, deliveryRows } from './delivery-lines';
 import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -168,7 +169,8 @@ export function weeklyCsv(projectName: string, w: WeeklyReport) {
 }
 
 /** The week as HTML, for the PDF. */
-export function weeklyHtml(projectName: string, company: string, w: WeeklyReport) {
+/** `letterhead`: Dec 10, the one chosen for reports (Settings → Letterheads). */
+export function weeklyHtml(projectName: string, company: string, w: WeeklyReport, letterhead?: { header: string; footer: string }) {
   const e = escapeHtml;
   const cell = 'padding:5px 7px;border-bottom:1px solid #E6E9E4;font-size:9.5pt;vertical-align:top;';
   const head = 'padding:5px 7px;border-bottom:2px solid #173326;font-size:8.5pt;text-transform:uppercase;letter-spacing:.04em;color:#43514D;text-align:left;';
@@ -176,7 +178,7 @@ export function weeklyHtml(projectName: string, company: string, w: WeeklyReport
   const h2 = (t: string) => `<h2 style="font-size:12pt;margin:14px 0 4px;">${e(t)}</h2>`;
   const t = w.totals;
   return `<!doctype html><html><head><meta charset="utf-8"></head><body style="font-family:Arial,Helvetica,sans-serif;color:#0B1A12;">
-    <div style="font-size:9pt;color:#7E9B93;text-transform:uppercase;letter-spacing:.08em;">${e(company)} · Weekly report</div>
+    ${letterhead ? letterhead.header : ''}<div style="font-size:9pt;color:#7E9B93;text-transform:uppercase;letter-spacing:.08em;">${letterhead ? '' : `${e(company)} · `}Weekly report</div>
     <h1 style="font-size:18pt;margin:4px 0 2px;">${e(projectName)}</h1>
     <div style="font-size:11pt;color:#43514D;margin-bottom:12px;">Week of ${e(dayName(w.weekStart))} – ${e(dayName(w.weekEnd))} · ${t.daysWorked} day${t.daysWorked === 1 ? '' : 's'} worked · ${t.hours} crew hours${t.daysNoWork ? ` · ${t.daysNoWork} no-work day${t.daysNoWork === 1 ? '' : 's'}` : ''}${t.daysMissing ? ` · <b style="color:#8E2E0A;">${t.daysMissing} weekday${t.daysMissing === 1 ? '' : 's'} with no report</b>` : ''}</div>
     ${table(['Day', 'Status', 'Crew', 'Hours', 'Superintendent'], w.days.map((d) => [dayName(d.date), d.status === 'missing' ? 'No report' : d.worked === 'no' ? `No work — ${d.reason || '—'}${d.auto ? ' (automatic)' : ''}` : d.status, d.crew || '', d.hours || '', d.supervisor]))}
@@ -188,6 +190,7 @@ export function weeklyHtml(projectName: string, company: string, w: WeeklyReport
     ${w.deliveries.length ? h2('Deliveries') + table(['Date', 'Supplier', 'PO / ticket', 'Items', 'Qty', 'Condition'], w.deliveries.map((d) => [dayName(d.date), d.supplier, d.poRef, d.items, d.qty, d.condition])) : ''}
     ${w.equipment.length ? h2('Equipment') + table(['Equipment', 'Owned / rented', 'Days', 'Hours used', 'Hours idle'], [...w.equipment.map((m) => [m.name, m.ownership, m.days, m.hoursUsed, m.hoursIdle]), ['Total', '', '', t.equipmentHours, t.equipmentIdle]]) : ''}
     ${w.notes.length ? h2('Notes') + table(['Date', 'Note'], w.notes.map((n) => [dayName(n.date), n.text])) : ''}
+    ${letterhead ? letterhead.footer : ''}
   </body></html>`;
 }
 
@@ -203,6 +206,7 @@ export class WeeklyReportService {
     private readonly google: GoogleService,
     private readonly settings: SettingsService,
     @Optional() private readonly fileRoom?: FileRoomService,
+    @Optional() private readonly letterheads?: LetterheadService,
   ) {}
 
   /** The company time zone (Settings -> reminders), for "this week" and "as of". */
@@ -236,7 +240,7 @@ export class WeeklyReportService {
     const w = await this.week(projectId, anyDay, span);
     const brand = await loadEmailBrand(this.settings);
     const base = `Weekly report ${w.weekStart} - ${project.name}`.replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 120);
-    const pdf = await this.google.htmlToPdf(weeklyHtml(project.name, brand.companyName, w), base, undefined, true);
+    const pdf = await this.google.htmlToPdf(weeklyHtml(project.name, brand.companyName, w, await this.letterheads?.render('report', { title: 'Weekly report', project: project.name, date: `${dayName(w.weekStart)} – ${dayName(w.weekEnd)}` })), base, undefined, true);
     const [saved] = await this.fileRoom.upload(projectId, WEEKLY_FOLDER, [{ originalname: `${base}.pdf`, mimetype: 'application/pdf', size: pdf.length, buffer: pdf }], { id: actor.id || '', name: actor.name } as any);
     return { saved: true, fileId: saved?.id || null, name: `${base}.pdf`, folder: WEEKLY_FOLDER, weekStart: w.weekStart };
   }
@@ -263,7 +267,7 @@ export class WeeklyReportService {
     const brand = await loadEmailBrand(this.settings);
     const base = `Weekly report ${w.weekStart} - ${project.name}`.replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 120);
     const attachments: { filename: string; mimeType: string; content: Buffer }[] = [];
-    try { attachments.push({ filename: `${base}.pdf`, mimeType: 'application/pdf', content: await this.google.htmlToPdf(weeklyHtml(project.name, brand.companyName, w), base, undefined, true) }); } catch { /* the Excel still goes */ }
+    try { attachments.push({ filename: `${base}.pdf`, mimeType: 'application/pdf', content: await this.google.htmlToPdf(weeklyHtml(project.name, brand.companyName, w, await this.letterheads?.render('report', { title: 'Weekly report', project: project.name, date: `${dayName(w.weekStart)} – ${dayName(w.weekEnd)}` })), base, undefined, true) }); } catch { /* the Excel still goes */ }
     const csv = weeklyCsv(project.name, w);
     try { attachments.push({ filename: `${base}.xlsx`, mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', content: await this.google.csvToXlsx(csv, base) }); }
     catch { attachments.push({ filename: `${base}.csv`, mimeType: 'text/csv', content: Buffer.from('﻿' + csv, 'utf8') }); }

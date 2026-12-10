@@ -1,3 +1,4 @@
+import { LetterheadService } from '../settings/letterhead.service';
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
@@ -40,6 +41,7 @@ export class ClientApprovalsService {
     @Optional() private readonly fin?: FinancialsService,
     @Optional() private readonly changeOrders?: ChangeOrdersService,
     @Optional() private readonly fileRoom?: FileRoomService,
+    @Optional() private readonly letterheads?: LetterheadService,
   ) {}
 
   private async project(id: number) {
@@ -192,7 +194,7 @@ export class ClientApprovalsService {
       const project = await this.project(r.projectId);
       const brand = await loadEmailBrand(this.settings);
       const base = `${r.number} ${r.title} (signed)`.replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 120);
-      const pdf = await this.google.htmlToPdf(bundleHtml(r, project.name, brand.companyName), base);
+      const pdf = await this.google.htmlToPdf(bundleHtml(r, project.name, brand.companyName, await this.letterheads?.render('report', { title: r.title, number: r.number, project: project.name })), base);
       const [saved] = await this.fileRoom.upload(r.projectId, ['Approvals'], [{ originalname: `${base}.pdf`, mimetype: 'application/pdf', size: pdf.length, buffer: pdf }], { id: '', name: 'Origami' } as any);
       if (saved?.id) { r.signedFileId = saved.id; await this.repo.save(r); }
     }

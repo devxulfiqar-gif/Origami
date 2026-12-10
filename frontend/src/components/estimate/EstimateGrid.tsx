@@ -830,13 +830,13 @@ function BelowTheLine({ head, sheet, result, editable: canEditAll, see, explain,
         </h3>
         <div style={{ overflowX: 'auto' }}>
           <table className="eg-gr">
-            <thead><tr><th className="gr-num" style={{ width: 40 }}>#</th><th style={{ minWidth: 170 }}>General requirement</th><th style={{ width: 104 }}>In / out</th><th style={{ width: 92, textAlign: 'right' }}>Base</th><th className="gr-unit" style={{ width: 84 }}>Unit</th><th style={{ width: 56, textAlign: 'right' }}>Qty</th><th style={{ width: 112, textAlign: 'right' }}>Cost<Info text={`${FORMULAS.F9.label} = ${FORMULAS.F9.text}`} onTip={onTip} /></th>{editable && <th style={{ width: 28 }} />}</tr></thead>
+            <thead><tr><th className="gr-num" style={{ width: 40 }}>#</th><th style={{ minWidth: 170 }}>General requirement</th><th style={{ width: 64 }}>In / out</th><th style={{ width: 92, textAlign: 'right' }}>Base</th><th className="gr-unit" style={{ width: 84 }}>Unit</th><th style={{ width: 56, textAlign: 'right' }}>Qty</th><th style={{ width: 112, textAlign: 'right' }}>Cost<Info text={`${FORMULAS.F9.label} = ${FORMULAS.F9.text}`} onTip={onTip} /></th>{editable && <th style={{ width: 28 }} />}</tr></thead>
             <tbody>
               {sheet.gr.map((g, i) => (
                 <tr key={g.id} className={g.included ? '' : 'is-out'}>
                   <td className="gr-num" style={{ color: 'var(--muted)' }}>{`${sheet.scopes.length + 1}.${String(i + 1).padStart(2, '0')}`}</td>
                   <td><input aria-label="General requirement" disabled={!editable} defaultValue={g.title} key={`t-${g.id}-${g.title}`} onBlur={(e) => e.target.value !== g.title && updateGr(g.id, { title: e.target.value })} /></td>
-                  <td><select aria-label="Included" disabled={!editable} value={g.included ? 'in' : 'out'} onChange={(e) => updateGr(g.id, { included: e.target.value === 'in' })}><option value="in">Included</option><option value="out">Excluded</option></select></td>
+                  <td><select aria-label="Included" disabled={!editable} value={g.included ? 'in' : 'out'} onChange={(e) => updateGr(g.id, { included: e.target.value === 'in' })}><option value="in">In</option><option value="out">Out</option></select></td>
                   <td><input aria-label="Base amount" className="is-num" disabled={!editable} inputMode="decimal" defaultValue={g.base || ''} key={`b-${g.id}-${g.base}`} placeholder="0" onBlur={(e) => { const n = num(e.target.value) ?? 0; if (Number.isFinite(n) && n >= 0 && n !== g.base) updateGr(g.id, { base: n }); }} /></td>
                   <td className="gr-unit"><input aria-label="Unit" disabled={!editable} list="eg-units" defaultValue={g.unit} key={`u-${g.id}-${g.unit}`} onBlur={(e) => e.target.value !== g.unit && updateGr(g.id, { unit: e.target.value || 'LS' })} /></td>
                   <td><input aria-label="Quantity" className="is-num" disabled={!editable} inputMode="decimal" defaultValue={g.qty} key={`q-${g.id}-${g.qty}`} onBlur={(e) => { const n = num(e.target.value) ?? 0; if (Number.isFinite(n) && n >= 0 && n !== g.qty) updateGr(g.id, { qty: n }); }} /></td>

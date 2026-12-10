@@ -50,11 +50,14 @@ export function RfiReport({ projectId, projectName, onClose }: { projectId: numb
         .rfi-page h1 { font-size: 22px; margin: 2px 0 6px; } .rfi-page h2 { font-size: 18px; margin: 0 0 4px; }
         .rfi-k { font-size: 10px; font-weight: 700; color: #5C6B65; text-transform: uppercase; letter-spacing: .08em; margin: 14px 0 4px; }
         .rfi-toc a { color: inherit; text-decoration: none; } .rfi-toc a:hover { text-decoration: underline; }
-        .rfi-photo { width: 160px; height: 120px; object-fit: cover; border-radius: 6px; border: 1px solid #DDE3E0; cursor: zoom-in; }
+        .rfi-photo { width: 160px; height: 120px; object-fit: contain; background: #F4F6F5; border-radius: 6px; border: 1px solid #DDE3E0; cursor: zoom-in; }
+        .rfi-draw { display: flex; gap: 8px; align-items: baseline; font-size: 12.5px; padding: 3px 0; } .rfi-draw a { color: #1F5F52; text-decoration: underline; }
         @media (max-width: 600px) { .rfi-page { padding: 20px 16px; border-radius: 0; } .rfi-photo { width: 120px; height: 90px; } }
         @media print {
-          body * { visibility: hidden; } .rfi-report-wrap, .rfi-report-wrap * { visibility: visible; }
-          .rfi-report-wrap { position: absolute; inset: 0; background: none; overflow: visible; }
+          /* Dec 10: the app behind is taken out of the layout (hidden, it still made blank pages). */
+          body > *:not(.rfi-report-wrap) { display: none !important; }
+          .rfi-report-wrap { position: static; inset: auto; background: none; overflow: visible; }
+          .rfi-page:last-of-type { page-break-after: auto; break-after: auto; }
           .rfi-bar, .rfi-big { display: none !important; }
           .rfi-page { box-shadow: none; margin: 0; width: 100%; page-break-after: always; break-after: page; }
         }
@@ -96,6 +99,19 @@ export function RfiReport({ projectId, projectName, onClose }: { projectId: numb
                 </div>
                 <div className="rfi-k">Location</div>
                 <div style={{ fontSize: 13 }}>{where || '—'}</div>
+                {/* Dec 10: the markups this RFI came from -- each opens at its spot; the RFI PDF has them drawn in and cropped. */}
+                {(r.drawings || []).some((d) => d.fileId) && (
+                  <>
+                    <div className="rfi-k">On the drawings</div>
+                    {(r.drawings || []).filter((d) => d.fileId).map((d, j) => (
+                      <div key={j} className="rfi-draw">
+                        <b>{j + 1}.</b>
+                        <a href={`/planroom?file=${encodeURIComponent(d.fileId)}${d.markupId ? `&markup=${encodeURIComponent(d.markupId)}` : ''}`} target="_blank" rel="noopener noreferrer">{d.name}{d.page ? ` · p. ${d.page}` : ''}</a>
+                      </div>
+                    ))}
+                    <div className="rfi-draw"><a href={api.rfis.pdfUrl(r.id)} target="_blank" rel="noopener noreferrer">The drawings marked up and cropped — open {r.number} as a PDF</a></div>
+                  </>
+                )}
                 <div className="rfi-k">Question</div>
                 <div style={{ fontSize: 13, whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>{r.question || '—'}</div>
                 {r.suggestion && <><div className="rfi-k">Suggested answer</div><div style={{ fontSize: 13, whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>{r.suggestion}</div></>}
@@ -123,7 +139,7 @@ export function RfiReport({ projectId, projectName, onClose }: { projectId: numb
 
       {big && (
         <div className="rfi-big" role="dialog" aria-label={big.a.name} onClick={() => setBig(null)} style={{ position: 'fixed', inset: 0, zIndex: 3, background: 'rgba(0,0,0,.85)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 16, cursor: 'zoom-out' }}>
-          <img src={attachmentUrl('rfis', big.rfi, big.a.id)} alt={big.a.name} style={{ maxWidth: '100%', maxHeight: 'calc(100% - 40px)', objectFit: 'contain', borderRadius: 4 }} />
+          <img src={attachmentUrl('rfis', big.rfi, big.a.id, /\.heic$/i.test(big.a.name || '') || /heic/i.test(big.a.mimeType || ''))} alt={big.a.name} style={{ maxWidth: '100%', maxHeight: 'calc(100% - 40px)', objectFit: 'contain', borderRadius: 4 }} />
           <div style={{ color: '#fff', fontSize: 12.5, marginTop: 10 }}>{big.a.name} — click anywhere to close</div>
         </div>
       )}

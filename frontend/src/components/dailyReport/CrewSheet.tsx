@@ -1,5 +1,6 @@
 import { useRef, useState, type CSSProperties } from 'react';
 import { CARRIED, INK, LINE, MUTED, ACCENT } from './ReportBits';
+import { useWindowWidth } from '../../useWindowWidth';
 
 export interface Entry { employeeId: string; csiCodeId?: string; hours?: number; taskDetail?: string; taskStatus?: string; team?: string }
 export interface Emp { id: string; name: string; workerId?: string; tradeId?: string; trade?: string; designation?: string; employmentStatus?: string; status?: string }
@@ -30,6 +31,7 @@ const cellInput: CSSProperties = {
   boxSizing: 'border-box', height: 30, borderRadius: 7, border: '1px solid rgba(var(--rgb-shade), .12)', padding: '0 8px',
   fontSize: 12.5, fontFamily: 'inherit', background: 'var(--surface)', color: INK, outline: 'none', width: '100%', minWidth: 0,
 };
+const PH_LABEL: CSSProperties = { fontSize: 11, fontWeight: 700, color: MUTED, textTransform: 'uppercase', letterSpacing: '.06em', minWidth: 44 };
 const pill = (on: boolean): CSSProperties => ({
   padding: '7px 14px', borderRadius: 999, fontSize: 12.5, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap', fontFamily: 'inherit',
   border: '1px solid ' + (on ? ACCENT : 'rgba(var(--rgb-shade), .12)'), background: on ? ACCENT : 'var(--surface)', color: on ? 'white' : 'var(--body)',
@@ -49,6 +51,7 @@ export function CrewSheet({ employees, codes, onSite, crew, crewOnly, entries, s
   crew?: Set<string> | null;
   setEntries: (fn: (e: Entry[]) => Entry[]) => void; editable: boolean; carried?: (e: Entry) => boolean;
 }) {
+  const ph = useWindowWidth() < 600;
   const [query, setQuery] = useState('');
   const [adding, setAdding] = useState(false);
   const [pickQ, setPickQ] = useState('');
@@ -89,6 +92,9 @@ export function CrewSheet({ employees, codes, onSite, crew, crewOnly, entries, s
     if (next) { ev.preventDefault(); next.focus(); if (next instanceof HTMLInputElement) next.select(); }
   };
 
+  // Dec 10: on a phone each worker is a card (name, hours, code, task, team, work done stacked),
+  // not a 1,190px row, and the buttons are bigger to tap.
+  const btnS = (on: boolean, disabled?: boolean): CSSProperties => (ph ? { ...cellBtn(on, disabled), height: 36, minWidth: 40, borderRadius: 10 } : cellBtn(on, disabled));
   const row = (emp: Emp | undefined, id: string, i: number) => {
     const e = entryOf(id);
     const on = !!e;
@@ -96,7 +102,7 @@ export function CrewSheet({ employees, codes, onSite, crew, crewOnly, entries, s
     const hl = on && !!carried?.(e!);
     return (
       <div key={id} title={hl ? 'Carried over from the previous report — not changed yet' : undefined}
-        style={{ display: 'grid', gridTemplateColumns: COLS, gap: 10, alignItems: 'center', padding: '8px 14px', borderTop: '1px solid ' + LINE, minWidth: 1190,
+        style={{ display: 'grid', gridTemplateColumns: ph ? 'minmax(0, 1fr)' : COLS, gap: ph ? 8 : 10, alignItems: 'center', padding: ph ? '12px 14px' : '8px 14px', borderTop: '1px solid ' + LINE, minWidth: ph ? 0 : 1190,
           background: on ? (e!.csiCodeId ? '#F6FAF6' : '#FFF9E6') : 'var(--surface)', ...(hl ? { ...CARRIED, borderRadius: 0, boxShadow: 'inset 3px 0 0 rgba(245, 196, 67, 1)' } : {}) }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
           <span style={{ width: 8, height: 8, borderRadius: 999, flex: 'none', background: on ? '#2E8B57' : 'transparent', border: on ? 'none' : '1.5px solid rgba(var(--rgb-shade), .18)' }} />
@@ -107,23 +113,25 @@ export function CrewSheet({ employees, codes, onSite, crew, crewOnly, entries, s
             {!!onSite.get(id) && <div style={{ fontSize: 10.5, fontWeight: 700, color: MUTED }}>Deployment {onSite.get(id)}</div>}
           </div>
         </div>
-        <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+        <div style={{ display: 'flex', gap: ph ? 6 : 4, alignItems: 'center', flexWrap: ph ? 'wrap' : undefined }}>
           <input data-cell={`h-${i}`} type="number" min={0} max={24} step={0.5} disabled={!editable} value={on ? e!.hours ?? '' : ''} placeholder="0"
             onChange={(ev) => setHours(id, parseHours(ev.target.value))} onKeyDown={(ev) => move(ev, 'h', i)}
             style={{ ...cellInput, width: 52, textAlign: 'center', fontWeight: 700, fontVariantNumeric: 'tabular-nums' }} aria-label={`Hours for ${emp?.name || id}`} />
-          {QUICK_HOURS.map((h) => <button key={h} type="button" disabled={!editable} onClick={() => setHours(id, on && Number(e!.hours) === h ? undefined : h)} style={cellBtn(on && Number(e!.hours) === h, !editable)}>{h}</button>)}
-          {on && editable && <button type="button" title="Remove from today’s report" aria-label="Remove from today" onClick={() => remove(id)} style={{ ...cellBtn(false), color: '#8E2E0A', minWidth: 26, padding: '0 8px' }}>× Remove</button>}
+          {QUICK_HOURS.map((h) => <button key={h} type="button" disabled={!editable} onClick={() => setHours(id, on && Number(e!.hours) === h ? undefined : h)} style={btnS(on && Number(e!.hours) === h, !editable)}>{h}</button>)}
+          {on && editable && <button type="button" title="Remove from today’s report" aria-label="Remove from today" onClick={() => remove(id)} style={{ ...btnS(false), color: '#8E2E0A', minWidth: 26, padding: '0 8px' }}>× Remove</button>}
         </div>
         <select data-cell={`c-${i}`} disabled={!editable} value={e?.csiCodeId || ''} onChange={(ev) => patch(id, { csiCodeId: ev.target.value })} onKeyDown={(ev) => move(ev, 'c', i)}
           title={code ? `${code.code} — ${code.division}` : ''} style={{ ...cellInput, borderColor: on && !e!.csiCodeId ? '#D9B650' : 'rgba(var(--rgb-shade), .12)', color: code ? INK : MUTED }}>
           <option value="">{on ? 'Pick a code…' : '—'}</option>
           {codes.map((c) => <option key={c.id} value={c.id}>{c.code} — {c.division}</option>)}
         </select>
-        <div style={{ display: 'flex', gap: 3 }}>
-          {STATUSES.map(([k, l]) => <button key={k} type="button" disabled={!editable || !on} onClick={() => patch(id, { taskStatus: k })} style={cellBtn(on && (e!.taskStatus || 'continued') === k, !editable || !on)}>{l}</button>)}
+        <div style={{ display: 'flex', gap: ph ? 6 : 3, flexWrap: ph ? 'wrap' : undefined, alignItems: 'center' }}>
+          {ph && <span style={PH_LABEL}>Task</span>}
+          {STATUSES.map(([k, l]) => <button key={k} type="button" disabled={!editable || !on} onClick={() => patch(id, { taskStatus: k })} style={btnS(on && (e!.taskStatus || 'continued') === k, !editable || !on)}>{l}</button>)}
         </div>
-        <div style={{ display: 'flex', gap: 3 }}>
-          {TEAMS.map((t) => <button key={t} type="button" disabled={!editable || !on} onClick={() => patch(id, { team: e?.team === t ? '' : t })} style={cellBtn(on && e!.team === t, !editable || !on)}>{t}</button>)}
+        <div style={{ display: 'flex', gap: ph ? 6 : 3, flexWrap: ph ? 'wrap' : undefined, alignItems: 'center' }}>
+          {ph && <span style={PH_LABEL}>Team</span>}
+          {TEAMS.map((t) => <button key={t} type="button" disabled={!editable || !on} onClick={() => patch(id, { team: e?.team === t ? '' : t })} style={btnS(on && e!.team === t, !editable || !on)}>{t}</button>)}
         </div>
         <input data-cell={`w-${i}`} disabled={!editable} value={e?.taskDetail || ''} placeholder={on ? 'What they worked on' : ''}
           onChange={(ev) => (on || ev.target.value ? patch(id, { taskDetail: ev.target.value }) : undefined)} onKeyDown={(ev) => move(ev, 'w', i)} style={cellInput} />
@@ -200,9 +208,9 @@ export function CrewSheet({ employees, codes, onSite, crew, crewOnly, entries, s
       )}
       <div style={{ border: '1px solid ' + LINE, borderRadius: 'var(--r-12)', overflow: 'hidden' }}>
         <div ref={sheetRef} style={{ overflowX: 'auto' }}>
-          <div style={{ display: 'grid', gridTemplateColumns: COLS, gap: 10, padding: '10px 14px', background: 'var(--panel)', fontSize: 10.5, fontWeight: 700, color: MUTED, textTransform: 'uppercase', letterSpacing: '.07em', minWidth: 1190 }}>
+          {!ph && <div style={{ display: 'grid', gridTemplateColumns: COLS, gap: 10, padding: '10px 14px', background: 'var(--panel)', fontSize: 10.5, fontWeight: 700, color: MUTED, textTransform: 'uppercase', letterSpacing: '.07em', minWidth: 1190 }}>
             <span>Worker</span><span>Hours</span><span>Cost code</span><span>Task</span><span>Team</span><span>Work done</span>
-          </div>
+          </div>}
           {rows.map((emp, i) => row(emp, emp.id, i))}
           {orphans.map((e, k) => row(undefined, e.employeeId, rows.length + k))}
           {!rows.length && !orphans.length && (

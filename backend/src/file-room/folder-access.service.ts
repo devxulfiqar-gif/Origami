@@ -1,12 +1,13 @@
 import { fileAccessOk } from './folder-access';
-import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import type { SessionClaims } from '../auth/crypto.util';
 import { ProjectAccessService } from '../auth/project-access.service';
-import { FileRoomFolderAccessEntity, PersonEntity } from '../database/entities';
+import { FileRoomFolderAccessEntity, PersonEntity, UserEntity } from '../database/entities';
+import { PORTAL_ROLE } from '../auth/guards/roles.decorator';
 import { newId } from '../manpower/workforce.util';
-import { folderOpen, type FolderRule, type Viewer } from './folder-access';
+import { fileBlock, folderOpen, type FolderRule, type Viewer } from './folder-access';
 
 const AUDIENCES = ['everyone', 'internal', 'picked'];
 
@@ -17,6 +18,7 @@ export class FolderAccessService {
     @InjectRepository(FileRoomFolderAccessEntity) private readonly rules: Repository<FileRoomFolderAccessEntity>,
     @InjectRepository(PersonEntity) private readonly people: Repository<PersonEntity>,
     private readonly access: ProjectAccessService,
+    @Optional() @InjectRepository(UserEntity) private readonly users?: Repository<UserEntity>,
   ) {}
 
   private cache: { at: number; rows: FolderRule[] } | null = null;
@@ -90,5 +92,26 @@ export class FolderAccessService {
     Object.assign(row, { path, audience, people, updatedAt: new Date().toISOString(), updatedBy: actor.name });
     await this.rules.save(row);
     return { projectId, path, audience, people };
+  }
+
+  /**
+   * Dec 10 (HOM Café, External Superintendent): every active account, and
+   * whether it can see this file -- with what's in the way when it can't.
+   */
+  async whoCanSee(file: { projectId: number; folderPath?: string[] | null; access?: string | null }) {
+    const [users, people, rules] = await Promise.all([this.users?.find() ?? [], this.people.find({ select: { id: true, userId: true, email: true, company: true } as any }), this.all()]);
+    const out: { id: string; name: string; email: string; roleKey: string; tier: string; ok: boolean; reason: string | null }[] = [];
+    for (const u of users) {
+      if (u.status === 'suspended' || u.roleKey === PORTAL_ROLE) continue;
+      const claims = { sub: u.id, email: u.email, name: u.name, roleKey: u.roleKey, tier: u.tier } as SessionClaims;
+      const email = String(u.email || '').trim().toLowerCase();
+      const mine = people.filter((p) => (p.userId && p.userId === u.id) || (!!email && String(p.email || '').trim().toLowerCase() === email));
+      const v: Viewer = { sub: u.id, roleKey: u.roleKey, tier: u.tier, staff: this.access.isStaff(claims), companies: mine.map((p) => String(p.company || '').trim().toLowerCase()).filter(Boolean), manager: await this.isManager(claims) };
+      let reason: string | null = null;
+      if (v.staff && !(await this.access.canView(claims, 'planroom', 'allfiles', 'projects', 'pm', 'design'))) reason = 'Their role doesn’t include the File Room.';
+      else reason = fileBlock(v, await this.access.canSee(claims, file.projectId), rules, file);
+      out.push({ id: u.id, name: u.name, email: u.email, roleKey: u.roleKey, tier: u.tier, ok: !reason, reason });
+    }
+    return out.sort((a, b) => Number(a.tier === 'internal') - Number(b.tier === 'internal') || a.name.localeCompare(b.name));
   }
 }

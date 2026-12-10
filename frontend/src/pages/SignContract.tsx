@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { api } from '../api';
 import { ContractSigner } from '../components/ContractSigner';
 import type { ContractSigningView } from '../data/contracts';
+import { PublicFrame, LinkProblem } from '../components/PublicFrame';
 import { Skeleton } from '../components/Skeleton';
 
 const BG = 'var(--font-display)';
@@ -27,16 +28,9 @@ export function SignContract() {
     api.contracts.public.get(token).then(setDoc).catch((e: Error) => setError(e.message)).finally(() => setLoading(false));
   }, [token]);
 
-  const shell = (children: React.ReactNode) => (
-    <div style={{ minHeight: '100vh', background: 'var(--panel)', padding: '24px 16px', boxSizing: 'border-box' }}>
-      <div style={{ maxWidth: 820, margin: '0 auto' }}>
-        <div style={{ fontFamily: BG, fontWeight: 800, fontSize: 18, color: 'var(--forest)', marginBottom: 18 }}>Origami Design + Build</div>
-        {children}
-      </div>
-    </div>
-  );
+  const shell = (children: React.ReactNode) => <PublicFrame width={820}>{children}</PublicFrame>;
   if (loading) return shell(<Skeleton label="Loading…" />);
-  if (!doc) return shell(<div role="alert" style={{ fontSize: 13.5, color: '#8E2E0A', fontWeight: 600 }}>{error || 'This contract could not be found.'}</div>);
+  if (!doc) return shell(<LinkProblem message={error || 'This contract could not be found.'} />);
 
   const attachments = doc.attachments.length > 0 && (
     <div style={{ padding: '12px 14px', borderRadius: 10, background: 'var(--panel)' }}>

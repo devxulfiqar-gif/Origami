@@ -55,6 +55,19 @@ export function DashboardOverview(p: OverviewProps) {
     mq.addEventListener?.('change', on);
     return () => mq.removeEventListener?.('change', on);
   }, []);
+  // Dec 10 UI review: on a phone the page ran to ~3,800px -- the attention
+  // list showed every item and the week squeezed tasks to "Foll…".
+  const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.('(max-width: 700px)').matches);
+  useEffect(() => {
+    const mq = window.matchMedia?.('(max-width: 700px)');
+    if (!mq) return;
+    const on = () => setNarrow(mq.matches);
+    mq.addEventListener?.('change', on);
+    return () => mq.removeEventListener?.('change', on);
+  }, []);
+  const [attnAll, setAttnAll] = useState(false);
+  const ATTN_PHONE = 5;
+  const attnShown = narrow && !attnAll ? p.attention.slice(0, ATTN_PHONE) : p.attention;
   const cols = p.collections || [];
   const maxCol = Math.max(1, ...cols.map((c) => c.value));
   const avgCol = cols.length ? cols.reduce((a, c) => a + c.value, 0) / cols.length : 0;
@@ -116,7 +129,7 @@ export function DashboardOverview(p: OverviewProps) {
         </button>
 
         {/* Collections */}
-        <div className="do-card">
+        <div className={'do-card' + (p.collections === null ? ' do-hide-phone' : '')}>
           <div className="do-card-head"><h3>Collections</h3><Arrow label="Open Project Finance" onClick={() => p.go('/fin_project')} /></div>
           {p.collections === null ? <div className="do-foot" style={{ marginTop: 14 }}>Your role doesn't include project finance.</div> : <>
           <div className="do-stat"><span className="do-stat-num">{money0(avgCol)}</span><span className="do-stat-sub">Avg. collected<br />per month</span></div>
@@ -138,7 +151,7 @@ export function DashboardOverview(p: OverviewProps) {
         </div>
 
         {/* Budget ring */}
-        <div className="do-card">
+        <div className={'do-card' + (!p.ring ? ' do-hide-phone' : '')}>
           <div className="do-card-head"><h3>{p.ring?.title || 'Billing'}</h3><Arrow label="Open Project Finance" onClick={() => p.go(p.ring?.to || '/fin_project')} /></div>
           {!p.ring ? <div className="do-foot" style={{ marginTop: 14 }}>Your role doesn't include project finance.</div> : <>
           <div className="do-ring">
@@ -174,13 +187,18 @@ export function DashboardOverview(p: OverviewProps) {
           <div className="do-attn do-scroll" aria-label="Needs attention list — drag the corner to make it taller">
             <div className="do-attn-head"><span>{p.attentionTitle}</span><b>{p.attention.filter((a) => a.past).length}/{p.attention.length}</b></div>
             {p.attention.length === 0 && <div className="do-attn-empty">Nothing on your plate. Nice.</div>}
-            {p.attention.map((a, i) => (
+            {attnShown.map((a, i) => (
               <button type="button" key={a.task + i} className="do-attn-item" onClick={() => p.go(a.to)}>
                 <span className="do-attn-icon">{a.past ? '!' : '•'}</span>
                 <span className="do-attn-text"><span className="do-attn-title">{a.task}</span><span className="do-attn-sub">{a.project} · {a.due}</span></span>
                 <span className={'do-attn-check' + (a.past ? ' is-late' : '')} />
               </button>
             ))}
+            {narrow && p.attention.length > ATTN_PHONE && (
+              <button type="button" className="do-attn-more" onClick={() => setAttnAll(!attnAll)} aria-expanded={attnAll}>
+                {attnAll ? 'Show fewer' : `Show all ${p.attention.length}`}
+              </button>
+            )}
           </div>
         </div>
 
@@ -221,6 +239,29 @@ export function DashboardOverview(p: OverviewProps) {
             {p.calendarConnected === false && <button type="button" className="do-week-connect" onClick={() => p.go('/my-calendar')}>Connect Google Calendar</button>}
             <Arrow label="Open My Calendar" onClick={() => p.go('/my-calendar')} />
           </div>
+          {narrow ? (
+            <div className="do-agenda">
+              {days.filter((d) => iso(d) === todayIso || (iso(d) > todayIso ? p.week.some((w) => w.date === iso(d)) : p.week.some((w) => w.date === iso(d) && !w.done && w.kind !== 'meeting'))).map((d) => {
+                const di = iso(d);
+                const items = p.week.filter((w) => w.date === di).sort((a, b) => ((a.sort || '') < (b.sort || '') ? -1 : (a.sort || '') > (b.sort || '') ? 1 : 0));
+                return (
+                  <div key={di} className={'do-agenda-day' + (di === todayIso ? ' is-today' : '')}>
+                    <div className="do-agenda-date">{di === todayIso ? 'Today' : d.toLocaleDateString('en-US', { weekday: 'long' })}<span>{d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span></div>
+                    {items.length === 0 && <div className="do-agenda-none">Nothing scheduled</div>}
+                    {items.slice(0, 6).map((w) => (
+                      <button type="button" key={w.id} className={'do-agenda-item' + (w.kind === 'meeting' ? ' is-meeting' : w.done ? ' is-done' : di < todayIso ? ' is-late' : '')}
+                        onClick={() => (w.kind === 'meeting' ? (w.link ? window.open(w.link, '_blank', 'noopener') : p.go('/my-calendar')) : p.go(w.to || '/tasks'))}>
+                        {w.kind === 'meeting' && <span className="do-agenda-time">{w.time}</span>}
+                        <span className="do-agenda-title">{w.title}</span>
+                        {di < todayIso && !w.done && w.kind !== 'meeting' && <span className="do-agenda-flag">late</span>}
+                      </button>
+                    ))}
+                    {items.length > 6 && <button type="button" className="do-more" onClick={() => p.go('/my-calendar')}>+{items.length - 6} more</button>}
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
           <div className="do-week-grid do-scroll">
             {days.map((d) => {
               const di = iso(d);
@@ -243,6 +284,7 @@ export function DashboardOverview(p: OverviewProps) {
               );
             })}
           </div>
+          )}
         </div>
       </div>
     </div>

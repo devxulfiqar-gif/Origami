@@ -128,13 +128,13 @@ export function AccommodationModule({ employees, canManage, onOpenEmployee }: { 
       </div>
       <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
         {([['rooms', 'Rooms & beds'], ['complaints', `Complaints${openIssues.length ? ` (${openIssues.length})` : ''}`]] as const).map(([k, l]) => (
-          <div key={k} onClick={() => setView(k)} style={{ ...btn(view === k), padding: '6px 13px', fontSize: 12 }}>{l}</div>
+          <button type="button" key={k} onClick={() => setView(k)} style={{ ...btn(view === k), padding: '6px 13px', fontSize: 12 }}>{l}</button>
         ))}
         {view === 'rooms' && <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a room or person…" style={{ ...input, width: 200 }} />}
         <div style={{ flex: 1 }} />
-        {view === 'rooms' && canManage && <div onClick={() => setAllocating({ id: '', level: 'bed', name: '', active: true })} style={btn()}>Allocate a bed</div>}
-        {view === 'rooms' && canManage && <div onClick={() => setAdding({ parent: null, level: 'camp' })} style={btn(true)}>+ Camp</div>}
-        {view === 'complaints' && <div onClick={() => setReporting(true)} style={btn(true)}>+ Report a problem</div>}
+        {view === 'rooms' && canManage && <button type="button" onClick={() => setAllocating({ id: '', level: 'bed', name: '', active: true })} style={btn()}>Allocate a bed</button>}
+        {view === 'rooms' && canManage && <button type="button" onClick={() => setAdding({ parent: null, level: 'camp' })} style={btn(true)}>+ Camp</button>}
+        {view === 'complaints' && <button type="button" onClick={() => setReporting(true)} style={btn(true)}>+ Report a problem</button>}
       </div>
 
       {view === 'rooms' && (
@@ -181,7 +181,7 @@ function AddUnitDrawer({ parent, level, onClose, onDone }: { parent: Unit | null
   };
   return (
     <Drawer title={level === 'bed' ? `Add beds to ${parent?.name}` : `Add ${LEVEL_LABEL[level].toLowerCase()}${parent ? ` to ${parent.name}` : ''}`} width={420} onClose={onClose}
-      footer={<><div onClick={onClose} style={btn()}>Cancel</div><div onClick={submit} style={btn(true)}>Add</div></>}>
+      footer={<><button type="button" onClick={onClose} style={btn()}>Cancel</button><button type="button" onClick={submit} style={btn(true)}>Add</button></>}>
       {level === 'bed' ? (
         <><Label text="How many beds" /><input type="number" min={1} max={50} value={count} onChange={(e) => setCount(Number(e.target.value))} style={input} />
           <div style={{ fontSize: 11.5, color: MUTED, marginTop: 6 }}>Numbered after any beds already in the room.</div></>
@@ -210,7 +210,7 @@ function AllocateDrawer({ bed, units, allocations, employees, fixedEmployeeId, o
   };
   return (
     <Drawer title={bed ? `Allocate ${pathOf(units, bed.id)}` : 'Allocate a bed'} width={480} onClose={onClose}
-      footer={<><div onClick={onClose} style={btn()}>Cancel</div><div onClick={bedId && employeeId ? submit : undefined} style={btn(true, !bedId || !employeeId)}>{current ? 'Move here' : 'Allocate'}</div></>}>
+      footer={<><button type="button" onClick={onClose} style={btn()}>Cancel</button><button type="button" onClick={bedId && employeeId ? submit : undefined} style={btn(true, !bedId || !employeeId)}>{current ? 'Move here' : 'Allocate'}</button></>}>
       <div style={{ display: 'grid', gap: 12 }}>
         {!bed && (
           <div><Label text={`Free bed (${freeBeds.length})`} />
@@ -248,7 +248,7 @@ function ReportDrawer({ units, employees, fixedUnitId, fixedEmployeeId, onClose,
   };
   return (
     <Drawer title="Report a problem" subtitle="Leaks, power, AC, pests, broken furniture…" width={480} onClose={onClose}
-      footer={<><div onClick={onClose} style={btn()}>Cancel</div><div onClick={submit} style={btn(true)}>Log complaint</div></>}>
+      footer={<><button type="button" onClick={onClose} style={btn()}>Cancel</button><button type="button" onClick={submit} style={btn(true)}>Log complaint</button></>}>
       <div style={{ display: 'grid', gap: 12 }}>
         <div><Label text="Where" />
           <select value={f.unitId} onChange={(e) => setF({ ...f, unitId: e.target.value })} style={input}>
@@ -281,9 +281,9 @@ function ComplaintDrawer({ c, units, employeeName, canManage, onClose, onDone }:
   return (
     <Drawer title={c.title} subtitle={pathOf(units, c.unitId)} width={480} onClose={onClose}
       footer={canManage ? <>
-        {c.status === 'open' && <div onClick={() => set('in_progress')} style={btn()}>Mark in progress</div>}
-        {c.status === 'resolved' && <div onClick={() => set('open')} style={btn()}>Reopen</div>}
-        {c.status !== 'resolved' && <div onClick={() => set('resolved')} style={btn(true)}>Mark resolved</div>}
+        {c.status === 'open' && <button type="button" onClick={() => set('in_progress')} style={btn()}>Mark in progress</button>}
+        {c.status === 'resolved' && <button type="button" onClick={() => set('open')} style={btn()}>Reopen</button>}
+        {c.status !== 'resolved' && <button type="button" onClick={() => set('resolved')} style={btn(true)}>Mark resolved</button>}
       </> : undefined}>
       <div style={{ marginBottom: 12 }}><Badge tone={C_STATUS[c.status].tone}>{C_STATUS[c.status].label}</Badge></div>
       <div style={{ ...card, padding: '12px 14px', fontSize: 12.5, lineHeight: 1.8, marginBottom: 14 }}>
@@ -321,7 +321,7 @@ export function EmployeeHousingCard({ employee, employees, canManage }: { employ
     <div style={{ ...card, padding: '14px 16px' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
         <div style={{ fontFamily: BG, fontSize: 15, fontWeight: 700, color: INK, flex: 1 }}>Accommodation</div>
-        {canManage && data && data.units.length > 0 && <div onClick={() => setMode('allocate')} style={btn(!current)}>{current ? 'Move' : '+ Allocate bed'}</div>}
+        {canManage && data && data.units.length > 0 && <button type="button" onClick={() => setMode('allocate')} style={btn(!current)}>{current ? 'Move' : '+ Allocate bed'}</button>}
       </div>
       {history === null ? <Skeleton label="Loading…" /> : (
         <div style={{ fontSize: 12.5, color: INK, lineHeight: 1.8 }}>

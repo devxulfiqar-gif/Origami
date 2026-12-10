@@ -6,6 +6,8 @@ import { LeadSelect } from './LeadSelect';
 import { useApp } from '../AppContext';
 import type { TaskTab } from '../data/tasks';
 
+const PICK: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', minHeight: 40, padding: '0 14px', borderRadius: 999, border: '1px solid rgba(var(--rgb-shade), 0.15)', background: 'var(--surface)', fontSize: 13, fontWeight: 600, cursor: 'pointer' };
+
 const BG = 'var(--font-display)';
 const inputStyle: React.CSSProperties = {
   boxSizing: 'border-box', width: '100%', padding: '9px 11px', borderRadius: 9,
@@ -62,6 +64,9 @@ export function NewTaskDrawer({
   // Every project, signed or not -- and open leads, for work done before a contract.
   const { projects } = useLinkTargets();
   const [creating, setCreating] = useState(false);
+  // Dec 10: photos and files go with the new item (observations had no way to add a photo).
+  const [files, setFiles] = useState<File[]>([]);
+  const addFiles = (l: FileList | null) => { const picked = l ? Array.from(l) : []; if (picked.length) setFiles((f) => [...f, ...picked]); };
 
   const create = () => {
     if (nt.subject.trim().length < 2) { toast('Give the task a subject'); return; }
@@ -72,7 +77,13 @@ export function NewTaskDrawer({
       labels: sections ? [`section:${section}`] : nt.labels,
     };
     api.tasks.create(payload)
-      .then((task: any) => { toast('Task created'); onCreated({ dueDate: nt.dueDate, dueTime: nt.dueTime, subject: nt.subject, description: nt.description, task }); onClose(); })
+      .then(async (task: any) => {
+        if (files.length && task?.id) {
+          try { await api.tasks.uploadAttachments(task.id, files); }
+          catch (e: any) { toast(`⚠ Saved, but the ${files.length === 1 ? 'file' : 'files'} didn’t upload: ${e?.message || 'try again from the task'}`); }
+        }
+        toast('Task created'); onCreated({ dueDate: nt.dueDate, dueTime: nt.dueTime, subject: nt.subject, description: nt.description, task }); onClose();
+      })
       .catch((err: any) => toast(`⚠ ${err?.message || 'Failed to create task'}`))
       .finally(() => setCreating(false));
   };
@@ -108,6 +119,18 @@ export function NewTaskDrawer({
           )}
           <Fld label="Subject *" span><input value={nt.subject} onChange={(e) => setNt({ ...nt, subject: e.target.value })} placeholder="What needs doing, in a few words" maxLength={200} style={inputStyle} autoFocus /></Fld>
           <Fld label="Description" span><textarea value={nt.description} onChange={(e) => setNt({ ...nt, description: e.target.value })} rows={4} placeholder="Details, context, anything that helps…" style={{ ...inputStyle, resize: 'vertical' }} /></Fld>
+          <Fld label="Photos and files" span>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              <label style={PICK}>Take photo<input type="file" accept="image/*" capture="environment" hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} /></label>
+              <label style={PICK}>Attach files<input type="file" multiple hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} /></label>
+              {files.map((f, i) => (
+                <span key={i} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12.5, padding: '4px 4px 4px 10px', borderRadius: 999, background: 'var(--mist)', maxWidth: 220 }}>
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.name}</span>
+                  <button type="button" aria-label={`Remove ${f.name}`} onClick={() => setFiles((l) => l.filter((_, j) => j !== i))} style={{ border: 0, background: 'transparent', cursor: 'pointer', fontSize: 16, lineHeight: 1, padding: '0 6px', minHeight: 28 }}>×</button>
+                </span>
+              ))}
+            </div>
+          </Fld>
           <Fld label="Link to File" span><input value={nt.linkedFile} onChange={(e) => setNt({ ...nt, linkedFile: e.target.value })} placeholder="Attach or paste link" style={inputStyle} /></Fld>
         </div>
         <div style={{ padding: '16px 24px', borderTop: '1px solid rgba(var(--rgb-shade), 0.08)', display: 'flex', gap: 12, justifyContent: 'flex-end', flexShrink: 0 }}>

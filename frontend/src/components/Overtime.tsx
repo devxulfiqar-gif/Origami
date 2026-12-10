@@ -66,8 +66,8 @@ export function OvertimePanel({ employees, projects, settings, canManage, employ
           {pendingHours ? `${pendingHours} h awaiting approval · ` : ''}{unpaid.length ? `${money(unpaid.reduce((a, o) => a + (o.amount || 0), 0), cur)} approved, not yet in payroll` : ''}
         </span>
         <div style={{ flex: 1 }} />
-        {!employeeId && canManage && <div onClick={() => setImporting(true)} style={btn()}>From daily logs…</div>}
-        <div onClick={() => setAdding(true)} style={btn(true)}>+ Request overtime</div>
+        {!employeeId && canManage && <button type="button" onClick={() => setImporting(true)} style={btn()}>From daily logs…</button>}
+        <button type="button" onClick={() => setAdding(true)} style={btn(true)}>+ Request overtime</button>
       </div>
 
       <div style={{ ...card, overflow: 'hidden' }}>
@@ -131,7 +131,7 @@ function RequestDrawer({ employees, projects, settings, employeeId, onClose, onD
 
   return (
     <Drawer title="Request overtime" subtitle="Approved overtime is priced on approval and paid in the next payroll run." width={500} onClose={onClose}
-      footer={<><div onClick={onClose} style={btn()}>Cancel</div><div onClick={saving ? undefined : submit} style={btn(true, saving)}>{saving ? 'Saving…' : 'Submit request'}</div></>}>
+      footer={<><button type="button" onClick={onClose} style={btn()}>Cancel</button><button type="button" onClick={saving ? undefined : submit} style={btn(true, saving)}>{saving ? 'Saving…' : 'Submit request'}</button></>}>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
         {!employeeId && (
           <div style={{ gridColumn: '1 / -1' }}>
@@ -187,7 +187,7 @@ function ImportDrawer({ employees, projects, onClose, onDone }: { employees: Emp
 
   return (
     <Drawer title="Overtime from daily logs" subtitle="Hours beyond a standard day in approved daily logs that nobody has raised overtime for yet. Selected rows become overtime requests awaiting approval." width={640} onClose={onClose}
-      footer={<><div onClick={onClose} style={btn()}>Cancel</div><div onClick={saving ? undefined : create} style={btn(true, saving)}>{saving ? 'Raising…' : `Raise ${picked.size} request${picked.size === 1 ? '' : 's'}`}</div></>}>
+      footer={<><button type="button" onClick={onClose} style={btn()}>Cancel</button><button type="button" onClick={saving ? undefined : create} style={btn(true, saving)}>{saving ? 'Raising…' : `Raise ${picked.size} request${picked.size === 1 ? '' : 's'}`}</button></>}>
       <div style={{ display: 'flex', gap: 10, marginBottom: 12 }}>
         <div><Label text="From" /><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} style={input} /></div>
         <div><Label text="To" /><input type="date" value={to} onChange={(e) => setTo(e.target.value)} style={input} /></div>
@@ -234,10 +234,10 @@ function DetailDrawer({ o, employee, projectName, settings, canManage, currentUs
   return (
     <Drawer title={`${employee?.name || 'Overtime'} — ${o.hours} h`} subtitle={`${fmtDate(o.date)} · ${projectName(o.projectId)} · ${o.otType} overtime`} width={480} onClose={onClose}
       footer={<>
-        {['pending', 'approved'].includes(o.status) && !o.payrollRunId && <div onClick={busy ? undefined : () => act(() => api.overtime.cancel(o.id), 'Cancelled')} style={btn(false, busy)}>Cancel request</div>}
+        {['pending', 'approved'].includes(o.status) && !o.payrollRunId && <button type="button" onClick={busy ? undefined : () => act(() => api.overtime.cancel(o.id), 'Cancelled')} style={btn(false, busy)}>Cancel request</button>}
         {o.status === 'pending' && canManage && !own && <>
-          <div onClick={busy ? undefined : () => act(() => api.overtime.reject(o.id, note), 'Rejected')} style={{ ...btn(false, busy), color: DANGER }}>Reject</div>
-          <div onClick={busy ? undefined : () => act(() => api.overtime.approve(o.id, note), 'Approved')} style={btn(true, busy)}>Approve</div>
+          <button type="button" onClick={busy ? undefined : () => act(() => api.overtime.reject(o.id, note), 'Rejected')} style={{ ...btn(false, busy), color: DANGER }}>Reject</button>
+          <button type="button" onClick={busy ? undefined : () => act(() => api.overtime.approve(o.id, note), 'Approved')} style={btn(true, busy)}>Approve</button>
         </>}
       </>}>
       <div style={{ display: 'flex', gap: 8, marginBottom: 14, alignItems: 'center', flexWrap: 'wrap' }}>

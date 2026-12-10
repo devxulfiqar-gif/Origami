@@ -1,4 +1,5 @@
-import { Body, Controller, Get, Param, Post, Query, Req } from '@nestjs/common';
+import { LetterheadService } from '../settings/letterhead.service';
+import { Body, Controller, Get, Optional, Param, Post, Query, Req } from '@nestjs/common';
 import { GuestAccessService } from './guest-access.service';
 import { Tiers } from '../auth/guards/roles.decorator';
 import { Public } from '../auth/guards/public.decorator';
@@ -16,6 +17,7 @@ export class GuestAccessController {
     private readonly access: ProjectAccessService,
     private readonly google: GoogleService,
     private readonly settings: SettingsService,
+    @Optional() private readonly letterheads?: LetterheadService,
   ) {}
 
   @Get()
@@ -43,6 +45,8 @@ export class GuestAccessController {
         recipient: grant.name,
         date: new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }),
         body: `<p>You've been given access to ${grant.projectName}.</p><p><a href="${grant.link}">Open your project</a> — this link works for about ${days} day${days === 1 ? '' : 's'}.</p>`,
+        // An email: the letterhead chosen for emails, its pictures by link (Gmail drops embedded ones).
+        letterhead: await this.letterheads?.render('email', { title: `Access to ${grant.projectName}`, project: grant.projectName }),
       });
       await this.google.sendMail({
         to: grant.email,

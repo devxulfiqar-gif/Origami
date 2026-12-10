@@ -2,9 +2,16 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api } from '../api';
 import { SignaturePad } from '../components/SignaturePad';
+import { PublicFrame, LinkProblem } from '../components/PublicFrame';
 import { Skeleton } from '../components/Skeleton';
 
 const BG = 'var(--font-display)';
+const money = (v: string) => {
+  const t = (v || '').trim();
+  if (!t) return '';
+  const n = Number(t.replace(/[$,\s]/g, ''));
+  return Number.isFinite(n) && n > 0 ? n.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: n % 1 ? 2 : 0 }) : t;
+};
 
 /**
  * The prospect's own page for reviewing and signing a proposal -- reached
@@ -60,14 +67,7 @@ export function SignProposal() {
       .finally(() => setSubmitting(false));
   };
 
-  const shell = (children: React.ReactNode) => (
-    <div style={{ minHeight: '100vh', background: 'var(--panel)', padding: '24px 16px', boxSizing: 'border-box' }}>
-      <div style={{ maxWidth: 780, margin: '0 auto' }}>
-        <div style={{ fontFamily: BG, fontWeight: 800, fontSize: 18, color: 'var(--forest)', marginBottom: 18 }}>Origami Design + Build</div>
-        {children}
-      </div>
-    </div>
-  );
+  const shell = (children: React.ReactNode) => <PublicFrame width={780}>{children}</PublicFrame>;
 
   // The real, rendered PDF -- a template's own {{clientSignature}}/{{signedDate}}
   // tokens are merged in server-side, so the drawn signature appears right
@@ -76,13 +76,15 @@ export function SignProposal() {
   const pdfUrl = token ? `${api.proposals.public.pdfUrl(token)}&v=${encodeURIComponent((doc?.signedAt || '0') + (doc?.signedAt2 || ''))}` : '';
 
   if (loading) return shell(<Skeleton label="Loading…" />);
-  if (!doc) return shell(<div style={{ fontSize: 13.5, color: '#8E2E0A', fontWeight: 600 }}>{error || 'This proposal could not be found.'}</div>);
+  if (!doc) return shell(<LinkProblem message={error || 'This proposal could not be found.'} />);
 
   return shell(
     <div>
       <div style={{ background: 'var(--surface)', border: '1px solid rgba(var(--rgb-shade), 0.06)', borderRadius: 'var(--r-14)', padding: 18, marginBottom: 16 }}>
         <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>{doc.dealName}</div>
         <div style={{ fontFamily: BG, fontWeight: 700, fontSize: 21, color: 'var(--ink)', marginTop: 4, marginBottom: 4 }}>{doc.subject}</div>
+        {/* Dec 10: the amount was fetched but never shown. */}
+        {money(doc.amount) && <div style={{ fontSize: 15, color: 'var(--ink)', marginBottom: 6 }}>Proposed amount: <b>{money(doc.amount)}</b></div>}
         <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 14 }}>Scroll through the document below — the signing section is at the end.</div>
         <iframe
           title={doc.subject}

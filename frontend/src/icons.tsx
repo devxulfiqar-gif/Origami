@@ -35,6 +35,7 @@ export const ICONS: Record<string, string> = {
   search: 'M11 11m-8 0a8 8 0 1 0 16 0a8 8 0 1 0 -16 0 M21 21l-4.35-4.35',
   bell: 'M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9 M13.73 21a2 2 0 0 1-3.46 0',
   back: 'M19 12H5 M12 19l-7-7 7-7',
+  plus: 'M12 5v14 M5 12h14',
 };
 
 export function Icon({

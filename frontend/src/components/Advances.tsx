@@ -88,7 +88,7 @@ export function AdvancesPanel({ employees, settings, canManage, canFinance, empl
         {!employeeId && <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search employee…" style={{ ...input, width: 200 }} />}
         {employeeId && <span style={{ fontSize: 12, color: MUTED }}>{outstanding ? `${money(outstanding, cur)} still owed` : 'Nothing owed'}</span>}
         <div style={{ flex: 1 }} />
-        <div onClick={() => setAdding(true)} style={btn(true)}>+ Request advance / loan</div>
+        <button type="button" onClick={() => setAdding(true)} style={btn(true)}>+ Request advance / loan</button>
       </div>
       <div style={{ ...card, overflow: 'hidden' }}>
         <div style={{ overflowX: 'auto' }}>
@@ -146,7 +146,7 @@ function RequestDrawer({ employees, settings, employeeId, onClose, onDone }: {
 
   return (
     <Drawer title="Request an advance or loan" subtitle="Goes to manager, then HR, then finance for approval. Once finance pays it out, it's recovered from payroll." width={500} onClose={onClose}
-      footer={<><div onClick={onClose} style={btn()}>Cancel</div><div onClick={saving ? undefined : submit} style={btn(true, saving)}>{saving ? 'Submitting…' : 'Submit request'}</div></>}>
+      footer={<><button type="button" onClick={onClose} style={btn()}>Cancel</button><button type="button" onClick={saving ? undefined : submit} style={btn(true, saving)}>{saving ? 'Submitting…' : 'Submit request'}</button></>}>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
         {!employeeId && (
           <div style={{ gridColumn: '1 / -1' }}>
@@ -207,11 +207,11 @@ function DetailDrawer({ a, employee, settings, canManage, canFinance, onOpenEmpl
       subtitle={`${employee?.name || 'Unknown'} · requested ${fmtDate(a.requestDate)} by ${a.createdByName || 'Unknown'}`}
       footer={<>
         {([...STAGES.map((x) => x.status), 'approved'].includes(a.status)) && (canManage || me === a.createdById) && (
-          <div onClick={busy ? undefined : () => { if (confirm('Cancel this request?')) act(() => api.advances.cancel(a.id), 'Cancelled', true); }} style={btn(false, busy)}>Cancel request</div>
+          <button type="button" onClick={busy ? undefined : () => { if (confirm('Cancel this request?')) act(() => api.advances.cancel(a.id), 'Cancelled', true); }} style={btn(false, busy)}>Cancel request</button>
         )}
         {mayDecide && <>
-          <div onClick={busy ? undefined : () => act(() => api.advances.reject(a.id, note), 'Rejected')} style={{ ...btn(false, busy), color: DANGER }}>Reject</div>
-          <div onClick={busy ? undefined : () => act(() => api.advances.approve(a.id, note), `Approved at the ${step!.label} step`)} style={btn(true, busy)}>Approve as {step!.label}</div>
+          <button type="button" onClick={busy ? undefined : () => act(() => api.advances.reject(a.id, note), 'Rejected')} style={{ ...btn(false, busy), color: DANGER }}>Reject</button>
+          <button type="button" onClick={busy ? undefined : () => act(() => api.advances.approve(a.id, note), `Approved at the ${step!.label} step`)} style={btn(true, busy)}>Approve as {step!.label}</button>
         </>}
       </>}>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 16, flexWrap: 'wrap' }}>
@@ -258,7 +258,7 @@ function DetailDrawer({ a, employee, settings, canManage, canFinance, onOpenEmpl
             <div><Label text="Method" /><select value={pay.method} onChange={(e) => setPay({ ...pay, method: e.target.value })} style={input}>{PAYMENT_METHODS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
             <div><Label text="Reference" /><input value={pay.ref} onChange={(e) => setPay({ ...pay, ref: e.target.value })} style={input} /></div>
           </div>
-          <div style={{ marginTop: 10 }}><div onClick={busy ? undefined : () => act(() => api.advances.disburse(a.id, { ...pay, ref: pay.ref || undefined }), 'Paid out — recovery will start in payroll')} style={btn(true, busy)}>Mark as paid out</div></div>
+          <div style={{ marginTop: 10 }}><button type="button" onClick={busy ? undefined : () => act(() => api.advances.disburse(a.id, { ...pay, ref: pay.ref || undefined }), 'Paid out — recovery will start in payroll')} style={btn(true, busy)}>Mark as paid out</button></div>
         </div>
       )}
 
@@ -270,7 +270,7 @@ function DetailDrawer({ a, employee, settings, canManage, canFinance, onOpenEmpl
             <div><Label text="Date" /><input type="date" value={repay.date} onChange={(e) => setRepay({ ...repay, date: e.target.value })} style={input} /></div>
             <div><Label text="Note" /><input value={repay.note} onChange={(e) => setRepay({ ...repay, note: e.target.value })} placeholder="e.g. Cash returned" style={input} /></div>
           </div>
-          <div style={{ marginTop: 10 }}><div onClick={busy ? undefined : () => act(() => api.advances.repay(a.id, { amount: Number(repay.amount), date: repay.date, note: repay.note || undefined }), 'Repayment recorded')} style={btn(false, busy)}>Record repayment</div></div>
+          <div style={{ marginTop: 10 }}><button type="button" onClick={busy ? undefined : () => act(() => api.advances.repay(a.id, { amount: Number(repay.amount), date: repay.date, note: repay.note || undefined }), 'Repayment recorded')} style={btn(false, busy)}>Record repayment</button></div>
         </div>
       )}
 

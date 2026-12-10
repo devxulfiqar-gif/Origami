@@ -29,7 +29,7 @@ export function RfpPackages({ canEdit, start }: { canEdit: boolean; start?: { pr
   return (
     <div style={{ display: 'grid', gap: 12 }}>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-        <div style={{ fontSize: 13, color: 'var(--muted)', flex: 1, minWidth: 260 }}>Send scopes out for pricing: bid instructions, a site visit, invites (subs whose licences match the scope come first), questions from bidders, and the price comparison. Subs never see our amounts.</div>
+        <div style={{ fontSize: 13, color: 'var(--muted)', flex: 1, minWidth: 260 }}>Send scopes out for pricing: bid instructions, a site visit, invites (subs for that trade come first — by their trade in People and their licence classifications), questions from bidders, and the price comparison. Subs never see our amounts.</div>
         <button type="button" style={pill(show === 'open')} onClick={() => setShow('open')}>Open</button>
         <button type="button" style={pill(show === 'all')} onClick={() => setShow('all')}>All</button>
         {canEdit && <button type="button" style={pill(true)} onClick={() => setMaking((x) => !x)}>+ New package</button>}

@@ -14,6 +14,7 @@ import { ContractorBids } from './ContractorBids';
 import { bidSummary, owedAJob, OWED_A_JOB } from '../data/contractorBids';
 import { Skeleton } from './Skeleton';
 import { todayISO } from '../data/localDate';
+import { useUrlState } from './useUrlState';
 
 const STATUSES: [string, string, 'green' | 'amber' | 'grey'][] = [['active', 'Active', 'green'], ['suspended', 'Suspended', 'amber'], ['ended', 'Ended', 'grey']];
 const statusBadge = (s: string) => { const m = STATUSES.find(([k]) => k === s) || STATUSES[0]; return <Badge tone={m[2]}>{m[1]}</Badge>; };
@@ -77,8 +78,8 @@ export function Contractors({ employees, trades, projects, assignments, canManag
   const [contractors, setContractors] = useState<Contractor[] | null>(null);
   const [adding, setAdding] = useState(false);
   const [openId, setOpenId] = useState<string | null>(initialOpenId || null);
-  const [query, setQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState('active');
+  const [query, setQuery] = useUrlState('cq');
+  const [statusFilter, setStatusFilter] = useUrlState('cstatus', 'active');
   const [tradeFilter, setTradeFilter] = useState('');
   const [owedOnly, setOwedOnly] = useState(false);
   const [order, setOrder] = useState<'name' | 'owed'>('name');
@@ -129,7 +130,7 @@ export function Contractors({ employees, trades, projects, assignments, canManag
         </select>
         <span style={{ fontSize: 12, color: MUTED }}>{all.length} contractors · {employees.filter((e) => e.contractorId).length} contractor workers</span>
         <div style={{ flex: 1 }} />
-        {canManage && <div onClick={() => setAdding(true)} style={btn(true)}>+ Add contractor</div>}
+        {canManage && <button type="button" onClick={() => setAdding(true)} style={btn(true)}>+ Add contractor</button>}
       </div>
       <div style={{ ...card, overflow: 'hidden' }}>
         <div style={{ overflowX: 'auto' }}>
@@ -204,7 +205,7 @@ function AddContractorDrawer({ subTrades, onClose, onCreated }: { subTrades: Sub
   return (
     <Drawer title="Add contractor" subtitle="A subcontractor or labour supplier -- it also appears in People as a Sub (one record). Its workers get the same profiles, documents and deployment as your own staff."
       onClose={onClose}
-      footer={<><div onClick={onClose} style={btn()}>Cancel</div><div onClick={saving ? undefined : create} style={btn(true, saving)}>{saving ? 'Adding…' : 'Add contractor'}</div></>}
+      footer={<><button type="button" onClick={onClose} style={btn()}>Cancel</button><button type="button" onClick={saving ? undefined : create} style={btn(true, saving)}>{saving ? 'Adding…' : 'Add contractor'}</button></>}
     >
       {subs.length > 0 && (
         <div style={{ marginBottom: 18, padding: 12, borderRadius: 10, background: 'var(--c-f7f3ea)' }}>
@@ -275,12 +276,12 @@ function ContractorDetail({ contractor, subTrades, employees, trades, projects, 
           </div>
           {(contractor.tradeIds || []).length > 0 && <div style={{ marginTop: 8 }}><TradeChips trades={subTrades} ids={contractor.tradeIds} max={8} /></div>}
         </div>
-        {canManage && <div onClick={remove} style={{ ...btn(), color: DANGER }}>Delete</div>}
+        {canManage && <button type="button" onClick={remove} style={{ ...btn(), color: DANGER }}>Delete</button>}
       </div>
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '6px 0 10px' }}>
         <div style={{ fontFamily: BG, fontSize: 15, fontWeight: 700, color: INK, flex: 1 }}>Workers <span style={{ fontSize: 12, color: MUTED, fontFamily: 'inherit' }}>{workers.length}</span></div>
-        {canManage && <div onClick={() => setAddingWorker(true)} style={btn(true)}>+ Add worker</div>}
+        {canManage && <button type="button" onClick={() => setAddingWorker(true)} style={btn(true)}>+ Add worker</button>}
       </div>
       <div style={{ ...card, overflow: 'hidden', marginBottom: 18 }}>
         <div style={{ overflowX: 'auto' }}>
@@ -319,7 +320,7 @@ function ContractorDetail({ contractor, subTrades, employees, trades, projects, 
           <ContractorForm draft={draft} patch={(p) => setDraft((d) => ({ ...d, ...p }))} disabled={!canManage} subTrades={subTrades} />
           {canManage && (
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'flex-end' }}>
-              {auto.state === 'dirty' && <div onClick={() => setDraft(contractor)} style={btn()}>Discard</div>}
+              {auto.state === 'dirty' && <button type="button" onClick={() => setDraft(contractor)} style={btn()}>Discard</button>}
               <SaveBar auto={auto} blocked={nameMissing ? 'Company name is required' : undefined} />
             </div>
           )}
@@ -416,10 +417,10 @@ function PortalAccessCard({ contractor }: { contractor: Contractor }) {
         </div>
       )}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        <div onClick={busy || !email.trim() ? undefined : invite} style={btn(true, busy || !email.trim())}>
+        <button type="button" onClick={busy || !email.trim() ? undefined : invite} style={btn(true, busy || !email.trim())}>
           {busy ? 'Working…' : a.status === 'none' ? 'Give portal access' : a.status === 'active' ? 'Send a password reset' : a.status === 'removed' ? 'Restore access' : 'Resend invitation'}
-        </div>
-        {(a.status === 'invited' || a.status === 'active') && <div onClick={busy ? undefined : revoke} style={{ ...btn(), color: DANGER }}>Remove access</div>}
+        </button>
+        {(a.status === 'invited' || a.status === 'active') && <button type="button" onClick={busy ? undefined : revoke} style={{ ...btn(), color: DANGER }}>Remove access</button>}
       </div>
       {link && (
         <div style={{ marginTop: 12, fontSize: 12, color: MUTED, lineHeight: 1.55 }}>

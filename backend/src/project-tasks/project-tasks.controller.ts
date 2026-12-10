@@ -11,7 +11,7 @@ import { CreateProjectTaskDto, ReorderDto, UpdateProjectTaskDto } from './dto/cr
 import { AddCommentDto, AddLinkDto } from '../tasks/dto/update-task.dto';
 import { AuthService } from '../auth/auth.service';
 import { AttachmentsService, MAX_FILE_BYTES, MAX_FILES_PER_UPLOAD } from '../google/attachments.service';
-import { assignedTo, scopeTasks } from '../database/viewer.util';
+import { assignedTo, scopeTasks, sharedWithTier } from '../database/viewer.util';
 import { Claims } from '../auth/guards/claims.decorator';
 import { Tiers } from '../auth/guards/roles.decorator';
 import { ProjectAccessService } from '../auth/project-access.service';
@@ -37,7 +37,7 @@ export class ProjectTasksController {
    * Outside accounts (clients, consultants, guests) may only touch tasks on
    * projects they're linked to that are assigned to them; staff, anything.
    */
-  private async mayTouch(id: string, claims: SessionClaims | null) {
+  private async mayTouch(id: string, claims: SessionClaims | null, read = false) {
     const task = await this.service.get(id);
     // Staff: any task on a project they may see (all of them, unless their access is "Assigned projects").
     if (this.access.isStaff(claims)) {
@@ -50,6 +50,8 @@ export class ProjectTasksController {
       }
     }
     await this.access.assert(claims, task.projectId);
+    // Dec 10: reading a task ticked for their side (Client / External) on their project is fine; changing it stays with whoever it's assigned to.
+    if (read && claims && !hiddenFrom((task as any).tags, claims.tier) && sharedWithTier((task as any).tags, claims.tier)) return;
     if (!claims || !assignedTo(task as any, claims)) throw new ForbiddenException('That task isn’t assigned to you.');
     // Internal / Financial stay with our own team (Oct 30 sync: board tasks have tags too).
     if (hiddenFrom((task as any).tags, claims.tier)) throw new ForbiddenException('That task isn’t shared with you.');
@@ -75,7 +77,10 @@ export class ProjectTasksController {
     if (pid && !this.access.isStaff(claims)) await this.access.assert(claims, pid);
     // ?slim=1: without each task's comments and history (the board loads those when a task is opened).
     const rows = await this.service.findAll(pid, { slim: slim === '1' });
-    return scopeTasks(await this.access.filterOrMine(claims, rows as any[], (t: any) => t.projectId), claims);
+    // Dec 10: tasks ticked for an outside account's side show on the projects they're linked to.
+    const allowed = await this.access.allowedIds(claims);
+    const onProject = (t: any) => allowed === 'all' || (t.projectId != null && allowed.has(Number(t.projectId)));
+    return scopeTasks(await this.access.filterOrMine(claims, rows as any[], (t: any) => t.projectId), claims, onProject);
   }
 
   @Get('board')
@@ -91,7 +96,8 @@ export class ProjectTasksController {
       }
     } else if (!this.access.isStaff(claims)) return { sections: [], tasks: [] }; // the General Tasks board is internal
     const { sections, tasks } = await this.service.board(pid, { slim: slim === '1' });
-    if (!onlyMine) return { sections, tasks: scopeTasks(tasks, claims) };
+    // The project was checked above: tasks ticked for an outside account's side show (Dec 10).
+    if (!onlyMine) return { sections, tasks: scopeTasks(tasks, claims, () => true) };
     const mineIds = new Set(tasks.filter((t: any) => this.access.mine(claims, t)).map((t: any) => t.id));
     return { sections, onlyMine: true, tasks: scopeTasks(tasks.filter((t: any) => mineIds.has(t.id) || (t.parentId && mineIds.has(t.parentId))), claims) };
   }
@@ -99,7 +105,7 @@ export class ProjectTasksController {
   /** One page of a task's comments and history, newest first (?page=&size=, 20 a page). */
   @Get(':id/activity')
   async activity(@Param('id') id: string, @Query() q: Record<string, string>, @Claims() claims: SessionClaims | null) {
-    await this.mayTouch(id, claims);
+    await this.mayTouch(id, claims, true);
     const { projectId, page } = await this.service.activityPage(id, q);
     if (!this.access.isStaff(claims) && !projectId) throw new ForbiddenException('That task isn’t on one of your projects.');
     return page;
@@ -108,7 +114,7 @@ export class ProjectTasksController {
   /** One task in full -- its comments and history -- for the drawer. */
   @Get(':id')
   async findOne(@Param('id') id: string, @Claims() claims: SessionClaims | null) {
-    await this.mayTouch(id, claims);
+    await this.mayTouch(id, claims, true);
     const task = await this.service.findOne(id);
     if (!this.access.isStaff(claims) && !task.projectId) throw new ForbiddenException('That task isn’t on one of your projects.');
     return task;
@@ -202,7 +208,7 @@ export class ProjectTasksController {
     @Res() res: Response,
     @Claims() claims: SessionClaims | null,
   ) {
-    await this.mayTouch(id, claims);
+    await this.mayTouch(id, claims, true);
     const att = await this.service.attachment(id, attId);
     const file = await this.attachments.download(att, thumb === '1');
     const inline = AttachmentsService.inlineSafe(file.mimeType);

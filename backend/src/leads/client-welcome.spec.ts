@@ -16,12 +16,17 @@ function setup(template = '') {
   const leads = { findOneBy: async () => lead };
   const users = { findOneBy: async ({ id }: any) => (id === 'u1' ? { id: 'u1', email: 'astrid@origami.test' } : null) };
   const uploaded: any[] = [];
-  const attachments = { upload: async (fs: any[]) => fs.map((f, i) => { const a = { id: 'a' + (uploaded.length + i), name: f.originalname, kind: 'drive', uploadedAt: '2026-09-26T10:00:00Z' }; uploaded.push(a); return a; }) };
+  const attachments = { assertAllowed: (n: string) => { if (n.endsWith('.exe')) throw new Error('blocked'); }, upload: async (fs: any[]) => fs.map((f, i) => { const a = { id: 'a' + (uploaded.length + i), name: f.originalname, kind: 'drive', uploadedAt: '2026-09-26T10:00:00Z' }; uploaded.push(a); return a; }) };
   const sent: any[] = [];
-  const google = { isConnected: async () => true, sendMail: async (m: any) => { sent.push(m); return {}; } };
+  const pieces: any[] = [];
+  const google = {
+    isConnected: async () => true, sendMail: async (m: any) => { sent.push(m); return {}; },
+    folderForScope: async () => 'folder1', startResumable: async () => 'session-url',
+    putResumableChunk: async (_s: string, chunk: Buffer, offset: number, total: number) => { pieces.push([offset, chunk.length]); return offset + chunk.length >= total ? { done: true, file: { id: 'd1', name: 'Plans.pdf', size: String(total), mimeType: 'application/pdf' } } : { done: false, received: offset + chunk.length }; },
+  };
   const settings = { jwtSecret: async () => 'test-secret', baseUrl: async () => 'https://app.test', getMany: async () => ({}), get: async (k: string) => (k === 'pipeline.welcomeEmail' ? template : '') };
   const service = new ClientWelcomeService(files as any, leads as any, users as any, attachments as any, google as any, settings as any);
-  return { service, sent, fileRows };
+  return { service, sent, fileRows, pieces };
 }
 const actor = { id: 'u1', name: 'Astrid Rivas' };
 const tokenOf = (url: string) => decodeURIComponent(url.split('token=')[1]);
@@ -87,5 +92,37 @@ describe('client welcome email + upload link (F11)', () => {
 
   it('the summary leaves out blanks and N/A', () => {
     expect(intakeSummary({ leadName: 'X', contractType: 'n/a', propertyType: '' } as any)).toEqual([['Project', 'X']]);
+    // Dec 3: contact details and how they want to be reached.
+    const rows = intakeSummary({ leadName: 'X', firstName: 'Jo', lastName: 'Lee', phone: '555', email: 'jo@x.com', preferredContactMatrix: { Email: 'Primary', 'Text Message': 'Primary', 'Cell Phone Call': 'Secondary', 'Video Call': 'No' } } as any);
+    expect(rows).toContainEqual(['Your contact details', 'Jo Lee · 555 · jo@x.com']);
+    expect(rows).toContainEqual(['How we’ll reach you', 'Primary: Email, Text Message · Secondary: Cell Phone Call']);
+  });
+
+  it('takes a big plan set in pieces and files it on the lead (Dec 3)', async () => {
+    const { service, fileRows, pieces, sent } = setup();
+    const out = await service.send('PL-7', { note: '' }, actor);
+    const token = tokenOf(out.url);
+    const size = 20 * 1024 * 1024;
+    const start = await service.startChunked(token, { name: 'Plans.pdf', size, mimeType: 'application/pdf', item: 'As-Builts' });
+    expect(start.chunkSize).toBe(8 * 1024 * 1024);
+    let r: any = await service.putChunk(token, start.id, 0, Buffer.alloc(start.chunkSize));
+    expect(r).toEqual({ done: false, received: start.chunkSize });
+    r = await service.putChunk(token, start.id, start.chunkSize, Buffer.alloc(start.chunkSize));
+    r = await service.putChunk(token, start.id, 2 * start.chunkSize, Buffer.alloc(size - 2 * start.chunkSize));
+    expect(r.done).toBe(true);
+    expect(pieces).toHaveLength(3);
+    const att = fileRows[0].attachments.find((a: any) => a.driveId === 'd1');
+    expect(att).toMatchObject({ name: 'Plans.pdf', stage: 'client_upload', stageName: 'Client: As-Builts' });
+    expect(r.view.uploaded.some((u: any) => u.name === 'Plans.pdf')).toBe(true);
+    await new Promise((ok) => setImmediate(ok));
+    expect(sent.some((m) => /uploaded 1 file/.test(m.subject))).toBe(true);
+  });
+
+  it('refuses over 2 GB, blocked types, and a bad link', async () => {
+    const { service } = setup();
+    const token = tokenOf((await service.send('PL-7', { note: '' }, actor)).url);
+    await expect(service.startChunked(token, { name: 'Huge.pdf', size: 3 * 1024 ** 3 })).rejects.toThrow(/2 GB/);
+    await expect(service.startChunked(token, { name: 'x.exe', size: 30e6 })).rejects.toThrow();
+    await expect(service.startChunked('nope', { name: 'a.pdf', size: 30e6 })).rejects.toThrow(/isn’t valid/);
   });
 });
