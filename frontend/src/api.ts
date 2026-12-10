@@ -1090,6 +1090,10 @@ export const api = {
   /** Contracts signed inside ODIN: templates, drafts, sending, counter-signing, the signed PDF. */
   contracts: {
     types: () => request<{ types: ContractTypeInfo[]; mergeFields: [string, string][]; caClauses?: string }>('/contracts/types'),
+    /** Dec 10: how contracts look on paper. */
+    style: () => request<{ style: string; styles: { key: string; name: string; hint: string }[] }>('/contracts/style'),
+    setStyle: (style: string) => request<{ style: string; styles: { key: string; name: string; hint: string }[] }>('/contracts/style', { method: 'PUT', body: JSON.stringify({ style }) }),
+    stylePreview: (style: string) => request<{ html: string }>(`/contracts/style/preview?style=${encodeURIComponent(style)}`),
     templates: () => request<ContractTemplate[]>('/contracts/templates'),
     createTemplate: (d: Partial<ContractTemplate>) => request<ContractTemplate>('/contracts/templates', { method: 'POST', body: JSON.stringify(d) }),
     saveTemplate: (id: string, d: Partial<ContractTemplate>) => request<ContractTemplate>(`/contracts/templates/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(d) }),

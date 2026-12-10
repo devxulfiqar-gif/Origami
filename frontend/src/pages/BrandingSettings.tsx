@@ -3,6 +3,7 @@ import { api } from '../api';
 import { useApp } from '../AppContext';
 import { Skeleton } from '../components/Skeleton';
 import { refreshBrand } from '../components/Logo';
+import { ContractStylePicker } from '../components/ContractStylePicker';
 
 const BG = 'var(--font-display)';
 
@@ -259,6 +260,9 @@ export function BrandingSettings() {
            style={{ display: 'inline-block', padding: '10px 20px', borderRadius: 999, fontSize: 13, fontWeight: 700, cursor: saving ? 'default' : 'pointer', background: saving ? 'var(--c-9ab0a4)' : 'var(--forest)', color: 'white' }}>
         {saving ? 'Saving…' : 'Save branding'}
       </div>
+
+      <div style={{ height: 24 }} />
+      <ContractStylePicker cardStyle={card} />
     </div>
   );
 }

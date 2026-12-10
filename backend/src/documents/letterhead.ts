@@ -272,6 +272,10 @@ export function buildLetterHtml(opts: {
   contactEmail?: string;
   /** Dec 10: the letterhead from Settings → Letterheads (LetterheadService.render). Without it, the built-in one. */
   letterhead?: { header: string; footer: string };
+  /** Dec 10: a document that carries its own title, date and signatures (a contract): just letterhead, body, footer. */
+  bare?: boolean;
+  /** Dec 10: the page's typeface (a contract's style). */
+  fontFamily?: string;
 }) {
   const b = opts.brand;
   const lh = opts.letterhead;
@@ -308,7 +312,7 @@ export function buildLetterHtml(opts: {
 
   return `<!DOCTYPE html>
 <html><head><meta charset="utf-8" /><title>${esc(opts.title || b.companyName)}</title></head>
-<body style="font-family:Georgia,'Times New Roman',serif;font-size:11pt;line-height:1.4;color:#1E2B25;margin:0;">
+<body style="font-family:${opts.fontFamily || "Georgia,'Times New Roman',serif"};font-size:11pt;line-height:1.4;color:#1E2B25;margin:0;">
 
   ${cover}${about}
   ${(cover || about) ? PAGE_BREAK : ''}
@@ -323,12 +327,12 @@ export function buildLetterHtml(opts: {
     </tr>
   </table>`}
 
-  ${dateAttention}
-  ${heading ? `<h1 style="font-size:13pt;color:#0B1A12;margin:12pt 0 6pt 0;">${breakable(heading)}</h1>` : '<div style="height:10pt;"></div>'}
+  ${opts.bare ? '' : dateAttention}
+  ${opts.bare ? '' : heading ? `<h1 style="font-size:13pt;color:#0B1A12;margin:12pt 0 6pt 0;">${breakable(heading)}</h1>` : '<div style="height:10pt;"></div>'}
 
   <div>${bodyHtml(opts.body)}</div>
 
-  ${signature ? `<div style="margin-top:14pt;">${signature}</div>` : ''}
+  ${signature && !opts.bare ? `<div style="margin-top:14pt;">${signature}</div>` : ''}
 
   ${opts.includeCoverPage ? pageNumberHtml(b, 2) : ''}
   ${lh ? lh.footer : footerBarHtml(b)}

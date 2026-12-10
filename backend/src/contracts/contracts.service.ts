@@ -2,7 +2,7 @@ import { LetterheadService } from '../settings/letterhead.service';
 import { checkDraws, cleanDraws, fillLive, parsePrice } from './california';
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, OnApplicationBootstrap, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { randomUUID } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 import { Repository } from 'typeorm';
 import {
   ChangeOrderEntity, CommitmentEntity, ContractEntity, ContractTemplateEntity, FileRoomFileEntity, LeadEntity, PersonEntity, ProjectEntity,
@@ -19,6 +19,11 @@ import {
 } from './contract-types';
 
 import { RENOVATION_TEMPLATE } from './renovation-template';
+import { CONTRACT_STYLE_KEY, CONTRACT_STYLE_LABELS, CONTRACT_STYLES, ContractStyle, CONTRACT_FONTS_CSS, DEFAULT_CONTRACT_STYLE, contractFont, isContractStyle, styleContract } from './contract-style';
+
+/** Earlier wordings of the General Renovation template; a copy nobody has edited is brought up to date. */
+const RENOVATION_PREVIOUS = ['b8ce7faa23613ff15f20cbcfa5c918c7c21aa970405bd9ecf59631ee1755f6d1'];
+const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 
 /** Set once the General Renovation template has been added, so a deleted copy isn't re-created. */
 const RENOVATION_SEEDED = 'contracts.renovationTemplateSeeded';
@@ -78,9 +83,59 @@ export class ContractsService implements OnApplicationBootstrap {
         this.log.log('Added the General Renovation contract template');
       }
       await this.settings.set(RENOVATION_SEEDED, '1');
+      const ren = await this.templates.findOneBy({ id: RENOVATION_TEMPLATE.id });
+      if (ren && RENOVATION_PREVIOUS.includes(sha(String(ren.html || '')))) {
+        await this.templates.save({ ...ren, html: RENOVATION_TEMPLATE.html, updatedAt: now(), updatedBy: 'Origami' });
+        this.log.log('Updated the General Renovation contract template layout');
+      }
     } catch (e) {
       this.log.warn('Contract templates not seeded: ' + (e as Error).message);
     }
+  }
+
+  // ------------------------------------------------------------------ look on paper
+
+  /** Dec 10: the contract style chosen in Settings (Classic by default). */
+  async contractStyle(): Promise<ContractStyle> {
+    const v = await this.settings.get(CONTRACT_STYLE_KEY).catch(() => null);
+    return isContractStyle(v) ? v : DEFAULT_CONTRACT_STYLE;
+  }
+
+  async styleSettings() {
+    return { style: await this.contractStyle(), styles: CONTRACT_STYLES.map((key) => ({ key, ...CONTRACT_STYLE_LABELS[key] })) };
+  }
+
+  async setContractStyle(style: unknown) {
+    if (!isContractStyle(style)) throw new BadRequestException(`Pick one of: ${CONTRACT_STYLES.join(', ')}.`);
+    await this.settings.set(CONTRACT_STYLE_KEY, style);
+    return this.styleSettings();
+  }
+
+  /** The contract page as the PDF lays it out: letterhead, the styled contract, footer. */
+  private async paper(body: string, opts: { title: string; number: string; date: string; style?: ContractStyle }) {
+    const brand = brandingFrom(await this.settings.getMany(BRAND_KEYS));
+    const style = opts.style || (await this.contractStyle());
+    return buildLetterHtml({
+      brand, title: opts.title, date: opts.date, body: styleContract(body, style, brand.accentColor), bare: true, fontFamily: contractFont(style),
+      letterhead: await this.letterheads?.render('letter', { title: opts.title, number: opts.number, date: opts.date }),
+    });
+  }
+
+  /** The General Renovation contract with sample details in a style, for the picker in Settings. */
+  async stylePreview(style: unknown) {
+    const pick = isContractStyle(style) ? style : await this.contractStyle();
+    const brand = brandingFrom(await this.settings.getMany(BRAND_KEYS));
+    const lic = (await this.settings.get('brand.license').catch(() => null)) || '';
+    const today = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+    const merged = mergeContract(RENOVATION_TEMPLATE.html, { ...SAMPLE_MERGE, 'contract.date': today, 'company.name': brand.companyName, 'company.address': brand.address || '', 'company.license': lic, 'company.phone': brand.phone || '', 'company.email': brand.email || '' });
+    const parties = [
+      { key: 'p1', role: 'signer', label: 'Owner', name: SAMPLE_MERGE['owner.name'], email: '' },
+      { key: 'p2', role: 'signer', label: 'Contractor', name: brand.companyName, email: '', internal: true },
+    ] as ContractParty[];
+    const body = renderSigned(fillLive(merged, { amount: SAMPLE_MERGE['contract.amount'] }), parties, { title: SAMPLE_MERGE['contract.number'] });
+    const html = await this.paper(body, { title: RENOVATION_TEMPLATE.name, number: SAMPLE_MERGE['contract.number'], date: today, style: pick });
+    // The browser needs the web fonts; Google Docs has them built in.
+    return html.replace('</head>', `<link rel="stylesheet" href="${CONTRACT_FONTS_CSS}" /></head>`);
   }
 
   // ------------------------------------------------------------------ templates
@@ -424,7 +479,7 @@ export class ContractsService implements OnApplicationBootstrap {
     ] as ContractParty[];
     const name = String(dto.name || type.label).slice(0, 120);
     const body = renderSigned(merged, parties, { title: SAMPLE_MERGE['contract.number'] });
-    const html = buildLetterHtml({ brand, title: name, date: today, body, letterhead: await this.letterheads?.render('letter', { title: name, number: SAMPLE_MERGE['contract.number'], date: today }) });
+    const html = await this.paper(body, { title: name, number: SAMPLE_MERGE['contract.number'], date: today });
     const pdf = await this.google.htmlToPdf(html, safeFilename(`${name} preview`), { footer: 'PREVIEW  ·  sample details, not a contract' });
     await this.google.sendMail({
       to,
@@ -439,11 +494,10 @@ export class ContractsService implements OnApplicationBootstrap {
   async pdf(rowOrId: ContractEntity | string) {
     const row = typeof rowOrId === 'string' ? await this.contracts.findOneBy({ id: rowOrId }) : rowOrId;
     if (!row) throw new NotFoundException('Contract not found.');
-    const brand = brandingFrom(await this.settings.getMany(BRAND_KEYS));
     const body = renderSigned(fillLive(row.html, row), row.parties, { title: row.number })
       + ((row.attachments || []).length ? `<p style="font-size:11px;color:#555;margin-top:18px;"><strong>Attached:</strong> ${(row.attachments || []).map((a) => a.name.replace(/</g, '&lt;')).join(', ')}</p>` : '');
     const date = new Date(row.signedAt || row.createdAt).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
-    const html = buildLetterHtml({ brand, title: row.title, date, body, letterhead: await this.letterheads?.render('letter', { title: row.title, number: row.number, date }) });
+    const html = await this.paper(body, { title: row.title, number: row.number, date });
     const footer = [`${row.number}`, row.status === 'signed' ? 'Signed in ODIN' : row.status === 'void' ? 'VOID' : 'Not yet signed'].join('  ·  ');
     const pdf = await this.google.htmlToPdf(html, safeFilename(row.title), { footer });
     return { pdf, filename: `${safeFilename(`${row.number} ${row.title}${row.status === 'signed' ? ' (signed)' : ''}`)}.pdf` };

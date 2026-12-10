@@ -62,6 +62,26 @@ export class ContractsController {
     return { types: CONTRACT_TYPES, mergeFields: MERGE_FIELDS, caClauses: CA_CLAUSES(0) };
   }
 
+  /** Dec 10: how contracts look on paper (Settings → Branding). */
+  @Tiers('internal')
+  @Get('style')
+  style() {
+    return this.contracts.styleSettings();
+  }
+
+  @Roles('admin')
+  @Put('style')
+  setStyle(@Body() body: any) {
+    return this.contracts.setContractStyle(body?.style);
+  }
+
+  /** The General Renovation contract with sample details, as HTML, in a style (for the preview in Settings). */
+  @Tiers('internal')
+  @Get('style/preview')
+  async stylePreview(@Query('style') style: string) {
+    return { html: await this.contracts.stylePreview(style) };
+  }
+
   @Tiers('internal')
   @Get('templates')
   templates() {
