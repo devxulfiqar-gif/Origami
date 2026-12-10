@@ -62,6 +62,16 @@ export const KIND_STYLE: Record<string, { bg: string; c: string }> = {
   Vendor: { bg: '#F2DFD4', c: '#A75A3A' },
 };
 
+/**
+ * Dec 10 (client email, People): the three main categories are Internal,
+ * Client and Third Party. Stored tiers keep their old word ("Consultant");
+ * this is what's shown.
+ */
+export const tierLabel = (t: string | null | undefined) => (t === 'Consultant' ? 'Third Party' : String(t || ''));
+/** Which main category a person is in: our staff, clients, or everyone else (subs, consultants, vendors, authorities). */
+export const groupOf = (p: { kind: string }) => (p.kind === 'Staff' ? 'Internal' : p.kind === 'Client' ? 'Client' : 'Third Party');
+export const THIRD_PARTY_KINDS = ['Consultant', 'Sub', 'Vendor', 'Authority'] as const;
+
 export const TIER_STYLE: Record<string, { bg: string; c: string }> = {
   Internal: { bg: 'var(--forest)', c: 'white' },
   Client: { bg: '#D6E8E5', c: '#2F6F68' },

@@ -92,7 +92,7 @@ export function GuestAccessPanel({ projectId }: { projectId: number }) {
           <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--muted)', marginBottom: 3 }}>Tier</div>
           <select value={tier} onChange={(e) => setTier(e.target.value as 'client' | 'consultant')} style={{ ...input, width: 120 }}>
             <option value="client">Client</option>
-            <option value="consultant">Consultant</option>
+            <option value="consultant">Third Party</option>
           </select>
         </div>
         <div>

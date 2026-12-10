@@ -60,7 +60,7 @@ export function DirectoryAccessCard({ employee, contractorId, canManage }: { emp
         <div>
           <div style={label}>Access tier</div>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            {['Internal', 'Client', 'Consultant'].map((t) => <span key={t} onClick={() => canManage && setDraft((d) => ({ ...d, tier: t }))} style={chip(draft.tier === t)}>{t}</span>)}
+            {['Internal', 'Client', 'Consultant'].map((t) => <span key={t} onClick={() => canManage && setDraft((d) => ({ ...d, tier: t }))} style={chip(draft.tier === t)}>{t === 'Consultant' ? 'Third Party' : t}</span>)}
           </div>
         </div>
       )}

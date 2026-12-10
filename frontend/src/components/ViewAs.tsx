@@ -28,7 +28,7 @@ export function ViewAsPicker() {
   const qn = q.trim().toLowerCase();
   const people = users.filter((u) => u.roleKey !== 'admin' && u.status !== 'suspended' && (!qn || `${u.name} ${u.email}`.toLowerCase().includes(qn))).slice(0, 30);
   const roleRows = roles.filter((r) => r.key !== 'admin' && (!qn || r.name.toLowerCase().includes(qn)));
-  const tierLabel: Record<string, string> = { internal: 'Staff', client: 'Client', consultant: 'Outside' };
+  const tierLabel: Record<string, string> = { internal: 'Internal', client: 'Client', consultant: 'Third Party' };
   return (
     <div ref={box} className="view-as">
       <button type="button" className="view-as-btn" aria-expanded={open} onClick={() => setOpen((v) => !v)} title="See the app as a role or a person (read-only)">View as…</button>

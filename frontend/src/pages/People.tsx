@@ -31,6 +31,7 @@ import { fillFromCard } from '../data/businessCard';
 import {
   KIND_STYLE, TIER_STYLE, KIND_C, COMPANY_META, INTERNAL_LEVELS, initials, internalLevelOf, levelFromRole, type Person, type Comply,
   CONTACT_STATUS_HINT, CONTACT_STATUS_LABEL, contactStatusOf, type ContactStatus, type DupMatch,
+  tierLabel, groupOf, THIRD_PARTY_KINDS,
 } from '../data/people';
 import { Skeleton } from '../components/Skeleton';
 import { ConsultantFix } from '../components/ConsultantFix';
@@ -40,7 +41,9 @@ import { CONSULTANT_DISCIPLINES, INTERNAL_ROLES, canonicalRole } from '../data/d
 
 const BG = 'var(--font-display)';
 // Internal people are split by level (Executive … Labor); everyone else by kind.
-const KINDS = ['All', ...INTERNAL_LEVELS, 'Client', 'Consultant', 'Sub', 'Authority', 'Vendor'];
+// Dec 10 (client email): two levels -- Internal / Client / Third Party first, then the level or kind inside it.
+const GROUPS = ['All', 'Internal', 'Client', 'Third Party'] as const;
+const SUBS: Record<string, readonly string[]> = { Internal: INTERNAL_LEVELS, 'Third Party': THIRD_PARTY_KINDS };
 /**
  * Entries that are a firm (the name is the company, the person is the primary contact).
  * Consultants are people (Nov 10: adding one saved the firm as their name): first and last
@@ -49,7 +52,7 @@ const KINDS = ['All', ...INTERNAL_LEVELS, 'Client', 'Consultant', 'Sub', 'Author
 const COMPANY_KINDS = ['Sub', 'Authority', 'Vendor'];
 const isLevel = (k: string) => (INTERNAL_LEVELS as readonly string[]).includes(k);
 const matchKind = (p: Person, k: string) => k === 'All' || (isLevel(k) ? internalLevelOf(p) === k : p.kind === k);
-const kindLabel = (k: string) => (k === 'Sub' ? 'Subs' : k);
+const kindLabel = (k: string) => (k === 'Sub' ? 'Subs' : k === 'Consultant' ? 'Consultants' : k === 'Vendor' ? 'Vendors' : k === 'Authority' ? 'Authorities' : k);
 /** What the type badge says: the level for internal people, the kind for everyone else. */
 const typeOf = (p: Person) => internalLevelOf(p) || p.kind;
 
@@ -148,7 +151,12 @@ export function People() {
   // False until the directory arrives, so the list shows placeholders rather than "No one matches".
   const [loaded, setLoaded] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [gf, setGf] = useState<string>('All');
   const [kf, setKf] = useState('All');
+  // Dec 10: trade / discipline (the role) and company, for finding the right sub or consultant.
+  const [rf, setRf] = useState('');
+  const [cf, setCf] = useState('');
+  const pickGroup = (g: string) => { setGf(g); setKf('All'); setRf(''); };
   const [pf, setPf] = useState('All projects');
   const [theme] = useTheme();
   const isNew = theme === 'coterie';
@@ -191,7 +199,13 @@ export function People() {
   const projectNames: string[] = [...realProjects];
   all.forEach((p) => p.projects.forEach((pr) => { if (!projectNames.includes(pr)) projectNames.push(pr); }));
 
-  let shown = all.filter((p) => matchKind(p, kf));
+  const inGroup = (p: Person, g: string) => g === 'All' || groupOf(p) === g;
+  let shown = all.filter((p) => inGroup(p, gf) && matchKind(p, kf));
+  // The trade / discipline and company choices come from who's in the chosen category.
+  const roleChoices = [...new Set(shown.map((p) => canonicalRole(p.role || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  if (rf) shown = shown.filter((p) => canonicalRole(p.role || '').trim() === rf);
+  const companyChoices = [...new Set(shown.map((p) => (p.company || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  if (cf) shown = shown.filter((p) => (p.company || '').trim() === cf);
   if (pf !== 'All projects') shown = shown.filter((p) => p.projects.includes(pf));
   if (onlyAlerts) shown = shown.filter((p) => p.comply && !p.comply.ok);
   if (sf) shown = shown.filter((p) => contactStatusOf(p) === sf);
@@ -199,12 +213,13 @@ export function People() {
   const qn = q.trim().toLowerCase();
   if (qn) shown = shown.filter((p) => [p.name, p.role, p.company, p.email, p.contact, ...p.projects].some((v) => (v || '').toLowerCase().includes(qn)));
   const alertCount = all.filter((p) => p.comply && !p.comply.ok).length;
-  const kindCount = (k: string) => all.filter((p) => matchKind(p, k)).length;
+  const kindCount = (k: string) => all.filter((p) => inGroup(p, gf) && matchKind(p, k)).length;
+  const groupCount = (g: string) => all.filter((p) => inGroup(p, g)).length;
   const pickedShown = shown.filter((p) => picked.has(p.id));
   // Cards and the table show 50 at a time with page numbers (the address book groups everyone).
   const [pg, setPg] = useState(1);
   const [pgSize, setPgSize] = useState(50);
-  const pageKey = [kf, pf, onlyAlerts, sf, qn, view, pgSize].join('|');
+  const pageKey = [gf, kf, rf, cf, pf, onlyAlerts, sf, qn, view, pgSize].join('|');
   useEffect(() => { setPg(1); }, [pageKey]);
   const pages = Math.max(1, Math.ceil(shown.length / pgSize));
   const onPage = <T,>(list: T[]) => list.slice((Math.min(pg, pages) - 1) * pgSize, Math.min(pg, pages) * pgSize);
@@ -220,7 +235,7 @@ export function People() {
   const stats = [
     { label: 'People & Companies', value: String(all.length), sub: projectNames.length + ' projects covered', color: 'var(--forest)' },
     { label: 'Internal Staff', value: String(all.filter((p) => p.kind === 'Staff').length), sub: 'Full access tier', color: 'var(--success)' },
-    { label: 'Consultants & Subs', value: String(all.filter((p) => p.kind === 'Consultant' || p.kind === 'Sub').length), sub: 'Scoped to their projects', color: '#6B2FA0' },
+    { label: 'Third Party', value: String(all.filter((p) => groupOf(p) === 'Third Party').length), sub: 'Subs, consultants, vendors · scoped to their projects', color: '#6B2FA0' },
     { label: 'Compliance Alerts', value: String(all.filter((p) => p.comply && !p.comply.ok).length), sub: 'Insurance expiring soon', color: '#B8410F' },
     { label: 'Needs Review', value: String(all.filter((p) => contactStatusOf(p) === 'review').length), sub: 'No activity in 12 months, or flagged', color: '#93520F' },
   ];
@@ -295,6 +310,31 @@ export function People() {
     api.subcontractorTrades.list().then((r: any) => setTradeNames((Array.isArray(r) ? r : []).filter((t: any) => t.active !== false).map((t: any) => String(t.name || '')).filter(Boolean))).catch(() => undefined);
   }, []);
 
+  /** The second level (Dec 10): levels or kinds inside the category, then trade / discipline and company. */
+  const subFilters = (look: 'pp' | 'classic') => {
+    const subs = (SUBS[gf] || []).filter((k) => kindCount(k) > 0 || kf === k);
+    if (!subs.length && !roleChoices.length && !companyChoices.length) return null;
+    const sel = { padding: '6px 10px', borderRadius: 999, border: '1px solid var(--border, rgba(0,0,0,0.12))', background: 'var(--surface)', color: 'var(--ink)', font: 'inherit', fontSize: 12, maxWidth: 220 } as const;
+    return (
+      <div className={look === 'pp' ? 'pp-filters' : undefined} style={look === 'classic' ? { display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap', width: '100%' } : { flexWrap: 'wrap' }} aria-label="Narrow down">
+        {subs.length > 0 && ['All', ...subs].map((k) => (look === 'pp'
+          ? <button type="button" key={k} className={'pp-chip' + (kf === k ? ' is-on' : '')} aria-pressed={kf === k} onClick={() => { setKf(k); setRf(''); }}>{k === 'All' ? `All ${gf === 'Internal' ? 'levels' : 'kinds'}` : kindLabel(k)} <small>{kindCount(k)}</small></button>
+          : <span key={k}>{chip(k === 'All' ? `All ${gf === 'Internal' ? 'levels' : 'kinds'}` : `${kindLabel(k)} (${kindCount(k)})`, kf === k, () => { setKf(k); setRf(''); })}</span>))}
+        {roleChoices.length > 1 && (
+          <select aria-label={gf === 'Internal' ? 'Role' : 'Trade or discipline'} value={rf} onChange={(e) => { setRf(e.target.value); setCf(''); }} style={sel}>
+            <option value="">{gf === 'Internal' ? 'Any role' : 'Any trade / discipline'}</option>
+            {roleChoices.map((r) => <option key={r} value={r}>{r}</option>)}
+          </select>
+        )}
+        {companyChoices.length > 1 && (
+          <select aria-label="Company" value={cf} onChange={(e) => setCf(e.target.value)} style={sel}>
+            <option value="">Any company</option>
+            {companyChoices.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+        )}
+      </div>
+    );
+  };
   const chip = (label: string, active: boolean, onClick: () => void) => (
     <div key={label} onClick={onClick} style={{ padding: '6px 13px', borderRadius: 999, fontSize: 12, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap', background: active ? 'var(--forest)' : 'var(--surface)', color: active ? 'white' : 'var(--muted)', border: '1px solid ' + (active ? 'var(--forest)' : 'rgba(var(--rgb-shade), 0.1)') }}>{label}</div>
   );
@@ -443,7 +483,7 @@ export function People() {
               <div style={{ fontSize: 10.5, color: 'var(--forest)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}><EmailLink email={p.email} /></div>
             </div>
             <ComplyBadge comply={p.comply} small />
-            <span style={{ fontSize: 9.5, fontWeight: 700, background: ts.bg, color: ts.c, padding: '3px 8px', borderRadius: 999, textAlign: 'center' }}>{p.tier}</span>
+            <span style={{ fontSize: 9.5, fontWeight: 700, background: ts.bg, color: ts.c, padding: '3px 8px', borderRadius: 999, textAlign: 'center' }}>{tierLabel(p.tier)}</span>
           </div>
         );
       })}
@@ -575,8 +615,8 @@ export function People() {
       </div>
       {statsStrip}
       <div className="pp-filters">
-        {KINDS.filter((k) => k === 'All' || kindCount(k) > 0).map((k) => (
-          <button type="button" key={k} className={'pp-chip' + (kf === k ? ' is-on' : '')} onClick={() => setKf(k)}>{kindLabel(k)} <small>{kindCount(k)}</small></button>
+        {GROUPS.map((g) => (
+          <button type="button" key={g} className={'pp-chip' + (gf === g ? ' is-on' : '')} aria-pressed={gf === g} onClick={() => pickGroup(g)}>{g} <small>{groupCount(g)}</small></button>
         ))}
         {alertCount > 0 && (
           <button type="button" className={'pp-chip is-alert' + (onlyAlerts ? ' is-on' : '')} onClick={() => setOnlyAlerts((v) => !v)}>Compliance <small>{alertCount}</small></button>
@@ -603,6 +643,7 @@ export function People() {
           )}
         </div>
       </div>
+      {subFilters('pp')}
       {view === 'company' && (
         <div style={{ display: 'flex', gap: 3, alignSelf: 'flex-start', background: 'var(--surface)', border: '1px solid var(--border)', padding: 3, borderRadius: 999 }}>
           {([['company', 'Group by company'], ['project', 'Group by project']] as [typeof contactGroup, string][]).map((m) => (
@@ -644,7 +685,7 @@ export function People() {
           </div>
         )}
         <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap', width: '100%' }}>
-          {KINDS.filter((k) => !isLevel(k) || kindCount(k) > 0).map((k) => chip(kindLabel(k), kf === k, () => setKf(k)))}
+          {GROUPS.map((g) => chip(`${g} (${groupCount(g)})`, gf === g, () => pickGroup(g)))}
           {(['active', 'review', 'expired'] as ContactStatus[]).filter((st) => st === 'active' || statusCount(st) > 0).map((st) => chip(`${CONTACT_STATUS_LABEL[st]} (${statusCount(st)})`, sf === st, () => setSf(sf === st ? '' : st)))}
           <div style={{ marginLeft: 'auto', position: 'relative' }}>
             <div onClick={(e) => { e.stopPropagation(); swallow.current = true; setProjOpen((o) => !o); }} style={{ display: 'flex', alignItems: 'center', gap: 9, padding: '7px 13px', borderRadius: 999, cursor: 'pointer', fontSize: 12, fontWeight: 700, whiteSpace: 'nowrap', color: pf === 'All projects' ? 'var(--muted)' : 'white', background: pf === 'All projects' ? 'var(--surface)' : 'var(--forest)', border: '1px solid rgba(var(--rgb-shade), 0.12)' }}>
@@ -660,6 +701,7 @@ export function People() {
             )}
           </div>
         </div>
+        {subFilters('classic')}
       </div>
 
       {/* Count + New */}
@@ -746,7 +788,7 @@ export function People() {
               </div>
             )}
             <div style={{ padding: '18px 24px', borderBottom: '1px solid rgba(var(--rgb-shade), 0.06)', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 9 }}>
-              {([['Kind', sel.kind], ['Access tier', sel.tier], ['Phone', sel.phone], ['Email', sel.email], ['Open tasks', String(sel.openTasks)], ['With us since', sel.since]] as [string, string][]).map((r) => (
+              {([['Kind', sel.kind], ['Access tier', tierLabel(sel.tier)], ['Phone', sel.phone], ['Email', sel.email], ['Open tasks', String(sel.openTasks)], ['With us since', sel.since]] as [string, string][]).map((r) => (
                 <div key={r[0]} style={{ padding: '11px 13px', background: 'var(--panel)', borderRadius: 10 }}>
                   <div style={{ fontSize: 9.5, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 3 }}>{r[0]}</div>
                   <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--ink)', wordBreak: 'break-word' }}>{r[0] === 'Phone' ? <PhoneLink phone={r[1]} /> : r[0] === 'Email' ? <EmailLink email={r[1]} /> : r[1]}</div>
