@@ -16,6 +16,7 @@ function page<T extends Record<string, unknown>>(load: () => Promise<T>, name: k
   return lazy(() => load().then((m) => ({ default: m[name] as unknown as ComponentType<any> })));
 }
 const Approvals = page(() => import('./pages/Approvals'), 'Approvals');
+const MyWork = page(() => import('./pages/MyWork'), 'MyWork');
 const MyTimesheet = page(() => import('./pages/MyTimesheet'), 'MyTimesheet');
 const ClientUpload = page(() => import('./pages/ClientUpload'), 'ClientUpload');
 const RfisPage = page(() => import('./pages/Rfis'), 'RfisPage');
@@ -180,6 +181,7 @@ export default function App() {
         <Route path="/observations" element={<Observations />} />
         <Route path="/daily_reports" element={<DailyReports />} />
         <Route path="/approvals" element={<Approvals />} />
+        <Route path="/my-work" element={<MyWork />} />
         <Route path="/actions_design" element={<SpecialActions key="design" phase="design" />} />
         <Route path="/actions_con" element={<SpecialActions key="construction" phase="construction" />} />
         <Route path="/progress_photos" element={<ProgressPhotos />} />

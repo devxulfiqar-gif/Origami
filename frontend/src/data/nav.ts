@@ -42,6 +42,7 @@ export const permOf = (it: Pick<NavItem, 'route' | 'perm'>) => it.perm || it.rou
 export const NAV_GROUPS: NavGroup[] = [
   { key: 'main', label: 'Main', items: [
     { label: 'Dashboard', route: 'dashboard', icon: 'dash' },
+    { label: 'My Work', route: 'my-work', icon: 'check', personal: true, desc: 'Everything waiting on you, in one list: approve, answer, do, review' },
     { label: 'Projects', route: 'projects', icon: 'folder', desc: 'All project cards: CRM, design, construction and closed' },
     { label: 'People', route: 'people', icon: 'people', desc: 'Internal executive, internal staff, clients, consultants, subs, authorities and vendors' },
     { label: 'All Files', route: 'allfiles', icon: 'files', desc: 'Every file in the business Google Drive. Limited access' },
