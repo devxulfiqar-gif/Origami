@@ -245,8 +245,12 @@
 }
 
 .topbar-back {
-  width: 32px;
-  height: 32px;
+  width: 40px;
+  height: 40px;
+  border: none;
+  background: none;
+  padding: 0;
+  color: inherit;
   border-radius: 8px;
   display: grid;
   place-items: center;

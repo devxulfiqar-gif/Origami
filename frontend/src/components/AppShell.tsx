@@ -11,6 +11,7 @@ import { ThemeToggle } from './ThemeToggle';
 import { GlobalSearch, openGlobalSearch } from './GlobalSearch';
 import { useApp } from '../AppContext';
 import { projectPlace } from '../data/returnToProject';
+import { PageErrorBoundary } from './PageErrorBoundary';
 import { ANY_OF_BY_ROUTE, NAV_GROUPS, PERSONAL_ROUTES, PERM_BY_ROUTE, permOf } from '../data/nav';
 import { AutosaveIndicator, AutosaveProvider } from '../autosave';
 import { ServerStatusBanner } from './ServerStatusBanner';
@@ -23,7 +24,11 @@ import './AppShell.css';
  * TEMPORARY — modules considered ready to test, shown green in the sidebar.
  * Remove this set and the `ready` class below once everything has landed.
  */
-const READY_FOR_TESTING = new Set(['pipeline', 'projects', 'people', 'tasks', 'planroom', 'design', 'pm', 'prequal', 'changeorders', 'reimbursement', 'manpower_con', 'fin_project', 'rfis']);
+/** Titles for pages that aren't menu items themselves (opened from another page). */
+const PAGE_TITLES: Record<string, string> = {
+  notifications: 'Notifications', requests: 'Request log', actions_design: 'Special actions · Design', actions_con: 'Special actions · Construction',
+  'my-program': 'Project program', 'mass-texts': 'Mass texts', 'daily-log': 'Daily log', help: 'Help & Support', settings: 'Settings',
+}
 
 const initialsOf = (name: string) =>
   name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? '').join('') || '?';
@@ -48,7 +53,7 @@ export function AppShell() {
   useEffect(() => {
     if (loadingAccess) return;
     // The daily log decides for itself (superintendents only), so it isn't a role permission either.
-    if (slug === 'dashboard' || slug === 'help' || slug === 'login' || slug === 'daily-log' || PERSONAL_ROUTES.has(slug)) return;
+    if (slug === 'dashboard' || slug === 'help' || slug === 'login' || slug === 'daily-log' || slug === 'my-program' || PERSONAL_ROUTES.has(slug)) return;
     // A second menu entry for a module (e.g. Schedule under Construction) checks that module's permission.
     // A page that brings modules together opens for anyone who sees one of them.
     if (ANY_OF_BY_ROUTE[slug]) { if (!ANY_OF_BY_ROUTE[slug].some((m) => can(m, 'view'))) navigate('/dashboard', { replace: true }); return; }
@@ -69,16 +74,18 @@ export function AppShell() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [JSON.stringify(visibleGroups.map((g) => g.items.map((it) => it.route)))]);
 
+  const top = slug.split('/')[0];
   const activeItem = (() => {
     for (const group of NAV_GROUPS) {
       for (const item of group.items) {
-        if (item.route === slug) return item;
+        if (item.route === slug || item.route === top || (item.path && (item.path === slug || item.path === top))) return item;
       }
     }
     return null;
   })();
 
-  const pageTitle = activeItem?.label ?? 'Module';
+  // Dec 10: pages opened from elsewhere had the title "Module".
+  const pageTitle = activeItem?.label ?? PAGE_TITLES[top] ?? 'Origami';
   // Came here from a project's drawer? Offer the way back to it (Nov 3 sync).
   const backToProject = useMemo(() => projectPlace(), [location.pathname, location.search]); // eslint-disable-line react-hooks/exhaustive-deps
   const pageBadge = activeItem?.badge;
@@ -104,7 +111,7 @@ export function AppShell() {
   const firstMatch = nq ? shownGroups[0]?.items[0] : undefined;
   const isMac = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform || '');
 
-  const activeGroup = NAV_GROUPS.find((g) => g.items.some((it) => it.route === slug))?.key;
+  const activeGroup = NAV_GROUPS.find((g) => g.items.some((it) => it.route === top || it.path === top))?.key;
   const openByDefault = (key: string) => key === 'main' || key === activeGroup;
   const isOpen = (key: string) => (key in openGroups ? openGroups[key] : openByDefault(key));
   const toggleGroup = (key: string) => setOpenGroups((prev) => ({ ...prev, [key]: !(key in prev ? prev[key] : openByDefault(key)) }));
@@ -174,10 +181,10 @@ export function AppShell() {
                   {group.items.map((item) => (
                     <NavLink
                       key={item.route}
-                      to={`/${item.route}`}
+                      to={`/${item.path || item.route}`}
                       title={item.desc}
                       onClick={() => { setNavQuery(''); setNavExpanded(false); }}
-                      className={({ isActive }) => `nav-item ${isActive ? 'active' : ''} ${READY_FOR_TESTING.has(item.route) ? 'ready' : ''} ${firstMatch?.route === item.route ? 'is-first' : ''}`}
+                      className={({ isActive }) => `nav-item ${isActive ? 'active' : ''} ${firstMatch?.route === item.route ? 'is-first' : ''}`}
                     >
                       <Icon name={item.icon} size={16} style={{ flexShrink: 0, opacity: 0.8 }} />
                       <span className="nav-item-label">{item.label}</span>
@@ -216,9 +223,11 @@ export function AppShell() {
           </button>
           <div className="topbar-left">
             {slug !== 'dashboard' && (
-              <div className="topbar-back" onClick={() => navigate(-1)} title="Back">
+              <button type="button" className="topbar-back" aria-label="Back" title="Back"
+                // Opened straight from an email or a new tab there is nothing to go back to: go up instead.
+                onClick={() => { if (((window.history.state as { idx?: number } | null)?.idx ?? 0) > 0) navigate(-1); else navigate(slug.includes('/') ? `/${top}` : '/dashboard'); }}>
                 <Icon name="back" size={18} stroke="var(--body)" strokeWidth={2} />
-              </div>
+              </button>
             )}
             <h1 className="page-title">{pageTitle}</h1>
             {pageBadge && <span className="page-badge">{pageBadge}</span>}
@@ -246,7 +255,7 @@ export function AppShell() {
         <main className="content">
           <div className="content-inner">
             {/* The sidebar stays put while a page's code downloads. */}
-            <Suspense fallback={<><BusyWhileMounted /><PageSkeleton label="Loading the page…" /></>}><Outlet /></Suspense>
+            <PageErrorBoundary key={location.pathname} onHome={() => navigate('/dashboard')}><Suspense fallback={<><BusyWhileMounted /><PageSkeleton label="Loading the page…" /></>}><Outlet /></Suspense></PageErrorBoundary>
           </div>
         </main>
       </div>

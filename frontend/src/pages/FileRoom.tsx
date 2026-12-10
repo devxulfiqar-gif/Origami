@@ -769,7 +769,6 @@ export function FileRoom() {
           )}
           {view === 'grid' ? gridView : listView}
           {pageData && pageData.total > 0 && <Pager page={pageData.page} pages={pageData.pages} total={pageData.total} size={pageData.size} onPage={setFilesPg} onSize={setFilesSize} />}
-          {view === 'grid' ? gridView : listView}
         </div>
       </div>
 

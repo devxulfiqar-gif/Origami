@@ -72,7 +72,7 @@ export function ConsultantDashboard() {
           <h2>Your next commitments.</h2>
           <p>A short list of the scopes and decisions closest to you.</p>
         </div>
-        <button className="dashboard-primary-action" onClick={() => navigate('/prequal')}>
+        <button className="dashboard-primary-action" onClick={() => navigate('/consultant_prequal')}>
           Review scopes
         </button>
       </section>
@@ -97,7 +97,7 @@ export function ConsultantDashboard() {
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {queue.slice(0, 8).map((t) => (
-              <div key={t.id} onClick={() => navigate('/prequal')} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', background: 'var(--panel)', borderRadius: 10, flexWrap: 'wrap', cursor: 'pointer' }}>
+              <div key={t.id} onClick={() => navigate('/consultant_prequal')} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', background: 'var(--panel)', borderRadius: 10, flexWrap: 'wrap', cursor: 'pointer' }}>
                 <div style={{ flex: '1 1 200px', minWidth: 0 }}>
                   <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink)' }}>{t.title}</div>
                   <div style={{ fontSize: 11, color: 'var(--muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.projectId != null ? projectsById[t.projectId] : ''}</div>
@@ -110,7 +110,7 @@ export function ConsultantDashboard() {
         )}
       </div>
 
-      <button className="dashboard-secondary-action" onClick={() => navigate('/prequal')}>View prequalification and scopes</button>
+      <button className="dashboard-secondary-action" onClick={() => navigate('/consultant_prequal')}>View prequalification and scopes</button>
     </div>
   );
 }

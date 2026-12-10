@@ -124,7 +124,8 @@ export default function App() {
       {/* Public on purpose — the text settings link at the foot of every text (Nov 13). */}
       <Route path="/texts" element={<TextPrefs />} />
       {/* Public on purpose — a sub fills in their prequalification from our private link (Nov 13). */}
-      <Route path="/prequal" element={<PrequalForm />} />
+      {/* Dec 10: staff opening /prequal without a link token go to the consultant matrix (the two shared one address). */}
+      <Route path="/prequal" element={new URLSearchParams(window.location.search).get('token') ? <PrequalForm /> : <Navigate to="/consultant_prequal" replace />} />
       {/* Public on purpose — a sub prices a bid package from the emailed link, no account (K10). */}
       <Route path="/bid" element={<SubBid />} />
       <Route path="/sign-contract" element={<SignContract />} />
@@ -160,7 +161,7 @@ export default function App() {
         {/* All Files: the same Drive-backed file browser, opened on every project; its own (limited) permission. */}
         <Route path="/allfiles" element={<FileRoom />} />
         <Route path="/my-program" element={<MyProjectProgram />} />
-        <Route path="/prequal" element={<ConsultantMatrix />} />
+        <Route path="/consultant_prequal" element={<ConsultantMatrix />} />
         <Route path="/manpower_con" element={<Manpower />} />
         <Route path="/manpower_build" element={<Manpower />} />
         <Route path="/help" element={<Help />} />

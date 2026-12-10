@@ -20,6 +20,7 @@ export const RELEASES: Release[] = [
     date: '2026-12-04',
     title: 'Dec 4 sync: CRM stages you can change yourselves',
     items: [
+Pages that fail now show a ‘Try again’ card instead of a blank screen. Back works when you open a link directly. Two-step sign-in is back under My account. Your own prequal page is now at Consultant prequal, so the outside prequal link no longer clashes. Page titles no longer say ‘Module’. Files no longer list twice.
       { area: 'Email', kind: 'improved', text: 'Emails from Origami (reminders, RFIs, change orders, approvals, invitations and the rest) now open with the letterhead chosen for emails in Settings → Letterheads instead of the plain colour band, and end with its footer. Pictures load from your Origami address so Gmail shows them; guest access invitations use it too.', where: 'All emails' },
       { area: 'Documents', kind: 'improved', text: 'Weekly reports, daily log backups and client approval PDFs now carry the letterhead chosen for reports in Settings → Letterheads.', where: 'Weekly report · Daily log backup · Client approvals → PDF' },
       { area: 'Documents', kind: 'improved', text: 'Estimates, change orders and RFI PDFs now carry the letterhead chosen for them in Settings → Letterheads, header and footer, with their own title, number and dates just below it.', where: 'Estimates · Change orders · RFIs → PDF / Send' },

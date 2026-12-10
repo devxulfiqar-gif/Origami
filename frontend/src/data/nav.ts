@@ -10,6 +10,8 @@ export interface NavItem {
   note?: string;
   /** What the module is for, shown when hovering the menu item. */
   desc?: string;
+  /** Where the page lives when that differs from the route (the route stays its permission key). */
+  path?: string;
   /** Permission key when it differs from the route: a second menu entry for a module that already has one. */
   perm?: string;
   /** About the signed-in person themselves (their own timesheet): shown to every internal user, not a role permission. */
@@ -64,7 +66,7 @@ export const NAV_GROUPS: NavGroup[] = [
     { label: 'Warranty', route: 'warranty', icon: 'shielda', desc: 'Construction, equipment and material warranties, and any required warranty work' },
   ] },
   { key: 'design', label: 'Design', items: [
-    { label: 'Consultant Prequalifying & RFP', route: 'prequal', icon: 'shieldc', desc: 'Consultants: who is coming due for licences and insurance, RFPs sent and answered' },
+    { label: 'Consultant Prequalifying & RFP', route: 'prequal', path: 'consultant_prequal', icon: 'shieldc', desc: 'Consultants: who is coming due for licences and insurance, RFPs sent and answered' },
     { label: 'Design', route: 'design', icon: 'pen', note: 'Board', desc: 'Design work, board view' },
   ] },
   { key: 'precon', label: 'Preconstruction', backOffice: true, items: [
@@ -125,6 +127,8 @@ export const PERM_BY_ROUTE: Record<string, string> = {
   ...Object.fromEntries(NAV_GROUPS.flatMap((g) => g.items.filter((it) => !it.anyOf).map((it) => [it.route, permOf(it)]))),
   // Pages without their own menu entry: the Special Actions Log opens inside Tasks; the phase lists of special actions.
   requests: 'tasks',
+  // Dec 10: the staff page moved off /prequal, which is the subs' public form.
+  consultant_prequal: 'prequal',
   actions_design: 'design',
   actions_con: 'pm',
 };

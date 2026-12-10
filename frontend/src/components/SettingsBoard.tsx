@@ -93,6 +93,8 @@ export function SettingsBoard({ sections, initialTab, initialSection }: { sectio
               </div>
             </section>
 
+            {/* Dec 10: the two-step section existed but this tab never showed it. */}
+            {section('two-step') && <section className="st-card st-embed">{section('two-step')!.render()}</section>}
             {section('my-calendar') && <section className="st-card st-embed">{section('my-calendar')!.render()}</section>}
           </div>
           <div className="st-col">
