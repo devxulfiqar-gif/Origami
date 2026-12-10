@@ -41,8 +41,9 @@ export class LetterheadService {
     const base = target === 'email' ? await this.settings.baseUrl() : '';
     const ctx = {
       brand, values: brandFields(brand, own), target,
-      imageUrl: (tpl: string, block: string) => `${base}/api/brand/letterhead/${encodeURIComponent(tpl)}/${encodeURIComponent(block)}`,
-    } as const;
+      // No known web address: pictures stay embedded (most mail apps but Gmail still show them).
+      imageUrl: /^https?:\/\//.test(base) ? (tpl: string, block: string) => `${base}/api/brand/letterhead/${encodeURIComponent(tpl)}/${encodeURIComponent(block)}` : undefined,
+    };
     return { header: renderPart(template, 'header', ctx), footer: renderPart(template, 'footer', ctx), template, brand };
   }
 

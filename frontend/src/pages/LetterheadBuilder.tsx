@@ -390,7 +390,7 @@ export function LetterheadBuilder() {
   const assignments = (
     <div style={card}>
       <div style={{ fontWeight: 700, fontSize: 13 }}>Which letterhead goes where</div>
-      <div style={{ ...small, marginBottom: 8 }}>Anything not set uses “{data.templates[0].name}”, the first letterhead.</div>
+      <div style={{ ...small, marginBottom: 8 }}>Anything not set uses “{data.templates[0].name}”, the first letterhead. Emails load their pictures from {window.location.host}, and email apps don’t show SVG pictures, so use PNG or JPEG for a letterhead used on emails.</div>
       <div style={{ display: 'grid', gridTemplateColumns: narrow ? '1fr' : 'repeat(auto-fill, minmax(260px, 1fr))', gap: 10 }}>
         {data.kinds.map((k) => (
           <label key={k.key} style={{ fontSize: 12.5 }}>
