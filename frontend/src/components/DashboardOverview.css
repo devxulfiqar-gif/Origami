@@ -162,7 +162,27 @@
   .do-pill-col { flex-basis: calc(50% - 5px); flex-grow: 0 !important; }
   .do-numbers { gap: 22px; }
   .do-week-grid { grid-template-columns: repeat(7, minmax(64px, 1fr)); overflow-x: auto; }
+  /* Dec 10 UI review: a shorter phone page. */
+  .do-hide-phone { display: none; }
+  .do-week-head { flex-wrap: wrap; row-gap: 8px; }
+  .do-week-head h3, .do-week-range, .do-week-connect { white-space: nowrap; }
+  .do-feature { min-height: 150px; }
+  .do-attn-title { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.3; }
 }
+.do-attn-more { margin: 6px 4px 4px; padding: 10px 14px; min-height: 44px; border-radius: 999px; background: rgba(253, 252, 249, 0.12); color: #FDFCF9; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.do-agenda { display: grid; gap: 14px; margin-top: 12px; }
+.do-agenda-day { display: grid; gap: 6px; }
+.do-agenda-date { display: flex; align-items: baseline; gap: 8px; font-size: 14px; font-weight: 600; color: var(--ink); }
+.do-agenda-date span { font-size: 12.5px; font-weight: 400; color: var(--muted); }
+.do-agenda-day.is-today .do-agenda-date { color: var(--ink); }
+.do-agenda-none { font-size: 13px; color: var(--muted); }
+.do-agenda-item { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 10px 12px; border-radius: 14px; background: var(--yellow-soft); color: #4A3708; text-align: left; font-size: 14px; cursor: pointer; }
+.do-agenda-item.is-late { background: var(--ink); color: #FDFCF9; }
+.do-agenda-item.is-done { background: var(--mist); color: var(--muted); text-decoration: line-through; }
+.do-agenda-item.is-meeting { background: var(--surface); color: var(--ink); border: 1px solid var(--border); border-left: 3px solid var(--yellow); }
+.do-agenda-time { font-size: 12.5px; font-weight: 600; color: var(--muted); flex-shrink: 0; }
+.do-agenda-title { flex: 1; min-width: 0; line-height: 1.35; overflow-wrap: anywhere; }
+.do-agenda-flag { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.8; flex-shrink: 0; }
 
 /*
  * Dec 4 sync (Edward), desktop only -- the phone layout stays as it is:

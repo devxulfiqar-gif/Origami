@@ -412,3 +412,4 @@ Plan: My Mail drafts, templates, open tracking and email on contacts; sub line-i
 | R112 | Dec 10 UI Phase 1e (1) — ClientDashboard: greeting + one-line summary replace the marketing header and 4 stat tiles; “Awaiting you” section first (estimates not yet accepted, Review and accept), then My Tasks, Your projects (cards are buttons), accepted estimates last; dates en-US; no-projects message no longer tells clients about the People directory. Checked at 1280 and iPhone width. | — | ✅ built |
 | R113 | Dec 10 UI Phase 1e (2) — consultant dashboard: Awaiting you first, items open their task, readable due dates | — | ✅ built |
 | R114 | Dec 10 UI Phase 1e (3) — shared public link frame with logo + plain expired-link card on all 9 public pages | — | ✅ built |
+| R115 | Dec 10 UI Phase 1f (1) — dashboard phone layout: attention capped at 5 + Show all, week as day list, no-permission finance cards hidden | — | ✅ built |

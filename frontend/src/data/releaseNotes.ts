@@ -20,6 +20,7 @@ export const RELEASES: Release[] = [
     date: '2026-12-04',
     title: 'Dec 4 sync: CRM stages you can change yourselves',
     items: [
+      { area: 'Dashboard', kind: 'improved', text: 'On a phone the dashboard is about a quarter shorter. Needs attention shows five items with Show all, This week is a list of days with full task names instead of cut-off chips, and finance cards your role cannot open are hidden.', where: 'Dashboard on a phone' },
       { area: 'Client and sub links', kind: 'improved', text: 'Every link we send to people without an account (sign, approve, bid, upload, prequalify, text settings) now has the same frame with your logo. A link that has expired or been replaced says so plainly and tells them how to get a fresh one.', where: 'Public signing, approval, bid, upload and prequal links' },
       { area: 'Consultant portal', kind: 'improved', text: 'The consultant dashboard now greets you and opens with what is awaiting you. Each item opens its task, due dates read plainly, and late items are marked.', where: 'Dashboard (consultant accounts)' },
       { area: 'Client portal', kind: 'improved', text: 'The client dashboard now opens with a short greeting and “Awaiting you”: estimates waiting for their answer, with a Review and accept button. Then their tasks, then their projects. The four big number tiles became one summary line, dates read like “Dec 8, 2026”, and accepted estimates move to the bottom.', where: 'Dashboard, signed in as a client' },
