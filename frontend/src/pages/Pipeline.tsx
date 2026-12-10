@@ -794,6 +794,12 @@ export function Pipeline() {
       .catch(() => { });
   };
   const openNewLead = () => { setNl({ ...BLANK_LEAD }); setEditingId(null); setFormTab(1); startLeadSession(null, { ...BLANK_LEAD }); setShowNew(true); };
+  // "+ New" in the top bar lands here with ?new=1.
+  useEffect(() => {
+    if (searchParams.get('new') !== '1') return;
+    setSearchParams((p) => { p.delete('new'); return p; }, { replace: true });
+    openNewLead();
+  }, [searchParams]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Done / close: whatever is still pending saves, and the edit is recorded once. */
   const closeLeadForm = () => {
     const pending = leadNameOk && leadAuto.dirty ? leadAuto.saveNow() : Promise.resolve();

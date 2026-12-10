@@ -5,6 +5,7 @@ import { Badge, DANGER, Drawer, INK, Label, MUTED, btn, card, fmtDate, headRow, 
 import { CO_DRIVERS, CO_PARTIES, CO_REASONS, ReasonBox, failed, label, usd, type Rights } from './financeUi';
 import { ChangeOrderList } from './ChangeOrders';
 import { Skeleton } from '../Skeleton';
+import { useNewFlag } from '../useNewFlag';
 
 /**
  * Change orders as the Oct 26 review notes lay them out:
@@ -55,6 +56,9 @@ function ChangeEventList({ projectId, rights, onPcco }: { projectId?: number; ri
   useEffect(() => { api.finance.changeEvents(projectId).then((r) => setRows(Array.isArray(r) ? r : [])).catch(() => setRows([])); }, [projectId, tick]);
   useEffect(() => { if (!projectId) api.projects.list().then((r: any) => setProjects(Array.isArray(r) ? r.map((p: any) => ({ id: p.id, name: p.name })) : [])).catch(() => { }); }, [projectId]);
   const canEdit = !!rights.editChangeOrders;
+  // "+ New → Change order" lands here with ?new=1: a change starts as a change event.
+  const [newFlag, clearNew] = useNewFlag(!projectId);
+  useEffect(() => { if (newFlag) { if (canEdit) setAdding(true); clearNew(); } }, [newFlag, canEdit, clearNew]);
   const cols = projectId ? '80px minmax(200px,2fr) 150px 140px 110px 120px' : '80px minmax(140px,1fr) minmax(200px,2fr) 150px 140px 110px 120px';
   const create = async (v: Record<string, string>) => {
     const pid = projectId || Number(v.projectId);

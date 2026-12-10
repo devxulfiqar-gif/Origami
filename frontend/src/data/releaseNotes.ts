@@ -20,6 +20,7 @@ export const RELEASES: Release[] = [
     date: '2026-12-04',
     title: 'Dec 4 sync: CRM stages you can change yourselves',
     items: [
+      { area: 'Everywhere', kind: 'improved', text: 'A + New button in the top bar starts a task, RFI, meeting, call log, change order or lead from any page, opening the same form you already use. You only see what your role can create. In search (Ctrl K), typing “new rfi” or “change order” offers the same.', where: 'Top bar → + New; search' },
       { area: 'Lists', kind: 'improved', text: 'Search and status filters on RFIs, change orders, daily reports, design projects, people, contractors, timesheets, assets, holding and the consultant list now stay in the address. Back, a refresh or a shared link opens the list exactly as you left it.', where: 'Those list pages' },
       { area: 'Dashboard', kind: 'improved', text: 'On a phone the dashboard is about a quarter shorter. Needs attention shows five items with Show all, This week is a list of days with full task names instead of cut-off chips, and finance cards your role cannot open are hidden.', where: 'Dashboard on a phone' },
       { area: 'Client and sub links', kind: 'improved', text: 'Every link we send to people without an account (sign, approve, bid, upload, prequalify, text settings) now has the same frame with your logo. A link that has expired or been replaced says so plainly and tells them how to get a fresh one.', where: 'Public signing, approval, bid, upload and prequal links' },

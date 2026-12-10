@@ -7,6 +7,7 @@ import { releaseSeen } from '../data/releaseNotes';
 import { Icon } from '../icons';
 import { Logo, LogoMark } from './Logo';
 import { Notifications } from './Notifications';
+import { NewMenu } from './NewMenu';
 import { GlobalSearch, openGlobalSearch } from './GlobalSearch';
 import { useApp } from '../AppContext';
 import { projectPlace } from '../data/returnToProject';
@@ -247,6 +248,7 @@ export function AppShell() {
             {authUser?.roleKey === 'admin' && !authUser?.viewedBy && <ViewAsPicker />}
             <GlobalSearch pages={searchPages} />
           </div>
+          <NewMenu />
           <Notifications />
           <button type="button" className="topbar-more" onClick={() => setToolsOpen((v) => !v)} aria-expanded={toolsOpen} aria-label={toolsOpen ? 'Hide search, theme and view as' : 'Search, theme and view as'} title="More">⋯</button>
         </header>

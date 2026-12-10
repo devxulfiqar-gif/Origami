@@ -3,7 +3,7 @@
  * can be unit tested. Each record becomes a SearchItem with the text it is
  * found by and the link that opens it.
  */
-export type SearchKind = 'page' | 'project' | 'deal' | 'person' | 'employee' | 'task' | 'contract' | 'co' | 'rfi' | 'meeting' | 'file';
+export type SearchKind = 'page' | 'project' | 'deal' | 'person' | 'employee' | 'task' | 'contract' | 'co' | 'rfi' | 'meeting' | 'file' | 'create';
 
 export interface SearchItem {
   kind: SearchKind;

@@ -27,6 +27,7 @@ import { Skeleton } from '../Skeleton';
 import { RfiNotes, type RfiNote } from './RfiNotes';
 import { rfiLabelOf, shortNameOf } from '../../data/rfiLabel';
 import { useUrlState } from '../useUrlState';
+import { useNewFlag } from '../useNewFlag';
 
 // ------------------------------------------------------------------ types & looks
 
@@ -144,6 +145,9 @@ export function RfiLog({ projectId, projectName, openId, compact }: { projectId?
 
   // Typing searches after a short pause; a changed filter goes back to page 1.
   const [qd, setQd] = useState(q);
+  // "+ New" in the top bar lands here with ?new=1.
+  const [newFlag, clearNew] = useNewFlag(!projectId);
+  useEffect(() => { if (newFlag && rights) { if (rights.manage) setCreating(true); clearNew(); } }, [newFlag, rights, clearNew]);
   useEffect(() => { const t = window.setTimeout(() => setQd(q), 300); return () => window.clearTimeout(t); }, [q]);
   const filterKey = [projectId, status, qd, csiFilter, sort?.key, sort?.dir, size].join('|');
   const lastKey = useRef(filterKey);

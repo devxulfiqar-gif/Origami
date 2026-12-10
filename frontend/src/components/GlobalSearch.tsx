@@ -6,6 +6,8 @@ import { Icon } from '../icons';
 import { taskHeadline } from '../data/tasks';
 import { buildIndex, searchIndex, type IndexSources, type SearchItem, type SearchKind } from './globalSearchIndex';
 import { PERM_BY_ROUTE } from '../data/nav';
+import { newActions, matchNewActions } from '../data/newActions';
+import { NEW_TASK_EVENT } from './NewMenu';
 
 /** Fire to open the search from anywhere. */
 export const OPEN_SEARCH_EVENT = 'origami:open-search';
@@ -16,11 +18,11 @@ export interface SearchPage { label: string; route: string; icon: string }
 
 const KIND_LABEL: Record<SearchKind, string> = {
   page: 'Pages', project: 'Projects', deal: 'Leads', person: 'People', employee: 'Employees', task: 'Tasks',
-  contract: 'Contracts', co: 'Change orders', rfi: 'RFIs', meeting: 'Meetings', file: 'Files',
+  contract: 'Contracts', co: 'Change orders', rfi: 'RFIs', meeting: 'Meetings', file: 'Files', create: 'Create',
 };
 const KIND_ICON: Record<SearchKind, string> = {
   page: 'dash', project: 'folder', deal: 'crm', person: 'people', employee: 'crew', task: 'check',
-  contract: 'clip', co: 'swap', rfi: 'q', meeting: 'cal', file: 'folder',
+  contract: 'clip', co: 'swap', rfi: 'q', meeting: 'cal', file: 'folder', create: 'plus',
 };
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
@@ -32,7 +34,7 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
  */
 export function GlobalSearch({ pages }: { pages: SearchPage[] }) {
   const navigate = useNavigate();
-  const { can } = useApp();
+  const { can, authUser } = useApp();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
@@ -82,7 +84,10 @@ export function GlobalSearch({ pages }: { pages: SearchPage[] }) {
 
   useEffect(() => { if (open) window.setTimeout(() => inputRef.current?.focus(), 10); }, [open]);
 
-  const results = useMemo(() => searchIndex(items.length ? items : buildIndex({ pages }), query), [items, pages, query]);
+  // Dec 10 (Phase 2): "new rfi", "change order", "log a call" offer to create one, first.
+  const creates = useMemo<SearchItem[]>(() => matchNewActions(newActions(can, { internal: authUser?.tier === 'internal', superintendent: !!authUser?.isSuperintendent }), query)
+    .map((a) => ({ kind: 'create' as const, id: a.key, title: a.key === 'call' ? a.label : `New ${a.key === 'rfi' || a.key === 'co' ? a.label : a.label.toLowerCase()}`, sub: a.hint, to: a.to, hay: '' })), [can, authUser, query]);
+  const results = useMemo(() => [...creates, ...searchIndex(items.length ? items : buildIndex({ pages }), query)], [creates, items, pages, query]);
   useEffect(() => { setActive(0); }, [query]);
   // Files are searched on the server as you type (there can be thousands).
   const canFiles = can(PERM_BY_ROUTE.allfiles || 'allfiles', 'view');
@@ -102,7 +107,8 @@ export function GlobalSearch({ pages }: { pages: SearchPage[] }) {
   const go = (it: SearchItem | undefined) => {
     if (!it) return;
     hide();
-    navigate(it.to);
+    if (it.to === '#task') window.dispatchEvent(new Event(NEW_TASK_EVENT));
+    else navigate(it.to);
   };
 
   const onInputKey = (e: React.KeyboardEvent) => {
