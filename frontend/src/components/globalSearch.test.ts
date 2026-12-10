@@ -77,3 +77,25 @@ describe('tint', () => {
     expect(tint('var(--forest)', 'ff')).toBe('color-mix(in srgb, var(--forest) 100%, transparent)');
   });
 });
+
+describe('global search: contracts, change orders, RFIs, meetings, files (Dec 10)', () => {
+  const idx = buildIndex({
+    projects: [{ id: 3, name: 'HOM Café' }],
+    contracts: [{ id: 'K1', number: 'GC-014', title: 'Prime agreement', projectId: 3, status: 'sent', parties: [{ name: 'Rita Hom' }] }],
+    changeOrders: [{ id: 'CO1', number: 'CO-002', title: 'Extra outlets', projectId: 3, status: 'approved' }],
+    rfis: [{ id: 'R1', number: 'RFI-007', subject: 'Footing depth', projectId: 3, status: 'open' }],
+    meetings: [{ id: 'M1', title: 'OAC weekly', date: '2026-12-09', project: 'HOM Café', type: 'OAC' }],
+    files: [{ id: 'F1', name: 'A-201 Floor plan.pdf', projectId: 3 }],
+  });
+  it('finds a contract by its project name', () => {
+    const r = searchIndex(idx, 'hom contract');
+    expect(r.map((x) => x.kind)).toContain('contract');
+    expect(r.find((x) => x.kind === 'contract')!.to).toBe('/contracts?contract=K1');
+  });
+  it('links each kind to the page that opens it', () => {
+    expect(searchIndex(idx, 'CO-002')[0].to).toBe('/changeorders?co=CO1');
+    expect(searchIndex(idx, 'footing')[0].to).toBe('/rfis?rfi=R1');
+    expect(searchIndex(idx, 'oac')[0].to).toBe('/meetings?open=M1');
+    expect(searchIndex(idx, 'floor plan')[0].to).toBe('/allfiles?file=F1&project=3');
+  });
+});
