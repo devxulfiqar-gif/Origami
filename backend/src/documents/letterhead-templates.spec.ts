@@ -61,3 +61,18 @@ describe('letterhead templates', () => {
     expect(imageOf(s, brand, 't', 'logo')).toBe(PNG);
   });
 });
+
+describe('letters with a letterhead', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { buildLetterHtml } = require('./letterhead');
+  it('uses the given header and footer instead of the built-in ones, on the About Us page too', () => {
+    const html = buildLetterHtml({ brand: { ...brand, aboutUsText: 'We build.', team: [] }, title: 'T', body: '<p>Hi</p>', includeAboutUs: true, letterhead: { header: '<div id="LH-H"></div>', footer: '<div id="LH-F"></div>' } });
+    expect(html).toContain('LH-H');
+    expect(html.match(/LH-F/g)).toHaveLength(2);
+    expect(html).not.toContain('border-bottom:3px solid');
+  });
+  it('keeps the built-in letterhead without one', () => {
+    const html = buildLetterHtml({ brand: { ...brand, team: [] }, title: 'T', body: '<p>Hi</p>' });
+    expect(html).toContain('border-bottom:3px solid');
+  });
+});

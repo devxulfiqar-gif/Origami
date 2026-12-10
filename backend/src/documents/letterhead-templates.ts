@@ -28,6 +28,8 @@ export interface LhBlock {
   /** text colour, band / divider colour. 'accent' = the brand colour. */
   color?: string;
   align?: 'left' | 'center' | 'right';
+  /** logo: the main logo, or the footer logo (Branding → footer logo). */
+  source?: 'main' | 'footer';
 }
 export type RowLayout = '1' | '1-1' | '1-1-1' | '2-1' | '1-2';
 export interface LhRow {
@@ -83,6 +85,7 @@ function cleanBlock(b: any, i: number): LhBlock | null {
   if (b.type === 'text' || b.type === 'band') { out.size = num(b.size, 6, 36, 10); out.bold = !!b.bold; out.italic = !!b.italic; }
   const c = colour(b.color); if (c) out.color = c;
   if (['left', 'center', 'right'].includes(b.align)) out.align = b.align;
+  if (b.type === 'logo' && b.source === 'footer') out.source = 'footer';
   return out;
 }
 function cleanRows(rows: unknown, prefix: string): LhRow[] {
@@ -119,13 +122,14 @@ export function standardTemplate(): LhTemplate {
     id: 'standard', name: 'Standard',
     header: [
       { id: 'h1', layout: '1-1', padding: 6, valign: 'middle', slots: [
-        [{ id: 'logo', type: 'logo', height: 46 }],
-        [{ id: 'co', type: 'text', text: '{company}', size: 13, bold: true, align: 'right' }, { id: 'ct', type: 'text', text: '{address}\n{phone} · {email}', size: 8.5, color: '#556660', align: 'right' }],
+        [{ id: 'logo', type: 'logo', height: 42 }],
+        [{ id: 'co', type: 'text', text: '{company}', size: 15, bold: true, align: 'right' }, { id: 'tg', type: 'text', text: '{tagline}', size: 9.5, color: '#7E9B93', align: 'right' }],
       ] },
-      { id: 'h2', layout: '1', padding: 2, slots: [[{ id: 'line', type: 'band', height: 3, color: 'accent' }]] },
+      { id: 'h2', layout: '1', padding: 0, slots: [[{ id: 'line', type: 'band', height: 3, color: 'accent' }]] },
     ],
     footer: [
-      { id: 'f1', layout: '1', padding: 0, slots: [[{ id: 'fb', type: 'band', text: '{address} · {phone} · {email} · {website}', size: 8, color: 'accent', align: 'right', height: 20 }]] },
+      { id: 'f0', layout: '1', padding: 0, slots: [[{ id: 'flogo', type: 'logo', source: 'footer', height: 40 }]] },
+      { id: 'f1', layout: '1', padding: 0, slots: [[{ id: 'fb', type: 'band', text: '{address} · {phone} · {email} · {website}', size: 8.5, color: 'accent', align: 'right', height: 20 }]] },
     ],
   };
 }
@@ -167,9 +171,9 @@ function blockHtml(b: LhBlock, slotAlign: string, ctx: RenderContext, accent: st
   const col = (c?: string, d = '#0B1A12') => (c === 'accent' ? accent : c || d);
   const align = b.align || slotAlign;
   if (b.type === 'logo' || b.type === 'image') {
-    const data = b.type === 'logo' ? ctx.brand.logoDataUrl : b.image;
+    const data = b.type === 'logo' ? (b.source === 'footer' ? ctx.brand.footerLogoDataUrl : ctx.brand.logoDataUrl) : b.image;
     if (!data || !String(data).startsWith('data:image/')) return '';
-    const src = ctx.target === 'email' && ctx.imageUrl ? ctx.imageUrl(ctx.templateId || '', b.type === 'logo' ? 'logo' : b.id) : data;
+    const src = ctx.target === 'email' && ctx.imageUrl ? ctx.imageUrl(ctx.templateId || '', b.type === 'logo' ? (b.source === 'footer' ? 'footer-logo' : 'logo') : b.id) : data;
     return `<div style="text-align:${align};margin:0 0 2pt 0;"><img src="${esc(src)}" alt="${b.type === 'logo' ? esc(ctx.brand.companyName) : ''}" style="height:${b.height}pt;width:auto;max-width:100%;" height="${Math.round((b.height || 48) * 1.333)}" /></div>`;
   }
   if (b.type === 'text') {
@@ -180,7 +184,7 @@ function blockHtml(b: LhBlock, slotAlign: string, ctx: RenderContext, accent: st
   if (b.type === 'band') {
     const t = fillFields(b.text || '', ctx.values);
     const bg = col(b.color, accent);
-    return `<table width="100%" border="0" cellpadding="0" cellspacing="0" style="border-collapse:collapse;"><tr><td bgcolor="${bg}" style="background:${bg};height:${b.height}pt;padding:${t ? '3pt 10pt' : '0'};color:#ffffff;font-size:${b.size || 8}pt;text-align:${align};border:none;${b.bold ? 'font-weight:bold;' : ''}line-height:1.3;">${t ? esc(t).replace(/\n/g, '<br/>') : '&nbsp;'}</td></tr></table>`;
+    return `<table width="100%" border="0" cellpadding="0" cellspacing="0" style="border-collapse:collapse;"><tr><td bgcolor="${bg}" style="background:${bg};height:${b.height}pt;padding:${t ? '3pt 10pt' : '0'};color:#ffffff;font-size:${b.size || 8}pt;text-align:${align};border:none;${b.bold ? 'font-weight:bold;' : ''}line-height:${t ? '1.3' : `${b.height}pt;font-size:1pt`};">${t ? esc(t).replace(/\n/g, '<br/>') : '&nbsp;'}</td></tr></table>`;
   }
   if (b.type === 'divider') return `<table width="100%" border="0" cellpadding="0" cellspacing="0"><tr><td style="border:none;border-top:${b.height}pt solid ${col(b.color, '#CBD3CF')};font-size:1pt;line-height:1pt;">&nbsp;</td></tr></table>`;
   return `<div style="height:${b.height}pt;line-height:${b.height}pt;font-size:1pt;">&nbsp;</div>`;
@@ -217,6 +221,7 @@ export function brandFields(brand: Branding & { license?: string }, own: FieldVa
 /** Where a block's image lives in a template ('logo' = the brand logo), for the public image link. */
 export function imageOf(s: LetterheadSettings, brand: Branding, templateId: string, blockId: string): string | null {
   if (blockId === 'logo') return brand.logoDataUrl || null;
+  if (blockId === 'footer-logo') return brand.footerLogoDataUrl || null;
   const t = s.templates.find((x) => x.id === templateId);
   for (const r of [...(t?.header || []), ...(t?.footer || [])]) for (const slot of r.slots) for (const b of slot) if (b.id === blockId && b.type === 'image') return b.image || null;
   return null;

@@ -173,7 +173,7 @@ export function footerBarHtml(brand: Branding) {
  * The "About Origami" + "Team" page, inserted into a document so the
  * company introduction and headshots never have to be retyped per document.
  */
-export function aboutUsPageHtml(brand: Branding, pageBreakBefore = true, pageNumber?: string | number) {
+export function aboutUsPageHtml(brand: Branding, pageBreakBefore = true, pageNumber?: string | number, footerHtml?: string) {
   const accent = accentOf(brand);
   const paragraphs = brand.aboutUsText
     .split(/\n{2,}/)
@@ -205,7 +205,7 @@ export function aboutUsPageHtml(brand: Branding, pageBreakBefore = true, pageNum
     ${members.length ? `<h2 style="font-size:12pt;color:${accent};text-align:center;margin:12pt 0 10pt 0;">Team</h2>
     <table width="100%" border="0" cellpadding="0" cellspacing="0">${rows.join('')}</table>` : ''}
     ${pageNumber !== undefined ? pageNumberHtml(brand, pageNumber) : ''}
-    ${footerBarHtml(brand)}
+    ${footerHtml ?? footerBarHtml(brand)}
   </div>`;
 }
 
@@ -270,8 +270,11 @@ export function buildLetterHtml(opts: {
   contactName?: string;
   contactPhone?: string;
   contactEmail?: string;
+  /** Dec 10: the letterhead from Settings → Letterheads (LetterheadService.render). Without it, the built-in one. */
+  letterhead?: { header: string; footer: string };
 }) {
   const b = opts.brand;
+  const lh = opts.letterhead;
   const accent = accentOf(b);
   const heading = opts.docTitle || opts.title;
 
@@ -291,7 +294,7 @@ export function buildLetterHtml(opts: {
   const cover = opts.includeCoverPage
     ? coverPageHtml(b, { title: heading || b.companyName, subtitle: opts.subtitle, date: opts.date, contactName: opts.contactName, contactPhone: opts.contactPhone })
     : '';
-  const about = opts.includeAboutUs ? aboutUsPageHtml(b, true, opts.includeCoverPage ? 1 : undefined) : '';
+  const about = opts.includeAboutUs ? aboutUsPageHtml(b, true, opts.includeCoverPage ? 1 : undefined, lh?.footer) : '';
 
   // With a cover page, the date/recipient reads as a proper letterhead
   // attention block (Date / Attention / phone / email) rather than two
@@ -310,7 +313,7 @@ export function buildLetterHtml(opts: {
   ${cover}${about}
   ${(cover || about) ? PAGE_BREAK : ''}
   <div${cover || about ? ' style="page-break-before:always;"' : ''}>
-  <table width="100%" border="0" cellpadding="0" cellspacing="0" style="border-bottom:3px solid ${accent};padding-bottom:6pt;margin-bottom:6pt;">
+  ${lh ? lh.header : `  <table width="100%" border="0" cellpadding="0" cellspacing="0" style="border-bottom:3px solid ${accent};padding-bottom:6pt;margin-bottom:6pt;">
     <tr>
       ${logo ? `<td width="35%" style="width:35%;vertical-align:middle;border:none;">${logo}</td>` : ''}
       <td${logo ? ' width="65%"' : ''} style="${logo ? 'width:65%;' : ''}vertical-align:middle;text-align:${logo ? 'right' : 'left'};border:none;">
@@ -318,7 +321,7 @@ export function buildLetterHtml(opts: {
         ${b.tagline ? `<div style="font-size:9.5pt;color:#7E9B93;letter-spacing:0.06em;">${breakable(b.tagline)}</div>` : ''}
       </td>
     </tr>
-  </table>
+  </table>`}
 
   ${dateAttention}
   ${heading ? `<h1 style="font-size:13pt;color:#0B1A12;margin:12pt 0 6pt 0;">${breakable(heading)}</h1>` : '<div style="height:10pt;"></div>'}
@@ -328,7 +331,7 @@ export function buildLetterHtml(opts: {
   ${signature ? `<div style="margin-top:14pt;">${signature}</div>` : ''}
 
   ${opts.includeCoverPage ? pageNumberHtml(b, 2) : ''}
-  ${footerBarHtml(b)}
+  ${lh ? lh.footer : footerBarHtml(b)}
   </div>
 
 </body></html>`;

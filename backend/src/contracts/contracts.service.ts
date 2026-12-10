@@ -1,3 +1,4 @@
+import { LetterheadService } from '../settings/letterhead.service';
 import { checkDraws, cleanDraws, fillLive, parsePrice } from './california';
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, OnApplicationBootstrap, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -49,6 +50,7 @@ export class ContractsService implements OnApplicationBootstrap {
     private readonly google: GoogleService,
     @Optional() private readonly fileRoom?: FileRoomService,
     @Optional() private readonly changeOrders?: ChangeOrdersService,
+    @Optional() private readonly letterheads?: LetterheadService,
   ) {}
 
   /** A default template for every type that has none (wording the office then edits). */
@@ -400,7 +402,7 @@ export class ContractsService implements OnApplicationBootstrap {
     ] as ContractParty[];
     const name = String(dto.name || type.label).slice(0, 120);
     const body = renderSigned(merged, parties, { title: SAMPLE_MERGE['contract.number'] });
-    const html = buildLetterHtml({ brand, title: name, date: today, body });
+    const html = buildLetterHtml({ brand, title: name, date: today, body, letterhead: await this.letterheads?.render('letter', { title: name, number: SAMPLE_MERGE['contract.number'], date: today }) });
     const pdf = await this.google.htmlToPdf(html, safeFilename(`${name} preview`), { footer: 'PREVIEW  ·  sample details, not a contract' });
     await this.google.sendMail({
       to,
@@ -418,7 +420,8 @@ export class ContractsService implements OnApplicationBootstrap {
     const brand = brandingFrom(await this.settings.getMany(BRAND_KEYS));
     const body = renderSigned(fillLive(row.html, row), row.parties, { title: row.number })
       + ((row.attachments || []).length ? `<p style="font-size:11px;color:#555;margin-top:18px;"><strong>Attached:</strong> ${(row.attachments || []).map((a) => a.name.replace(/</g, '&lt;')).join(', ')}</p>` : '');
-    const html = buildLetterHtml({ brand, title: row.title, date: new Date(row.signedAt || row.createdAt).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }), body });
+    const date = new Date(row.signedAt || row.createdAt).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+    const html = buildLetterHtml({ brand, title: row.title, date, body, letterhead: await this.letterheads?.render('letter', { title: row.title, number: row.number, date }) });
     const footer = [`${row.number}`, row.status === 'signed' ? 'Signed in ODIN' : row.status === 'void' ? 'VOID' : 'Not yet signed'].join('  ·  ');
     const pdf = await this.google.htmlToPdf(html, safeFilename(row.title), { footer });
     return { pdf, filename: `${safeFilename(`${row.number} ${row.title}${row.status === 'signed' ? ' (signed)' : ''}`)}.pdf` };

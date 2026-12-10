@@ -2,7 +2,7 @@
 export type BlockType = 'logo' | 'image' | 'text' | 'band' | 'divider' | 'spacer';
 export interface LhBlock {
   id: string; type: BlockType; text?: string; image?: string; height?: number; size?: number;
-  bold?: boolean; italic?: boolean; color?: string; align?: 'left' | 'center' | 'right';
+  bold?: boolean; italic?: boolean; color?: string; align?: 'left' | 'center' | 'right'; source?: 'main' | 'footer';
 }
 export type RowLayout = '1' | '1-1' | '1-1-1' | '2-1' | '1-2';
 export interface LhRow { id: string; layout: RowLayout; slots: LhBlock[][]; background?: string; padding?: number; valign?: 'top' | 'middle' | 'bottom' }
@@ -29,6 +29,7 @@ export const newId = (p = 'b') => p + Math.random().toString(36).slice(2, 9);
 /** What the palette offers; each makes a fresh block. */
 export const PALETTE: { key: string; label: string; hint: string; make: () => LhBlock }[] = [
   { key: 'logo', label: 'Logo', hint: 'From Branding', make: () => ({ id: newId(), type: 'logo', height: 46 }) },
+  { key: 'footer-logo', label: 'Footer logo', hint: 'Small mark from Branding', make: () => ({ id: newId(), type: 'logo', source: 'footer', height: 40 }) },
   { key: 'image', label: 'Image', hint: 'Upload a picture', make: () => ({ id: newId(), type: 'image', height: 46 }) },
   { key: 'company', label: 'Company name', hint: '{company}', make: () => ({ id: newId(), type: 'text', text: '{company}', size: 13, bold: true }) },
   { key: 'contacts', label: 'Address & contacts', hint: '{address} …', make: () => ({ id: newId(), type: 'text', text: '{address}\n{phone} · {email}', size: 8.5, color: '#556660' }) },
@@ -40,7 +41,7 @@ export const PALETTE: { key: string; label: string; hint: string; make: () => Lh
 ];
 
 export const blockLabel = (b: LhBlock) =>
-  b.type === 'logo' ? 'Logo' : b.type === 'image' ? 'Image' : b.type === 'band' ? (b.text ? `Band: ${b.text}` : 'Colour band')
+  b.type === 'logo' ? (b.source === 'footer' ? 'Footer logo' : 'Logo') : b.type === 'image' ? 'Image' : b.type === 'band' ? (b.text ? `Band: ${b.text}` : 'Colour band')
     : b.type === 'divider' ? 'Line' : b.type === 'spacer' ? 'Space' : (b.text || 'Text');
 
 export function blankTemplate(name: string): LhTemplate {

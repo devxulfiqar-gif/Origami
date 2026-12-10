@@ -306,12 +306,12 @@ export function LetterheadBuilder() {
         return (
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <div style={{ fontWeight: 700, fontSize: 13, flex: 1 }}>{PALETTE.find((p) => p.key === b.type)?.label || (b.type === 'text' ? 'Text' : b.type)}</div>
+              <div style={{ fontWeight: 700, fontSize: 13, flex: 1 }}>{b.type === 'text' ? 'Text' : blockLabel(b).split(':')[0]}</div>
               <button type="button" style={{ ...btn, padding: '3px 7px' }} aria-label="Move up" onClick={() => moveBlock(b.id, -1)}>↑</button>
               <button type="button" style={{ ...btn, padding: '3px 7px' }} aria-label="Move down" onClick={() => moveBlock(b.id, 1)}>↓</button>
               <button type="button" style={{ ...btn, padding: '3px 7px' }} onClick={() => { change(removeBlock(tpl, b.id)); setSelected(null); }}>Delete</button>
             </div>
-            {b.type === 'logo' && <div style={{ ...small, marginTop: 6 }}>Uses the logo from Branding &amp; Letterhead.</div>}
+            {b.type === 'logo' && <div style={{ ...small, marginTop: 6 }}>Uses the {b.source === 'footer' ? 'footer logo' : 'logo'} from Branding &amp; Letterhead.</div>}
             {b.type === 'image' && (
               <>
                 <label style={label}>Picture</label>
