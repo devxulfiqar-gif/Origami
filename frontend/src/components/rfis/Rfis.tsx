@@ -16,6 +16,7 @@ import { linkPriorityDue } from '../../data/priority';
 import type { Priority } from '../../data/projectTasks';
 import { SortHeader, sortFromString, sortToString, type SortState } from '../SortHeader';
 import { Pager } from '../Pager';
+import { useWindowWidth } from '../../useWindowWidth';
 import { useApp } from '../../AppContext';
 import { SaveBar, useAutosave } from '../../autosave';
 import { AssigneePicker } from '../AssigneePicker';
@@ -113,6 +114,7 @@ export function groupDrawings(list: { fileId: string; name: string; markupId?: s
 }
 
 export function RfiLog({ projectId, projectName, openId, compact }: { projectId?: number; projectName?: string; openId?: string | null; compact?: boolean }) {
+  const isPhone = useWindowWidth() < 600;
   const { toast } = useApp();
   const [rights, setRights] = useState<{ view: boolean; manage: boolean } | null>(null);
   const [sendingLog, setSendingLog] = useState(false);
@@ -262,6 +264,32 @@ export function RfiLog({ projectId, projectName, openId, compact }: { projectId?
         : !shown.length ? (
           <div style={{ padding: '28px 20px', textAlign: 'center', fontSize: 13, color: MUTED, background: 'var(--panel)', borderRadius: 'var(--r-12)' }}>
             {data?.any ? 'No RFIs match.' : 'No RFIs yet. When something on the drawings needs an answer from the architect, engineer or owner, start one here — or use “Convert to RFI” on a task.'}
+          </div>
+        ) : isPhone ? (
+          // Dec 10: on a phone, one card per RFI instead of a 760px table (the due date was off-screen).
+          <div style={{ display: 'grid', gap: 8 }}>
+            {sorted.map((r) => {
+              const late = isOverdue(r);
+              return (
+                <button type="button" key={r.id} onClick={() => setOpenRfi(r.id)}
+                  style={{ display: 'grid', gap: 6, textAlign: 'left', padding: '12px 14px', borderRadius: 16, background: 'var(--surface)', border: '1px solid ' + (late ? 'rgba(142,46,10,0.35)' : 'rgba(var(--rgb-shade), 0.08)'), width: '100%' }}>
+                  <span style={{ display: 'flex', gap: 8, alignItems: 'baseline', minWidth: 0 }}>
+                    <b style={{ color: 'var(--forest)', fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>{r.number}</b>
+                    <span style={{ fontWeight: 600, color: INK, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{shortNameOf(r.shortLabel || r.subject)}</span>
+                  </span>
+                  <span style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}><StatusPill r={r} /><PrivacyPill r={r} />
+                    {r.costImpact === 'yes' && <span title="Cost impact" style={{ color: '#8E2E0A', fontWeight: 700 }}>$</span>}
+                    {r.scheduleImpact === 'yes' && <span title="Schedule impact" style={{ color: '#93520F', fontWeight: 700 }}>⏱</span>}
+                    {r.changeOrderNumber && <span style={{ color: 'var(--forest)', fontWeight: 700, fontSize: 12 }}>{r.changeOrderNumber}</span>}
+                  </span>
+                  <span style={{ fontSize: 12.5, color: 'var(--body)', display: 'flex', flexWrap: 'wrap', gap: '2px 12px' }}>
+                    {r.dateDue && <span style={{ color: late ? '#8E2E0A' : undefined, fontWeight: late ? 700 : 400 }}>Due {rfiDay(r.dateDue)}{late ? ' · overdue' : ''}</span>}
+                    {r.ballInCourt && <span>Ball: {r.ballInCourt}</span>}
+                    {!projectId && r.projectName && <span style={{ color: MUTED }}>{r.projectName}</span>}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         ) : (
           <div style={{ overflowX: 'auto', background: 'var(--surface)', borderRadius: 'var(--r-12)', border: '1px solid rgba(var(--rgb-shade), 0.06)' }}>

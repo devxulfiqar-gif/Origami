@@ -89,3 +89,11 @@
   .ak-top p.is-open { display: block; }
   .ak-top > :not(p) { margin-left: auto; }
 }
+
+/* Dec 10: on a phone the tiles were one per row (about 1.6 screens before the list). Two per row, compact. */
+@media (max-width: 600px) {
+  .ak-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .ak-stat { padding: 10px 12px; gap: 2px; min-height: 0; }
+  .ak-stat-value { font-size: 22px; }
+  .ak-stat-sub { display: none; }
+}
