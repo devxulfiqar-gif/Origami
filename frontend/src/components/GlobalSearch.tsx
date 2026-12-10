@@ -32,6 +32,8 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
  * signed-in user can open (pages, projects, leads, people, employees and
  * tasks) and jumps straight to the one picked.
  */
+const EMPTY_SOURCES = { projects: [], deals: [], people: [], employees: [], projectTasks: [], logTasks: [], contracts: [], changeOrders: [], rfis: [], meetings: [] };
+
 export function GlobalSearch({ pages }: { pages: SearchPage[] }) {
   const navigate = useNavigate();
   const { can, authUser } = useApp();
@@ -49,22 +51,31 @@ export function GlobalSearch({ pages }: { pages: SearchPage[] }) {
   // searchable meanwhile, and a source that fails is simply left out.
   const load = useCallback(async () => {
     setLoading(true);
-    const get = <T,>(allowed: boolean, fn: () => Promise<unknown>) =>
-      allowed ? fn().then((r) => (Array.isArray(r) ? (r as T[]) : [])).catch(() => [] as T[]) : Promise.resolve([] as T[]);
+    // Dec 10: each source is searchable as soon as it arrives, and one that hangs
+    // (a slow server) gives up after 20s instead of keeping the spinner going.
+    const headline = (t: string) => taskHeadline(t).title;
+    const one = (key: string, ok: boolean, fn: () => Promise<unknown>) => {
+      if (!ok) return Promise.resolve();
+      const timeout = new Promise<unknown>((res) => window.setTimeout(() => res(null), 20_000));
+      return Promise.race([fn().catch(() => null), timeout]).then((r) => {
+        if (!Array.isArray(r)) return;
+        setSources((prev) => ({ ...(prev ?? EMPTY_SOURCES), pages, headline, [key]: r } as IndexSources));
+      });
+    };
     const allowed = (route: string) => can(PERM_BY_ROUTE[route] || route, 'view');
-    const [projects, deals, people, employees, projectTasks, logTasks, contracts, changeOrders, rfis, meetings] = await Promise.all([
-      get<any>(can('projects', 'view'), () => api.projects.list()),
-      get<any>(can('pipeline', 'view'), () => api.pipeline.list()),
-      get<any>(can('people', 'view'), () => api.people.list()),
-      get<any>(can('manpower_con', 'view'), () => api.employees.list()),
-      get<any>(can('tasks', 'view'), () => api.projectTasks.list(undefined, { slim: true })),
-      get<any>(can('tasks', 'view'), () => api.tasks.list(undefined, undefined, { slim: true })),
-      get<any>(allowed('contracts'), () => api.contracts.list()),
-      get<any>(allowed('changeorders'), () => api.finance.allChangeOrders()),
-      get<any>(allowed('rfis'), () => api.rfis.list()),
-      get<any>(allowed('meetings'), () => api.meetings.list()),
+    setSources((prev) => ({ ...(prev ?? EMPTY_SOURCES), pages, headline } as IndexSources));
+    await Promise.all([
+      one('projects', can('projects', 'view'), () => api.projects.list()),
+      one('deals', can('pipeline', 'view'), () => api.pipeline.list()),
+      one('people', can('people', 'view'), () => api.people.list()),
+      one('employees', can('manpower_con', 'view'), () => api.employees.list()),
+      one('projectTasks', can('tasks', 'view'), () => api.projectTasks.list(undefined, { slim: true })),
+      one('logTasks', can('tasks', 'view'), () => api.tasks.list(undefined, undefined, { slim: true })),
+      one('contracts', allowed('contracts'), () => api.contracts.list()),
+      one('changeOrders', allowed('changeorders'), () => api.finance.allChangeOrders()),
+      one('rfis', allowed('rfis'), () => api.rfis.list()),
+      one('meetings', allowed('meetings'), () => api.meetings.list()),
     ]);
-    setSources({ pages, projects, deals, people, employees, projectTasks, logTasks, contracts, changeOrders, rfis, meetings, headline: (t) => taskHeadline(t).title });
     setLoading(false);
   }, [can, pages]);
 
@@ -147,7 +158,7 @@ export function GlobalSearch({ pages }: { pages: SearchPage[] }) {
             </div>
             <div className="gsearch-list" ref={listRef}>
               {results.length === 0 && (
-                <div className="gsearch-empty">{query.trim() ? `Nothing matches “${query.trim()}”.` : loading ? 'Loading…' : 'Start typing to search.'}</div>
+                <div className="gsearch-empty">{query.trim() ? (loading ? `Still loading — nothing matches “${query.trim()}” yet.` : `Nothing matches “${query.trim()}”.`) : loading ? 'Loading…' : 'Start typing to search.'}</div>
               )}
               {results.map((it, i) => {
                 const head = it.kind !== lastKind ? KIND_LABEL[it.kind] : null;

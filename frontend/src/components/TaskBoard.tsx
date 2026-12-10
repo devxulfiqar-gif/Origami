@@ -486,7 +486,7 @@ export function TaskBoard({ projectId, leadId, initialTaskId, board }: {
     }
     const subs = subsOf(t.id);
     if (!subs.length) return null;
-    const done = subs.filter((s) => s.completed).length;
+    const done = subs.filter(isFinished).length;
     return <TaskLinkBadge kind="P" text={`${done}/${subs.length}`} title={`Parent task: ${done} of ${subs.length} subtasks done`} />;
   };
   const renderCard = (t: ProjectTask, index = 0) => {
@@ -533,7 +533,7 @@ export function TaskBoard({ projectId, leadId, initialTaskId, board }: {
               <div className="tb-title">{t.title}</div>
               {(all || t.serial || t.leadName) && <div className="tb-sub">{[numberOf(t), all && (t.projectId != null ? projectNames[t.projectId] || `Project ${t.projectId}` : t.leadName ? '' : 'General Tasks'), !leadId && leadLabel(t.leadName)].filter(Boolean).join(' · ')}</div>}
               {t.status === 'On hold' && t.holdReason && <div className="tb-sub" style={{ color: 'var(--c-8a6d12)' }}>On hold: {t.holdReason}</div>}
-              {subs.length > 0 && <div className="tb-sub">{subs.filter((s) => s.completed).length} of {subs.length} subtask{subs.length === 1 ? '' : 's'}</div>}
+              {subs.length > 0 && <div className="tb-sub">{subs.filter(isFinished).length} of {subs.length} subtask{subs.length === 1 ? '' : 's'}</div>}
               {t.parentId && <div className="tb-sub">Subtask of {tasks.find((x) => x.id === t.parentId)?.title || 'another task'}</div>}
             </div>
             {t.priority && <span className={'tb-prio is-' + t.priority.toLowerCase()}>{t.priority}</span>}
@@ -607,10 +607,10 @@ export function TaskBoard({ projectId, leadId, initialTaskId, board }: {
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
           <input type="checkbox" checked={t.completed} disabled={!canManage} onClick={(e) => e.stopPropagation()} onChange={() => updateTask(t.id, { completed: !t.completed })} style={{ marginTop: 2, flexShrink: 0 }} />
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink)', textDecoration: t.completed ? 'line-through' : 'none', opacity: t.completed ? 0.6 : 1 }}>{t.title}</div>
+            <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink)', textDecoration: isFinished(t) ? 'line-through' : 'none', opacity: isFinished(t) ? 0.6 : 1 }}>{t.title}</div>
             {(all || t.serial || t.leadName) && <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 2 }}>{[numberOf(t), all && (t.projectId != null ? projectNames[t.projectId] || `Project ${t.projectId}` : t.leadName ? '' : 'General Tasks'), !leadId && leadLabel(t.leadName)].filter(Boolean).join(' · ')}</div>}
             {t.status === 'On hold' && t.holdReason && <div style={{ fontSize: 11, color: 'var(--c-8a6d12)', marginTop: 2 }}>On hold: {t.holdReason}</div>}
-            {subs.length > 0 && <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 2 }}>{subs.filter((s) => s.completed).length} of {subs.length} subtask{subs.length === 1 ? '' : 's'}</div>}
+            {subs.length > 0 && <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 2 }}>{subs.filter(isFinished).length} of {subs.length} subtask{subs.length === 1 ? '' : 's'}</div>}
             {(t.labels?.length || 0) > 0 && (
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 6 }}>
                 {t.labels!.map((l) => <LabelChip key={l} label={l} />)}
@@ -765,7 +765,7 @@ export function TaskBoard({ projectId, leadId, initialTaskId, board }: {
           <input type="checkbox" checked={t.completed} disabled={!canManage} onClick={(e) => e.stopPropagation()} onChange={() => updateTask(t.id, { completed: !t.completed })} />
 
           {depth === 0 && t.parentId ? linkBadge(t) : null}
-          <span style={{ flex: 1, minWidth: 0, fontSize: depth ? 12.5 : 13, fontWeight: depth ? 500 : 600, color: 'var(--ink)', textDecoration: t.completed ? 'line-through' : 'none', opacity: t.completed ? 0.6 : 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          <span style={{ flex: 1, minWidth: 0, fontSize: depth ? 12.5 : 13, fontWeight: depth ? 500 : 600, color: 'var(--ink)', textDecoration: isFinished(t) ? 'line-through' : 'none', opacity: isFinished(t) ? 0.6 : 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {t.title}
             {t.status === 'On hold' && t.holdReason && <span style={{ fontSize: 11, fontWeight: 500, color: 'var(--c-8a6d12)', textDecoration: 'none' }}> · On hold: {t.holdReason}</span>}
           </span>
@@ -1305,7 +1305,7 @@ export function TaskBoard({ projectId, leadId, initialTaskId, board }: {
                 ) : (
                   <div key={s.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 8px', background: 'var(--panel)', borderRadius: 8 }}>
                     <input type="checkbox" checked={s.completed} disabled={!canManage} onChange={() => toggleSub(s)} />
-                    <span onClick={() => setSelectedId(s.id)} title={s.description || 'Open the subtask'} style={{ flex: 1, minWidth: 0, fontSize: 12.5, color: 'var(--ink)', cursor: 'pointer', textDecoration: s.completed ? 'line-through' : 'none', opacity: s.completed ? 0.6 : 1 }}>{s.title}</span>
+                    <span onClick={() => setSelectedId(s.id)} title={s.description || 'Open the subtask'} style={{ flex: 1, minWidth: 0, fontSize: 12.5, color: 'var(--ink)', cursor: 'pointer', textDecoration: isFinished(s) ? 'line-through' : 'none', opacity: isFinished(s) ? 0.6 : 1 }}>{s.title}</span>
                     {s.dueDate && <span style={{ fontSize: 11, color: !s.completed && s.dueDate < todayIso ? '#9A4318' : 'var(--muted)', flexShrink: 0 }}>{dueText(s.dueDate)}</span>}
                     {s.assignee && <Avatar user={users.find((u) => u.id === s.assigneeId)} name={s.assignee} size={20} title={s.assignee} />}
                     <span onClick={() => setSelectedId(s.id)} title="Open the subtask in full" aria-label="Open subtask" style={{ fontSize: 12, color: 'var(--forest)', cursor: 'pointer', fontWeight: 700 }}>Open</span>

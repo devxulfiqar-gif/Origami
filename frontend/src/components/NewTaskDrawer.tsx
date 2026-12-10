@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { taskHeadline } from '../data/tasks';
 import { api } from '../api';
 import { useLinkTargets } from '../data/linkTargets';
@@ -68,8 +68,11 @@ export function NewTaskDrawer({
   const [files, setFiles] = useState<File[]>([]);
   const addFiles = (l: FileList | null) => { const picked = l ? Array.from(l) : []; if (picked.length) setFiles((f) => [...f, ...picked]); };
 
+  // Dec 10: a missing subject is said next to the field (a toast alone was easy to miss).
+  const [subjErr, setSubjErr] = useState(false);
+  const subjRef = useRef<HTMLInputElement>(null);
   const create = () => {
-    if (nt.subject.trim().length < 2) { toast('Give the task a subject'); return; }
+    if (nt.subject.trim().length < 2) { setSubjErr(true); subjRef.current?.focus(); toast('Give the task a subject'); return; }
     setCreating(true);
     const payload = {
       ...nt,
@@ -117,7 +120,8 @@ export function NewTaskDrawer({
           {!fixedProject && (
             <Fld label="Meeting Type"><select value={nt.meetingType} onChange={(e) => setNt({ ...nt, meetingType: e.target.value })} style={inputStyle}>{['Internal', 'Owner', 'Subcontractor'].map((o) => <option key={o}>{o}</option>)}</select></Fld>
           )}
-          <Fld label="Subject *" span><input value={nt.subject} onChange={(e) => setNt({ ...nt, subject: e.target.value })} placeholder="What needs doing, in a few words" maxLength={200} style={inputStyle} autoFocus /></Fld>
+          <Fld label="Subject *" span><input ref={subjRef} value={nt.subject} onChange={(e) => { setNt({ ...nt, subject: e.target.value }); if (subjErr && e.target.value.trim().length >= 2) setSubjErr(false); }} placeholder="What needs doing, in a few words" maxLength={200} aria-invalid={subjErr || undefined} aria-describedby={subjErr ? 'nt-subject-err' : undefined} style={{ ...inputStyle, ...(subjErr ? { borderColor: '#8E2E0A' } : {}) }} autoFocus />
+            {subjErr && <div id="nt-subject-err" role="alert" style={{ marginTop: 4, fontSize: 12.5, fontWeight: 600, color: '#8E2E0A' }}>Give the task a subject (at least 2 characters).</div>}</Fld>
           <Fld label="Description" span><textarea value={nt.description} onChange={(e) => setNt({ ...nt, description: e.target.value })} rows={4} placeholder="Details, context, anything that helps…" style={{ ...inputStyle, resize: 'vertical' }} /></Fld>
           <Fld label="Photos and files" span>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -135,9 +139,9 @@ export function NewTaskDrawer({
         </div>
         <div style={{ padding: '16px 24px', borderTop: '1px solid rgba(var(--rgb-shade), 0.08)', display: 'flex', gap: 12, justifyContent: 'flex-end', flexShrink: 0 }}>
           <div onClick={onClose} style={{ padding: '10px 20px', borderRadius: 999, fontSize: 14, fontWeight: 600, cursor: 'pointer', border: '1px solid rgba(var(--rgb-shade), 0.12)', background: 'var(--surface)' }}>Cancel</div>
-          <div onClick={creating ? undefined : create} style={{ padding: '10px 20px', borderRadius: 999, fontSize: 14, fontWeight: 600, cursor: creating ? 'default' : 'pointer', background: creating ? 'var(--c-9ab0a4)' : 'var(--forest)', color: 'white', boxShadow: '0 4px 14px rgba(210,130,46,0.3)' }}>
+          <button type="button" onClick={create} disabled={creating} style={{ padding: '10px 20px', minHeight: 44, border: 0, borderRadius: 999, fontFamily: 'inherit', fontSize: 14, fontWeight: 600, cursor: creating ? 'default' : 'pointer', background: creating ? 'var(--c-9ab0a4)' : 'var(--forest)', color: 'white', boxShadow: '0 4px 14px rgba(210,130,46,0.3)' }}>
             {creating ? 'Creating…' : 'Create Task'}
-          </div>
+          </button>
         </div>
       </div>
     </div>
