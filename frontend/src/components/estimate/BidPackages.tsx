@@ -1,3 +1,4 @@
+import './EstimateGrid.css'; // Dec 10: opened from the RFP tab too, where the estimate grid (and its styles) isn't loaded.
 import { prequalBlock, type PrequalFacts } from '../../data/prequal';
 import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -25,6 +26,9 @@ export function BidPackages({ projectId, estimateId, canEdit, onClose, onUsed }:
   const [form, setForm] = useState({ title: '', dueDate: '', notes: '', scopeIds: [] as string[], instructions: '', visitDate: '', visitTime: '', visitPlace: '', visitNote: '' });
   // Nov 19 (Edward): suggested subs (licences cover the package's CSI codes) and answers to their questions.
   const [suggested, setSuggested] = useState<Record<string, string[]>>({});
+  // Dec 10 (drywall → drywall subs): why each sub matches, and whether the others are showing.
+  const [why, setWhy] = useState<Record<string, string>>({});
+  const [showOthers, setShowOthers] = useState(false);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [inviting, setInviting] = useState<string | null>(null);
   const [pick, setPick] = useState<string[]>([]);
@@ -77,7 +81,7 @@ export function BidPackages({ projectId, estimateId, canEdit, onClose, onUsed }:
           <section key={p.id} className="bp">
             <div className="bp-head"><b>{p.number} · {p.title}</b><span className={`eg-chip is-${p.status === 'closed' ? 'accepted' : p.status === 'out' ? 'sent' : 'draft'}`}>{p.status === 'out' ? 'Out for pricing' : p.status === 'closed' ? 'Closed' : 'Draft'}</span>
               {p.dueDate && <span className="eg-scope-fig">Due {p.dueDate}</span>}
-              {canEdit && p.status !== 'closed' && <button type="button" className="eg-btn" style={{ marginLeft: 'auto' }} onClick={() => { setInviting(inviting === p.id ? null : p.id); setPick([]); if (inviting !== p.id) api.finance.suggestBidSubs(projectId, p.id).then((s) => setSuggested((x) => ({ ...x, [p.id]: s.map((y) => y.contractorId) }))).catch(() => undefined); }}>{inviting === p.id ? 'Cancel' : 'Invite subs…'}</button>}
+              {canEdit && p.status !== 'closed' && <button type="button" className="eg-btn" style={{ marginLeft: 'auto' }} onClick={() => { setInviting(inviting === p.id ? null : p.id); setPick([]); if (inviting !== p.id) { setShowOthers(false); api.finance.suggestBidSubs(projectId, p.id).then((s) => { setSuggested((x) => ({ ...x, [p.id]: s.map((y) => y.contractorId) })); setWhy((x) => ({ ...x, ...Object.fromEntries(s.map((y) => [y.contractorId, [...(y.trades || []).map((w) => w[0].toUpperCase() + w.slice(1)), ...y.matches.map((d) => `CSI ${d}`)].join(', ')])) })); }).catch(() => undefined); } }}>{inviting === p.id ? 'Cancel' : 'Invite subs…'}</button>}
             </div>
             <div className="eg-scope-fig" style={{ margin: '2px 0 6px' }}>{p.content.scopes.map((s: any) => `${s.title} (${s.lines.length})`).join(' · ')}</div>
             {p.siteVisit && <div className="eg-scope-fig">Site visit {p.siteVisit.date}{p.siteVisit.time ? ` ${p.siteVisit.time}` : ''}{p.siteVisit.place ? ` · ${p.siteVisit.place}` : ''} · {p.invites.filter((i: any) => i.attending).length} coming</div>}
@@ -102,10 +106,28 @@ export function BidPackages({ projectId, estimateId, canEdit, onClose, onUsed }:
               <div className="bp-invite">
                 <input aria-label="Find a sub" placeholder="Find a sub…" value={find} onChange={(e) => setFind(e.target.value)} />
                 <div className="bp-subs">
-                  {(suggested[p.id] || []).length > 0 && <div className="eg-scope-fig" style={{ fontWeight: 700 }}>Matches the scope ({(suggested[p.id] || []).length}) — their licences cover these CSI codes. Not prequalified yet doesn’t stop an invite.</div>}
-                  {[...subs].sort((a, b) => Number((suggested[p.id] || []).includes(b.id)) - Number((suggested[p.id] || []).includes(a.id))).filter((c) => !find || c.companyName?.toLowerCase().includes(find.toLowerCase())).slice(0, 80).map((c) => (
-                    <label key={c.id} className="bp-check" title={prequalBlock(c) ? `${prequalBlock(c)} — the invite asks for the prequal form too (Nov 17: prequal with the bid, full qualification before construction)` : undefined} style={c.prequalStatus === 'rejected' ? { opacity: 0.55 } : undefined}><input type="checkbox" disabled={c.prequalStatus === 'rejected'} checked={pick.includes(c.id)} onChange={(e) => setPick(e.target.checked ? [...pick, c.id] : pick.filter((x) => x !== c.id))} />{(suggested[p.id] || []).includes(c.id) && <span title="Licence covers this scope’s CSI codes">★ </span>}{c.companyName}{c.prequalStatus === 'rejected' ? <span className="eg-scope-fig"> · prequal turned down</span> : prequalBlock(c) ? <span className="eg-scope-fig"> · prequal form sent with the invite</span> : !c.email && <span className="eg-scope-fig"> · no email (copy the link)</span>}</label>
-                  ))}
+                  {(() => {
+                    const match = new Set(suggested[p.id] || []);
+                    const q = find.trim().toLowerCase();
+                    const found = (c: any) => !q || String(c.companyName || '').toLowerCase().includes(q);
+                    const order = (suggested[p.id] || []);
+                    const top = subs.filter((c) => match.has(c.id) && found(c)).sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+                    const rest = subs.filter((c) => !match.has(c.id) && found(c));
+                    const row = (c: any) => (
+                      <label key={c.id} className="bp-check" title={prequalBlock(c) ? `${prequalBlock(c)} — the invite asks for the prequal form too (Nov 17: prequal with the bid, full qualification before construction)` : undefined} style={c.prequalStatus === 'rejected' ? { opacity: 0.55 } : undefined}><input type="checkbox" disabled={c.prequalStatus === 'rejected'} checked={pick.includes(c.id)} onChange={(e) => setPick(e.target.checked ? [...pick, c.id] : pick.filter((x) => x !== c.id))} />{match.has(c.id) && <span title="Matches this scope">★ </span>}{c.companyName}{match.has(c.id) && why[c.id] ? <span className="eg-scope-fig"> · {why[c.id]}</span> : null}{c.prequalStatus === 'rejected' ? <span className="eg-scope-fig"> · prequal turned down</span> : prequalBlock(c) ? <span className="eg-scope-fig"> · prequal form sent with the invite</span> : !c.email && <span className="eg-scope-fig"> · no email (copy the link)</span>}</label>
+                    );
+                    const open = showOthers || !!q || !match.size;
+                    return (
+                      <>
+                        <div className="eg-scope-fig" style={{ fontWeight: 700 }}>{match.size ? `Subs for this scope (${top.length}) — by trade and licence (CSI). Not prequalified yet doesn’t stop an invite.` : 'No sub is set up for this trade yet — set their trade in People or their licence classifications, or pick from everyone below.'}</div>
+                        {top.slice(0, 80).map(row)}
+                        {rest.length > 0 && match.size > 0 && (
+                          <button type="button" className="eg-btn" style={{ justifySelf: 'start', margin: '4px 0' }} aria-expanded={open} onClick={() => setShowOthers((v) => !v)}>{open && !q ? 'Hide other subs' : `Other subs (${rest.length})`}</button>
+                        )}
+                        {open && rest.slice(0, 80).map(row)}
+                      </>
+                    );
+                  })()}
                 </div>
                 <button type="button" className="eg-btn is-primary" disabled={busy || !pick.length} onClick={() => void run(() => api.finance.inviteBid(projectId, p.id, pick), (r) => { setInviting(null); setLinks((x) => ({ ...x, ...Object.fromEntries(r.invited.map((v: any) => [`${p.id}:${v.contractorId}`, v.link])) })); const n = r.invited.filter((x: any) => x.emailed).length; toast(`${r.invited.length} invited${n < r.invited.length ? ` — ${r.invited.length - n} without email: copy their link` : ''}`); })}>Invite {pick.length || ''}</button>
               </div>
