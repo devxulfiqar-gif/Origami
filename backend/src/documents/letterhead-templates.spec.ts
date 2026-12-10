@@ -95,3 +95,15 @@ describe('estimates, change orders and RFIs with a letterhead', () => {
     expect(html).toContain('LH-F');
   });
 });
+
+describe('reports with a letterhead', () => {
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const { bundleHtml } = require('../client-approvals/bundle');
+  const lh = { header: '<div id="LH-H"></div>', footer: '<div id="LH-F"></div>' };
+  it('an approvals bundle has the letterhead above its title and the footer at the end', () => {
+    const html = bundleHtml({ number: 'AP-1', title: 'Finishes', items: [] }, 'HOM Café', 'Acme Co', lh);
+    expect(html.indexOf('LH-H')).toBeLessThan(html.indexOf('AP-1'));
+    expect(html.indexOf('LH-F')).toBeGreaterThan(html.indexOf('signed electronically'));
+    expect(html).not.toContain('Acme Co ·');
+  });
+});

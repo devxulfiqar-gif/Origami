@@ -1,5 +1,6 @@
+import { LetterheadService } from '../settings/letterhead.service';
 import { deliveryRows } from './delivery-lines';
-import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { CsiCodeEntity, DailyLogEntity, EmployeeEntity, LaborLogEntryEntity, ProjectEntity, UserEntity } from '../database/entities';
@@ -70,6 +71,7 @@ export class DailyLogBackupService {
     @InjectRepository(UserEntity) private readonly users: Repository<UserEntity>,
     private readonly google: GoogleService,
     private readonly settings: SettingsService,
+    @Optional() private readonly letterheads?: LetterheadService,
   ) {}
 
   /** Who gets the backup: the configured list, else the administrators. */
@@ -115,8 +117,9 @@ export class DailyLogBackupService {
     }
     const cell = 'padding:6px 8px;border-bottom:1px solid #E6E9E4;font-size:10.5pt;vertical-align:top;';
     const head = 'padding:6px 8px;border-bottom:2px solid #173326;font-size:9pt;text-transform:uppercase;letter-spacing:.04em;color:#43514D;text-align:left;';
+    const lh = await this.letterheads?.render('report', { title: 'Daily log', project: projectName, date: meta.date });
     const html = `<!doctype html><html><head><meta charset="utf-8"></head><body style="font-family:Arial,Helvetica,sans-serif;color:#0B1A12;">
-      <div style="font-size:9pt;color:#7E9B93;text-transform:uppercase;letter-spacing:.08em;">${escapeHtml(brand.companyName)} · Daily log</div>
+      ${lh ? lh.header : ''}<div style="font-size:9pt;color:#7E9B93;text-transform:uppercase;letter-spacing:.08em;">${lh ? '' : `${escapeHtml(brand.companyName)} · `}Daily log</div>
       <h1 style="font-size:18pt;margin:4px 0 2px;">${escapeHtml(projectName)}</h1>
       <div style="font-size:11pt;color:#43514D;margin-bottom:12px;">${escapeHtml(meta.date)} · Superintendent: ${escapeHtml(meta.supervisor)} · ${rows.length} worker line${rows.length === 1 ? '' : 's'}, ${hours} h · ${escapeHtml(day.status)}</div>
       <table style="border-collapse:collapse;margin-bottom:14px;"><tr><th style="${head}">Cost code</th><th style="${head}">Workers</th><th style="${head}">Hours</th></tr>
@@ -129,6 +132,7 @@ export class DailyLogBackupService {
       </table>
       ${meta.notes ? `<h2 style="font-size:12pt;margin:16px 0 4px;">Site notes</h2><div style="font-size:10.5pt;white-space:pre-wrap;">${escapeHtml(meta.notes)}</div>` : ''}
       ${reportSectionsHtml(day.sections, { onBehalfOf: day.onBehalfOf, certifiedName: day.certifiedName, signatureDataUrl: day.signatureDataUrl, signedAt: day.signedAt, filer: day.supervisorName })}
+      ${lh ? lh.footer : ''}
     </body></html>`;
 
     const base = `Daily log ${fileDate(day.date)} - ${projectName}`.replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 120);
