@@ -11,6 +11,7 @@ import { GlobalSearch, openGlobalSearch } from './GlobalSearch';
 import { useApp } from '../AppContext';
 import { projectPlace } from '../data/returnToProject';
 import { PageErrorBoundary } from './PageErrorBoundary';
+import { installEscapeCloses } from './escapeCloses';
 import { TIER_STYLE } from '../data/users';
 import { ANY_OF_BY_ROUTE, NAV_GROUPS, PERSONAL_ROUTES, PERM_BY_ROUTE, permOf } from '../data/nav';
 import { AutosaveIndicator, AutosaveProvider } from '../autosave';
@@ -126,6 +127,7 @@ export function AppShell() {
   const userName = currentUser?.name ?? 'Edward M.';
   // Dec 10: outside people saw our internal role names ("Client Closed Book"); they see their kind instead.
   const outside = authUser?.tier && authUser.tier !== 'internal' ? TIER_STYLE[authUser.tier] : undefined;
+  useEffect(() => installEscapeCloses(), []);
   const userRoleName = outside?.label ?? currentRole?.name ?? '';
 
   return (

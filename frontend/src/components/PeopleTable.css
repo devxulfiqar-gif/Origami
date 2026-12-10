@@ -27,7 +27,7 @@
   border-top: 1px solid var(--border);
   border-radius: 18px;
   transition: background-color 0.25s var(--ease-out), box-shadow 0.25s ease;
-  animation: riseIn 0.45s var(--ease-out) both;
+  animation: riseIn 0.45s var(--ease-out) backwards;
 }
 .pt-head + .pt-body, .pt-empty + .pt-body { border-top-color: transparent; }
 .pt-body:hover { background: rgba(245, 196, 67, 0.12); border-top-color: transparent; }

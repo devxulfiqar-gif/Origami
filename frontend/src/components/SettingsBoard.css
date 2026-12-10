@@ -11,7 +11,7 @@
 
 .st-card {
   min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); box-shadow: var(--shadow-card);
-  padding: 22px 24px; animation: riseIn 0.45s var(--ease-out) both;
+  padding: 22px 24px; animation: riseIn 0.45s var(--ease-out) backwards;
 }
 .st-card h2 { margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
 .st-sub { display: block; margin-top: 4px; font-size: 13px; color: var(--muted); }

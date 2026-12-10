@@ -18,7 +18,7 @@
   box-shadow: var(--shadow-card);
   color: var(--ink);
   overflow: hidden;
-  animation: riseIn 0.6s var(--ease-out) both;
+  animation: riseIn 0.6s var(--ease-out) backwards;
 }
 :root[data-theme="coterie"] .brand {
   background: transparent;
