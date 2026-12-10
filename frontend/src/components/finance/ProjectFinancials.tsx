@@ -71,7 +71,7 @@ export function ProjectFinancials({ projectId, category, initialView }: { projec
   if (!data.settings.exists) {
     const costSide = r.viewProfitability || r.manageCosts;
     return (
-      <div style={{ display: 'grid', gap: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16 }}>
         {setupOpen && r.manage ? <SetupCard data={data} onDone={(o) => { setData(o); loadInvoices(); }} /> : (
           <div style={{ ...card, padding: '14px 18px', display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
             <div style={{ flex: 1, minWidth: 260, fontSize: 13, color: INK, lineHeight: 1.5 }}>
@@ -96,7 +96,7 @@ export function ProjectFinancials({ projectId, category, initialView }: { projec
   }
 
   return (
-    <div style={{ display: 'grid', gap: 16 }}>
+    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16 }}>
       {/* contract line + actions */}
       <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
         <div style={{ fontSize: 12.5, color: MUTED, flex: 1, minWidth: 260 }}>
@@ -115,14 +115,14 @@ export function ProjectFinancials({ projectId, category, initialView }: { projec
       <SummaryCards s={s} />
 
       {/* view switch */}
-      <div style={{ display: 'flex', gap: 4, borderBottom: '1px solid ' + LINE }}>
+      <div role="tablist" style={{ display: 'flex', gap: 4, overflowX: 'auto', scrollbarWidth: 'thin', borderBottom: '1px solid ' + LINE }}>
         {([
           // Schedule of values, invoices, payments, change orders -- in that order, as the office reads them.
           ['sov', 'Schedule of values'], ['invoices', `Invoices${invoices ? ` (${invoices.length})` : ''}`],
           ['payments', 'Payments'], ['precon', 'Pre-construction'], ...(r.viewChangeOrders ? [['changes', 'Change orders']] : []), ...(r.viewReimbursables ? [['reimbursables', 'Reimbursables']] : []), ['retention', 'Retention'], ['funding', 'Funding'],
           ...(r.viewProfitability || r.manageCosts ? [['jobcost', 'Job cost']] : []), ...(r.viewProfitability ? [['profit', 'Profitability']] : []), ['activity', 'Activity'],
         ] as [View, string][]).map(([k, l]) => (
-          <div key={k} onClick={() => setView(k)} style={{ padding: '9px 13px', fontSize: 12.5, fontWeight: 700, cursor: 'pointer', color: view === k ? ACCENT : MUTED, borderBottom: '2px solid ' + (view === k ? ACCENT : 'transparent'), marginBottom: -1 }}>{l}</div>
+          <button type="button" role="tab" aria-selected={view === k} key={k} onClick={() => setView(k)} style={{ padding: '9px 13px', fontSize: 12.5, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap', flexShrink: 0, color: view === k ? ACCENT : MUTED, borderBottom: '2px solid ' + (view === k ? ACCENT : 'transparent') }}>{l}</button>
         ))}
       </div>
 
@@ -170,7 +170,7 @@ function SummaryCards({ s }: { s: Overview['sov']['summary'] }) {
   const of = (n: number) => (s.revisedContract ? `${Math.round((n / s.revisedContract) * 1000) / 10}% of contract` : '');
   const allocTone = s.allocation === 'over' ? DANGER : s.allocation === 'full' ? 'var(--c-1e6b36)' : MUTED;
   return (
-    <div style={{ display: 'grid', gap: 10 }}>
+    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 10 }}>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 10 }}>
         <Card label="Original contract" value={usd0(s.originalContract)} />
         <Card label="Approved changes" value={usd0(s.approvedChanges)} sub={s.pendingChanges ? `${usd0(s.pendingChanges)} pending approval` : 'Approved change orders'} tone={s.approvedChanges < 0 ? DANGER : undefined} />
@@ -228,7 +228,7 @@ function Sov({ data, filter, setFilter, onChanged, onItem, onProgress, onAddMile
   const s = data.sov.summary;
 
   return (
-    <div style={{ display: 'grid', gap: 10 }}>
+    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 10 }}>
       <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
         {([['all', 'All'], ['design', 'Design'], ['construction', 'Construction'], ['other', 'Other'], ['unphased', 'Unphased']] as [Filter, string][])
           .filter(([k]) => k === 'all' || present.has(k as any) || k === filter)
@@ -510,9 +510,9 @@ function ItemDrawer({ row, projectId, rights, onClose, onSaved, onOpenInvoice }:
   return (
     <Drawer title={row.name} subtitle={`${row.kind === 'phase' ? 'Milestone' : row.kind === 'task' ? 'Task' : 'Project'} · value ${row.value != null ? usd(row.value) : '—'} · earned ${usd(row.ev)} · invoiced ${usd(row.invoiced)}`} width={720} onClose={onClose}
       footer={tab === 'details' && editable ? <><button type="button" onClick={onClose} style={btn()}>Cancel</button><button type="button" onClick={save} style={btn(true)}>Save</button></> : undefined}>
-      <div style={{ display: 'flex', gap: 4, borderBottom: '1px solid ' + LINE, marginBottom: 14 }}>
+      <div role="tablist" style={{ display: 'flex', gap: 4, overflowX: 'auto', scrollbarWidth: 'thin', borderBottom: '1px solid ' + LINE, marginBottom: 14 }}>
         {([['details', 'Details'], ['progress', 'Progress history'], ['invoices', `Invoices${lines ? ` (${lines.length})` : ''}`]] as const).map(([k, l]) => (
-          <div key={k} onClick={() => setTab(k)} style={{ padding: '8px 12px', fontSize: 12.5, fontWeight: 700, cursor: 'pointer', color: tab === k ? ACCENT : MUTED, borderBottom: '2px solid ' + (tab === k ? ACCENT : 'transparent'), marginBottom: -1 }}>{l}</div>
+          <button type="button" role="tab" aria-selected={tab === k} key={k} onClick={() => setTab(k)} style={{ padding: '8px 12px', fontSize: 12.5, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap', flexShrink: 0, color: tab === k ? ACCENT : MUTED, borderBottom: '2px solid ' + (tab === k ? ACCENT : 'transparent') }}>{l}</button>
         ))}
       </div>
       {tab === 'details' && (

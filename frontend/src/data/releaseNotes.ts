@@ -20,6 +20,7 @@ export const RELEASES: Release[] = [
     date: '2026-12-04',
     title: 'Dec 4 sync: CRM stages you can change yourselves',
     items: [
+      { area: 'Finance', kind: 'improved', text: 'Project finance on a phone: the page no longer grows wider than the screen, so Bill ready work and the other actions stay in reach, and the row of tabs (Schedule of values, Invoices, Payments and the rest) scrolls sideways on its own instead of pushing the page.', where: 'Project → Finance on a phone' },
       { area: 'Daily reports', kind: 'improved', text: 'On a phone, the crew sheet in the daily report shows each worker as a card: name, then hours, cost code, task, team and what they worked on, stacked, with bigger buttons to tap. No more scrolling sideways across a wide row.', where: 'Daily Report (field) → Internal workers' },
       { area: 'RFIs', kind: 'improved', text: 'On a phone, the RFI list is one card per RFI, with its status, due date (red when overdue), ball in court and project, instead of a wide table you had to scroll sideways. Summary tiles on RFIs, FOR RECORD and similar pages sit two to a row and take much less room, so the list starts sooner.', where: 'RFIs, FOR RECORD and other lists on a phone' },
       { area: 'Everywhere', kind: 'improved', text: 'On a phone, text boxes and dropdowns use a slightly larger font, so the iPhone no longer zooms the page in when you tap one.', where: 'Every form on a phone' },
