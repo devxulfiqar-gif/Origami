@@ -16,11 +16,9 @@ const KEY = 'origami.theme';
 const DEFAULT: Theme = 'coterie';
 const EVENT = 'origami-theme';
 
+// Dec 10: one look for everyone. Classic is retired; a stored "classic" choice is ignored.
 export function getTheme(): Theme {
-  try {
-    const t = localStorage.getItem(KEY);
-    if (t === 'coterie' || t === 'classic') return t;
-  } catch { /* storage blocked */ }
+  try { if (localStorage.getItem(KEY) === 'classic') localStorage.removeItem(KEY); } catch { /* storage blocked */ }
   return DEFAULT;
 }
 

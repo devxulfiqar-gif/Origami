@@ -114,7 +114,7 @@
   --c-3a423e: #3D3B37;
   --body: #4A4741;
   --c-5c6b65: #65615A;
-  --muted: #8B877F;
+  --muted: #6E6A62; /* Dec 10: darker for legibility (was #8B877F, under 3:1 on cream) */
   --c-8a6d12: #7A5A0C;
   --c-9aa39d: #A29E96;
   --c-9ab0a4: #ABA79E;
@@ -230,6 +230,11 @@ button {
 }
 :root[data-theme="coterie"] button:not(:disabled):active { transform: scale(0.96); }
 :root[data-theme="coterie"] button:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(245, 196, 67, 0.55); }
+/* Dec 10: a dark ring you can see on cream and yellow, for anything reached by keyboard. */
+:root[data-theme="coterie"] :is(button, a, [role="button"], [role="tab"], [tabindex]):focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
 
 /* Each page's blocks rise in one after another. */
 :root[data-theme="coterie"] .content-inner > *,

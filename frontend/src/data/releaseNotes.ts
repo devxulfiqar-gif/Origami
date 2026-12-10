@@ -20,6 +20,7 @@ export const RELEASES: Release[] = [
     date: '2026-12-04',
     title: 'Dec 4 sync: CRM stages you can change yourselves',
     items: [
+      { area: 'Everywhere', kind: 'improved', text: 'Everyone now uses the New look; the Classic look and its switch in the top bar are gone. Grey labels and hints are darker so they’re easier to read, and buttons and links you reach with the keyboard show a clear dark outline.', where: 'Every page' },
       { area: 'Timesheets', kind: 'fixed', text: 'On a phone, My Timesheet fits the screen again: only the hours grid scrolls sideways, and Save draft and Submit for approval are in reach.', where: 'My Timesheet' },
       { area: 'Everywhere', kind: 'improved', text: 'New observations, tasks and other records can take a photo (opens the camera on a phone) or attach files before you save. On a phone, All Files shows each file’s name in full width with its project, size and date on a small line underneath.', where: 'New task / observation form, All Files' },
       { area: 'Estimating', kind: 'fixed', text: 'With the totals panel open beside the sheet, General Requirements amounts (9500 showed as “95”) and the Cost column are no longer cut off. The panel is a little wider on big screens, and In / out now reads In or Out.', where: 'Estimating → totals panel' },
