@@ -77,7 +77,9 @@ export function FileRoom() {
   const canTag = MARKUP_LEADS.includes(String(authUser?.roleKey || '')) && !authUser?.viewedBy;
   // Opened as All Files, that module's own permission counts too.
   const canManage = can('planroom', 'manage') || (window.location.pathname === '/allfiles' && can('allfiles', 'manage'));
-  const isNarrow = useWindowWidth() < 900;
+  const width = useWindowWidth();
+  const isNarrow = width < 900;
+  const isPhone = width < 600;
 
   // The tree comes first (folders and how many files each holds); files come a page at a time.
   type Tree = Awaited<ReturnType<typeof api.fileRoom.tree>>;
@@ -623,11 +625,24 @@ export function FileRoom() {
             {f.thumbV
               ? <span style={{ width: 28, height: 28, borderRadius: 6, flexShrink: 0, overflow: 'hidden', background: 'var(--c-efede8)' }}><LazyThumb src={api.fileRoom.smallUrl(f.id, 'thumb', f.thumbV)} style={{ width: 28, height: 28, objectFit: 'cover', display: 'block' }} /></span>
               : <span style={{ width: 28, height: 28, borderRadius: 6, background: st.bg, color: st.c, display: 'grid', placeItems: 'center', fontSize: 7.5, fontWeight: 800, flexShrink: 0 }}>{(f.ext || '?').slice(0, 4)}</span>}
+            {/* Dec 10: on a phone the project name, size and date left the file name 0px wide.
+                There the name gets the line and the rest goes on a small line under it. */}
+            {isPhone ? (
+              <span style={{ flex: 1, minWidth: 0 }}>
+                <span style={{ display: 'block', fontSize: 13, color: 'var(--ink)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.name}</span>
+                <span style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 11, color: 'var(--muted)', overflow: 'hidden', whiteSpace: 'nowrap' }}>
+                  {badge(f)}
+                  {atRoot && <span style={{ color: '#2F6F68', overflow: 'hidden', textOverflow: 'ellipsis' }}>{data.projects.find((p) => p.id === Number(f.projectId))?.name}</span>}
+                  <span>{prettySize(f.size)}</span><span>{shortDate(f.updatedAt)}</span>
+                </span>
+              </span>
+            ) : (<>
             <span style={{ flex: 1, minWidth: 0, fontSize: 12.5, color: 'var(--ink)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.name}</span>
             {badge(f)}
-            {atRoot && <span style={{ fontSize: 10.5, color: '#2F6F68' }}>{data.projects.find((p) => p.id === Number(f.projectId))?.name}</span>}
-            <span style={{ width: 64, textAlign: 'right', fontSize: 10.5, color: 'var(--muted)' }}>{prettySize(f.size)}</span>
-            <span style={{ width: 56, textAlign: 'right', fontSize: 10.5, color: 'var(--muted)' }}>{shortDate(f.updatedAt)}</span>
+            {atRoot && <span style={{ fontSize: 10.5, color: '#2F6F68', maxWidth: '28%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{data.projects.find((p) => p.id === Number(f.projectId))?.name}</span>}
+            <span style={{ width: 64, flexShrink: 0, textAlign: 'right', fontSize: 10.5, color: 'var(--muted)' }}>{prettySize(f.size)}</span>
+            <span style={{ width: 56, flexShrink: 0, textAlign: 'right', fontSize: 10.5, color: 'var(--muted)' }}>{shortDate(f.updatedAt)}</span>
+            </>)}
           </div>
         );
       })}
