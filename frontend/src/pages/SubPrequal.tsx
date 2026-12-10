@@ -1,4 +1,5 @@
 import { TradePicker, useSubcontractorTrades } from '../components/SubcontractorTrades';
+import { todayISO } from '../data/localDate';
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
 import { useApp } from '../AppContext';
@@ -10,10 +11,9 @@ const field = { padding: '8px 10px', borderRadius: 9, border: '1px solid rgba(va
 const pill = (on: boolean) => ({ padding: '7px 14px', borderRadius: 999, border: 0, font: 'inherit', fontSize: 12.5, fontWeight: 700, cursor: 'pointer', background: on ? 'var(--forest)' : 'var(--mist)', color: on ? '#fff' : 'var(--forest)' }) as const;
 // Dec 10: fixed colours. In the New look --mint is yellow, so Prequalified and Waiting looked the same.
 const TONE: Record<string, [string, string]> = { approved: ['#D9EBDC', '#1E6B36'], pending: ['#FBE7A8', '#7A4A0C'], rejected: ['#F7E4DB', '#8E2E0A'], expired: ['#F7E4DB', '#8E2E0A'], none: ['var(--mist)', 'var(--muted)'] };
-const today = () => new Date().toISOString().slice(0, 10);
 /** An approved sub whose licence or insurance has run out can't bid: say which. */
 const lapsed = (r: { licenseExpiry?: string; insuranceExpiry?: string }) =>
-  r.licenseExpiry && r.licenseExpiry < today() ? 'Licence expired' : r.insuranceExpiry && r.insuranceExpiry < today() ? 'Insurance expired' : '';
+  r.licenseExpiry && r.licenseExpiry < todayISO() ? 'Licence expired' : r.insuranceExpiry && r.insuranceExpiry < todayISO() ? 'Insurance expired' : '';
 
 /**
  * GC & Sub Prequalify (Nov 13 sync): each contractor's prequal form, the
