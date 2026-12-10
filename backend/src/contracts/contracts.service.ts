@@ -18,6 +18,11 @@ import {
   type ContractAttachment, type ContractParty, type ContractType,
 } from './contract-types';
 
+import { RENOVATION_TEMPLATE } from './renovation-template';
+
+/** Set once the General Renovation template has been added, so a deleted copy isn't re-created. */
+const RENOVATION_SEEDED = 'contracts.renovationTemplateSeeded';
+
 /** Signing links stay live this long. */
 const LINK_MAX_AGE_MS = 30 * 24 * 60 * 60_000;
 const ATTACH_KINDS = ['estimate', 'drawings', 'specs', 'other'];
@@ -67,6 +72,12 @@ export class ContractsService implements OnApplicationBootstrap {
         await this.templates.save(this.templates.create({ id: `TPL-contract-${t.key}`, type: t.key, name: DEFAULT_TEMPLATES[t.key].name, html: DEFAULT_TEMPLATES[t.key].html, isDefault: true, updatedAt: now(), updatedBy: 'Origami' }));
       }
       if (missing.length) this.log.log(`Seeded ${missing.length} contract template(s)`);
+      // Dec 10: the office's General Renovation contract, added once (deleting it keeps it gone).
+      if (!(await this.settings.get(RENOVATION_SEEDED)) && !(await this.templates.findOneBy({ id: RENOVATION_TEMPLATE.id }))) {
+        await this.templates.save(this.templates.create({ ...RENOVATION_TEMPLATE, isDefault: false, updatedAt: now(), updatedBy: 'Origami' }));
+        this.log.log('Added the General Renovation contract template');
+      }
+      await this.settings.set(RENOVATION_SEEDED, '1');
     } catch (e) {
       this.log.warn('Contract templates not seeded: ' + (e as Error).message);
     }
