@@ -127,6 +127,9 @@ export class ProjectAccessService {
     if (!claims) throw new UnauthorizedException('Sign in first.');
     if (this.isStaff(claims) && !(await this.assignedOnly(claims))) return 'all';
     if (claims.roleKey === PORTAL_ROLE) return new Set();
+    // Dec 10 (View as a role): the stand-in account is on no project, so an outside or "assigned" role
+    // looked empty. It sees the projects of the people who hold the role instead.
+    if (String(claims.sub || '').startsWith('VIEW-')) return this.roleHoldersIds(claims);
     // Their People entries: the one their login was given from (People.userId), and any with the same email.
     // Any of the login's addresses (Nov 13: a person can have more than one).
     const me = { email: claims.email, altEmails: (await this.altEmailsOf(claims.sub)) };
@@ -137,6 +140,18 @@ export class ProjectAccessService {
     const out = new Set(mine.flatMap((p) => personProjectIds(p, projects)));
     // Nov 17: a project's own team (Project manager, Superintendent, ...) counts as being on it.
     for (const id of await this.roleProjectIds(claims.sub)) out.add(id);
+    return out;
+  }
+
+  /** View as a role: every project any account with that role is on. */
+  private async roleHoldersIds(claims: SessionClaims): Promise<Set<number>> {
+    const out = new Set<number>();
+    if (!this.users) return out;
+    const holders = (await this.users.find({ where: { roleKey: claims.roleKey } as any })).filter((u) => u.status !== 'suspended');
+    for (const u of holders) {
+      const ids = await this.allowedIds({ ...claims, sub: u.id, email: u.email, name: u.name, viewedBy: undefined } as SessionClaims);
+      if (ids !== 'all') for (const id of ids) out.add(id);
+    }
     return out;
   }
 
