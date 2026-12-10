@@ -8,6 +8,7 @@ import { useSearchParams } from 'react-router-dom';
 import { api } from '../api';
 import { GoogleSettings } from './GoogleSettings';
 import { BrandingSettings } from './BrandingSettings';
+import { LetterheadBuilder } from './LetterheadBuilder';
 import { NotificationSettings } from './NotificationSettings';
 import { TwoStepSettings } from '../components/TwoStepSettings';
 import { PipelineSlaSettings } from './PipelineSlaSettings';
@@ -47,6 +48,7 @@ const inputStyle: React.CSSProperties = {
 const SECTIONS: { group: string; items: { key: string; label: string }[] }[] = [
   { group: 'Brand', items: [
     { key: 'branding', label: 'Branding & Letterhead' },
+    { key: 'letterheads', label: 'Letterheads' },
   ] },
   { group: 'Projects', items: [
     { key: 'cost-codes', label: 'Cost Codes (CSI)' },
@@ -96,6 +98,7 @@ export function Settings() {
       { key: 'two-step', tab: 'account', label: 'Two-step sign-in', hint: 'Authenticator app and backup codes', render: () => <TwoStepSettings /> },
       { key: 'my-calendar', tab: 'account', label: 'My Calendar', hint: 'Your Google Calendar', render: () => <MyCalendarSettings /> },
       { key: 'branding', tab: 'workspace', label: 'Branding & letterhead', hint: 'Logo, colours and letterhead', render: () => <BrandingSettings /> },
+      ...(isAdmin ? [{ key: 'letterheads', tab: 'workspace' as SettingsTab, label: 'Letterheads', hint: 'Header and footer builder for documents and emails', render: () => <LetterheadBuilder /> }] : []),
       { key: 'cost-codes', tab: 'workspace', label: 'Cost codes (CSI)', hint: 'Codes used on budgets and costs', render: () => <CostCodesSettings canManage={canCodes} /> },
       { key: 'sla', tab: 'workspace', label: 'CRM stages', hint: 'Stage names, who is responsible, response times, meeting agenda', render: () => <PipelineSlaSettings /> },
       { key: 'client-emails', tab: 'workspace', label: 'Client emails', hint: 'The welcome email asking for as-builts and documents', render: () => <ClientEmailSettings /> },
@@ -141,6 +144,7 @@ export function Settings() {
         {nav}
         <div style={{ flex: 1, minWidth: 0, width: isMobile ? '100%' : 'auto' }}>
           {active === 'branding' && <BrandingSettings />}
+          {active === 'letterheads' && <LetterheadBuilder />}
           {active === 'sla' && <PipelineSlaSettings />}
           {active === 'client-emails' && <ClientEmailSettings />}
           {active === 'scheduling' && <SchedulingSettings />}

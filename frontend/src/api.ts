@@ -1,3 +1,4 @@
+import type { LetterheadSettings, LhTemplate } from './data/letterhead';
 import type { ContractorBid } from './data/contractorBids';
 import type { CardScan } from './data/businessCard';
 import type { ContactActivity, ContactInteraction, DupMatch } from './data/people';
@@ -514,6 +515,10 @@ export const api = {
   settings: {
     get: () => request<Record<string, string>>('/settings'),
     save: (data: Record<string, unknown>) => request<Record<string, string>>('/settings', { method: 'PUT', body: JSON.stringify(data) }),
+    /** Dec 10: named letterheads and which one each kind of document and the emails use. */
+    letterheads: () => request<LetterheadSettings>('/settings/letterheads', { cache: 'no-store' } as any),
+    saveLetterheads: (v: { templates: LhTemplate[]; assign: Record<string, string> }) => request<LetterheadSettings>('/settings/letterheads', { method: 'PUT', body: JSON.stringify(v) }),
+    previewLetterhead: (template: LhTemplate) => request<{ header: string; footer: string }>('/settings/letterheads/preview', { method: 'POST', body: JSON.stringify({ template }) }),
   },
   /** Nov 20: what Origami used of each paid service, and the credit loaded (admins). */
   usage: {
