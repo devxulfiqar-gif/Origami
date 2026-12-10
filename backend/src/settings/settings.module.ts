@@ -5,12 +5,14 @@ import { SettingsController } from './settings.controller';
 import { SettingsService } from './settings.service';
 import { StatusController } from './status.controller';
 import { BrandController } from './brand.controller';
+import { LetterheadController, LetterheadImageController } from './letterhead.controller';
+import { LetterheadService } from './letterhead.service';
 
 @Global()
 @Module({
   imports: [TypeOrmModule.forFeature([AppSettingEntity])],
-  controllers: [SettingsController, StatusController, BrandController],
-  providers: [SettingsService],
-  exports: [SettingsService],
+  controllers: [SettingsController, StatusController, BrandController, LetterheadController, LetterheadImageController],
+  providers: [SettingsService, LetterheadService],
+  exports: [SettingsService, LetterheadService],
 })
 export class SettingsModule {}
