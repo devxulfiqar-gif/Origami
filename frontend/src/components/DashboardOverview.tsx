@@ -4,7 +4,7 @@ import './DashboardOverview.css';
 
 export interface OverviewProps {
   name: string;
-  pills: { label: string; pct: number; style: 'dark' | 'yellow' | 'hatch' | 'outline' }[];
+  pills: { label: string; pct: number | null; style: 'dark' | 'yellow' | 'hatch' | 'outline' }[];
   numbers: { label: string; value: string; icon: 'team' | 'tasks' | 'projects' | 'leads' }[];
   /** The project most worth a look; tag says why. */
   featured: { name: string; tag: string; sub: string; amount: string; to: string } | null;
@@ -92,9 +92,10 @@ export function DashboardOverview(p: OverviewProps) {
           <h2 className="do-hello">{greeting()}, {p.name}</h2>
           <div className="do-pills">
             {p.pills.map((x) => (
-              <div key={x.label} className="do-pill-col" style={{ flexGrow: Math.max(x.pct, 14) }}>
+              <div key={x.label} className="do-pill-col" style={{ flexGrow: Math.max(x.pct ?? 0, 14) }}>
                 <span className="do-pill-label">{x.label}</span>
-                <span className={'do-pill is-' + x.style}><CountUp value={`${Math.round(x.pct)}%`} /></span>
+                {/* Dec 10: "—" until the figure has loaded, never a made-up 0%. */}
+                <span className={'do-pill is-' + x.style}>{x.pct == null ? '—' : <CountUp value={`${Math.round(x.pct)}%`} />}</span>
               </div>
             ))}
           </div>
@@ -102,7 +103,7 @@ export function DashboardOverview(p: OverviewProps) {
         <div className="do-numbers">
           {p.numbers.map((n) => (
             <div key={n.label} className="do-number">
-              <span className="do-number-value"><CountUp value={n.value} /></span>
+              <span className="do-number-value">{n.value === '—' ? '—' : <CountUp value={n.value} />}</span>
               <span className="do-number-label">
                 <svg width={15} height={15} viewBox="0 0 24 24" fill="none" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" style={{ stroke: 'currentColor' }}><path d={ICON[n.icon]} /></svg>
                 {n.label}

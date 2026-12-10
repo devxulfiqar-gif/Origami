@@ -14,7 +14,7 @@ import {
   FINANCE, INVOICES, REVENUE_BASE, FUNNEL, TEAM, DEADLINES, ACTIVITY, HELP_CONTENT,
   enrichInvoices, money, type EnrichedInvoice,
 } from '../data/dashboard';
-import { STAGES } from '../data/pipeline';
+import { STAGES, isOpenDeal } from '../data/pipeline';
 import { stageLabel } from '../data/projects';
 import './Dashboard.css';
 import { PageSkeleton } from '../components/Skeleton';
@@ -97,6 +97,7 @@ export function Dashboard() {
   const [portfolio, setPortfolio] = useState<any[] | null>(null);
   const [collections, setCollections] = useState<{ month: string; amount: number }[] | null>(null);
   const [liveDeals, setLiveDeals] = useState<any[]>([]);
+  const [dealsReady, setDealsReady] = useState(false);
   const [billing, setBilling] = useState<BillingMonth[] | null>(null);
 
   const narrow = winW < 620;
@@ -114,7 +115,7 @@ export function Dashboard() {
     api.finance.portfolio().then((r: any) => setPortfolio(Array.isArray(r) ? r : null)).catch(() => setPortfolio(null));
     api.finance.collections(6).then((r: any) => setCollections(Array.isArray(r) ? r : null)).catch(() => setCollections(null));
     api.finance.billing(6).then((r) => setBilling(Array.isArray(r) ? r : null)).catch(() => setBilling(null));
-    api.pipeline.list().then((r: any) => setLiveDeals(Array.isArray(r) ? r : [])).catch(() => { });
+    api.pipeline.list().then((r: any) => { setLiveDeals(Array.isArray(r) ? r : []); setDealsReady(true); }).catch(() => { });
     api.projects.list().then((r: any) => {
       if (!Array.isArray(r)) return;
       setAllProjects(r);
@@ -312,8 +313,7 @@ export function Dashboard() {
   const pct = (a: number, b: number) => (b > 0 ? (a / b) * 100 : 0);
   const hasFinance = !!portfolio && portfolio.some((r) => r.hasClientContract);
   const activeProjects = allProjects.filter((p) => p.stage === 'Design' || p.stage === 'Construction');
-  const dealStage = (key: string) => STAGES.find((st) => st.key === key);
-  const liveLeads = liveDeals.filter((d) => { const st = dealStage(d.stage); return !d.archived && !(st?.isClosed) && !(st?.isHold); });
+  const liveLeads = liveDeals.filter(isOpenDeal);
   const funnelReal = STAGES.filter((st) => !st.isHold && !st.isClosed).map((st) => ({ label: st.name, count: liveLeads.filter((d) => d.stage === st.key).length }));
   const funnelMax = Math.max(1, ...funnelReal.map((f) => f.count));
   // Who has what open, across both task lists.
@@ -342,16 +342,16 @@ export function Dashboard() {
       { label: 'Work done', pct: pct(earned, contract), style: 'dark' as const },
       { label: 'Invoiced', pct: pct(workInvoiced, contract), style: 'yellow' as const },
       { label: 'Collected', pct: pct(paid, invoiced), style: 'hatch' as const },
-      { label: 'My overdue', pct: pct(myOverdueN, myOpenN), style: 'outline' as const },
+      { label: 'My overdue', pct: mine ? pct(myOverdueN, myOpenN) : null, style: 'outline' as const },
     ] : [
-      { label: 'My tasks done', pct: pct(myTotalN - myOpenN, myTotalN), style: 'dark' as const },
-      { label: 'Due today', pct: pct(myTodayN, myOpenN), style: 'yellow' as const },
-      { label: 'My overdue', pct: pct(myOverdueN, myOpenN), style: 'outline' as const },
+      { label: 'My tasks done', pct: mine ? pct(myTotalN - myOpenN, myTotalN) : null, style: 'dark' as const },
+      { label: 'Due today', pct: mine ? pct(myTodayN, myOpenN) : null, style: 'yellow' as const },
+      { label: 'My overdue', pct: mine ? pct(myOverdueN, myOpenN) : null, style: 'outline' as const },
     ],
     numbers: [
       { label: 'Active projects', value: String(activeProjects.length), icon: 'projects' as const },
-      { label: 'My open tasks', value: String(myOpenN), icon: 'tasks' as const },
-      { label: 'Live leads', value: String(liveLeads.length), icon: 'leads' as const },
+      { label: 'My open tasks', value: mine ? String(myOpenN) : '—', icon: 'tasks' as const },
+      { label: 'Live leads', value: dealsReady ? String(liveLeads.length) : '—', icon: 'leads' as const },
     ],
     featured,
     collections: collections ? collections.map((c) => ({ month: c.month, value: c.amount })) : null,

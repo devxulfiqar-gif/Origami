@@ -106,6 +106,8 @@ export function RequestLogTaskDrawer({ task, allLabels = [], onClose, onChanged,
     try {
       if (auto.dirty) await auto.saveNow();
       const res = await api.tasks.update(t.id, { close: true } as Partial<Task>) as Task;
+      // Dec 10: the form still holds the old status; without this, closing the drawer saved it back and reopened the task.
+      auto.discard(); setT((cur) => ({ ...cur, ...res }));
       onChanged?.(res); toast('Task completed and archived'); onClose();
     } catch (e) { toast('⚠ ' + ((e as Error).message || 'Not closed')); }
   };

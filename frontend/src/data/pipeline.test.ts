@@ -79,3 +79,13 @@ describe('Dec 4: stage days and the proposal date', () => {
     expect(Math.round((late.trending! - late.planned) / day)).toBe(3);
   });
 });
+
+import { isOpenDeal } from './pipeline';
+describe('isOpenDeal', () => {
+  it('counts only deals that are not archived, closed or on hold', () => {
+    expect(isOpenDeal({ stage: STAGE_KEYS[0] })).toBe(true);
+    expect(isOpenDeal({ stage: 'hold_3m' })).toBe(false);
+    expect(isOpenDeal({ stage: 'cold' })).toBe(false);
+    expect(isOpenDeal({ stage: STAGE_KEYS[0], archived: true })).toBe(false);
+  });
+});

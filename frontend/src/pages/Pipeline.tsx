@@ -16,7 +16,7 @@ import { askPerson } from '../components/AskPerson';
 import { ClientScore } from '../components/ClientScore';
 import { LeadFullDetails } from '../components/LeadFullDetails';
 import { deadReasonLabels, type DeadKind, type DeadReason } from '../data/deadReasons';
-import { STAGES, STAGE_KEYS, STATUS_STYLES, type Deal, stageBlockedFor, deliveryCode, DEFAULT_SLA_DAYS, slaState, slaExempt, previousStage, applyStageConfig, stageDays, dayCount, proposalDates } from '../data/pipeline';
+import { STAGES, STAGE_KEYS, STATUS_STYLES, type Deal, stageBlockedFor, deliveryCode, DEFAULT_SLA_DAYS, slaState, slaExempt, previousStage, applyStageConfig, stageDays, dayCount, proposalDates, isOpenDeal } from '../data/pipeline';
 import { PROJECT_TYPES, PROJECT_TYPE_GROUPS, projectTypeLabel, projectTypePatch, findProjectType, appendScope, CONTRACT_TYPES, contractTypeLabel, findContractType } from '../data/projectTypes';
 import { RoleAssignments } from '../components/RoleAssignments';
 import { ConvertLeadDialog } from '../components/ConvertLeadDialog';
@@ -1371,7 +1371,7 @@ export function Pipeline() {
   };
 
   const stats = [
-    { label: 'Active Deals', value: data.length.toString(), color: 'var(--forest)' },
+    { label: 'Active Deals', value: data.filter(isOpenDeal).length.toString(), color: 'var(--forest)' },
     { label: 'Pipeline Value', value: '$' + (totalValue / 1000000).toFixed(1) + 'M', color: 'var(--success)' },
     { label: 'Overdue', value: overdueCount.toString(), color: overdueCount > 0 ? '#B8410F' : 'var(--c-9aa39d)' },
     { label: 'Avg Days in Stage', value: avgDays.toString(), color: '#D2822E' },

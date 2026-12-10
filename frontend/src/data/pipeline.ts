@@ -382,3 +382,9 @@ export function proposalDates(deal: Pick<Deal, 'stage' | 'timeline'> & { stageEn
   const trending = now + (left + order.slice(curIdx + 1, pIdx).reduce((n, k) => n + target(k), 0)) * DAY_MS;
   return { planned, trending, behind: trending - planned > DAY_MS / 2, reached: false };
 }
+
+/** Dec 10: an open deal -- not archived, not closed, not on hold. The CRM's Active Deals and the dashboard's Live leads both count these. */
+export function isOpenDeal(d: { stage?: string; archived?: unknown }): boolean {
+  const st = STAGES.find((s) => s.key === d.stage);
+  return !d.archived && !st?.isClosed && !st?.isHold;
+}

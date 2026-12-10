@@ -10,6 +10,8 @@ export function LazyThumb({ src, alt = '', style, margin = '300px', fallback }: 
   const ref = useRef<HTMLImageElement>(null);
   const [near, setNear] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  // Dec 10: a picture that can't be shown says so, instead of a blank tile.
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     const el = ref.current;
     if (!el || near) return;
@@ -18,9 +20,12 @@ export function LazyThumb({ src, alt = '', style, margin = '300px', fallback }: 
     io.observe(el);
     return () => io.disconnect();
   }, [near, margin]);
+  if (failed) {
+    return <span role="img" aria-label={alt || 'No preview'} style={{ ...style, display: 'flex', alignItems: 'center', justifyContent: 'center', width: '100%', height: '100%', minHeight: 96, fontSize: 12, fontWeight: 600, color: 'var(--muted)', background: 'rgba(var(--rgb-shade), 0.05)' }}>No preview</span>;
+  }
   return (
     <img ref={ref} src={near ? src : undefined} alt={alt} decoding="async" onLoad={() => setLoaded(true)}
-      onError={fallback ? (e) => { const img = e.currentTarget; if (!img.dataset.fb) { img.dataset.fb = '1'; img.src = fallback; } } : undefined}
+      onError={(e) => { const img = e.currentTarget; if (fallback && !img.dataset.fb) { img.dataset.fb = '1'; img.src = fallback; } else setFailed(true); }}
       style={{ ...style, opacity: loaded ? 1 : 0, transition: 'opacity 160ms ease' }} />
   );
 }

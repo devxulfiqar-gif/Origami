@@ -417,3 +417,8 @@ Plan: My Mail drafts, templates, open tracking and email on contacts; sub line-i
 | R117 | Dec 10 UI Phase 2a — + New menu in the top bar and create actions in Ctrl K search (?new=1 opens each page's own form) | — | ✅ built |
 | R118 | Dec 10 UI Phase 2b — My Work inbox (/my-work): Approve / Answer / Do / Review + Waiting on others; Approvals loader shared | — | ✅ built |
 | R119 | Dec 10 fix — stale page files after a deploy: lazy pages reload once (60s guard); error card offers Reload for chunk-load errors | — | ✅ built |
+| R120 | Dec 10 fix — task drawer: Complete no longer reopens the task (autosave discarded after close; Special Actions Log + Phase panel); save-error reason shown under the close bar | — | ✅ built |
+| R121 | Dec 10 fix — sendMail drops reserved example/test domains (RFC 2606/6761); Gmail snippets entity-decoded | — | ✅ built |
+| R122 | Dec 10 fixes from tester — New Task inline subject error + real button; search loads per source with 20s timeout; subtask counts use isFinished; dashboard dashes until loaded | — | ✅ built |
+| R123 | Dec 10 fix — Progress Photos thumb falls back to the photo; LazyThumb shows No preview when every source fails | — | ✅ built |
+| R124 | Dec 10 (user decisions) — planned placeholder pages admin-only in the menu (nav planned flag); CRM Active Deals = isOpenDeal, shared with the dashboard; SMS credit stays warn-only | — | ✅ built |

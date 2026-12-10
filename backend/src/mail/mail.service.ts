@@ -8,7 +8,7 @@ import { GoogleService, buildMime } from '../google/google.service';
 import { openSecret } from '../auth/totp';
 import { ProjectAccessService } from '../auth/project-access.service';
 import type { SessionClaims } from '../auth/crypto.util';
-import { addressesIn, headerOf, messageView, tagsIn, type GmailMessage } from './gmail';
+import { addressesIn, decodeSnippet, headerOf, messageView, tagsIn, type GmailMessage } from './gmail';
 
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const GMAIL = 'https://gmail.googleapis.com/gmail/v1/users/me';
@@ -155,7 +155,7 @@ export class MailService {
       const first = msgs[0];
       return {
         id: t.id, subject: headerOf(first?.payload, 'Subject') || '(no subject)', from: headerOf(last?.payload, 'From'), to: headerOf(last?.payload, 'To'),
-        date: last?.internalDate ? new Date(Number(last.internalDate)).toISOString() : '', snippet: last?.snippet || '', count: msgs.length,
+        date: last?.internalDate ? new Date(Number(last.internalDate)).toISOString() : '', snippet: decodeSnippet(last?.snippet), count: msgs.length,
         unread: msgs.some((m) => (m.labelIds || []).includes('UNREAD')),
         links: linked.filter((l) => l.threadId === t.id).map((l) => ({ id: l.id, entityType: l.entityType, entityId: l.entityId, label: l.label })),
       };
@@ -235,7 +235,7 @@ export class MailService {
     const full = await Promise.all(ids.map((id) => this.gmail(userId, `/drafts/${id}?format=metadata`).catch(() => null)));
     return full.filter(Boolean).map((d: any) => ({
       id: d.id, threadId: d.message?.threadId || null, subject: headerOf(d.message?.payload, 'Subject') || '(no subject)',
-      to: headerOf(d.message?.payload, 'To'), snippet: d.message?.snippet || '', date: d.message?.internalDate ? new Date(Number(d.message.internalDate)).toISOString() : '',
+      to: headerOf(d.message?.payload, 'To'), snippet: decodeSnippet(d.message?.snippet), date: d.message?.internalDate ? new Date(Number(d.message.internalDate)).toISOString() : '',
     }));
   }
 
