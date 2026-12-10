@@ -18,6 +18,7 @@ import { EmployeeShiftPanel } from './Shifts';
 import { EmployeeAssetsPanel } from './Assets';
 import { EmployeeHousingCard } from './Accommodation';
 import { EmployeeTransportCard } from './Transport';
+import { useUrlState } from './useUrlState';
 
 const BG = 'var(--font-display)';
 const INK = 'var(--ink)';
@@ -272,8 +273,8 @@ export function EmployeeDirectory(props: DirectoryProps) {
   const { employees, trades, projects, assignments, contractors, reload, canManage, openId, onOpen, startAdding } = props;
   const [adding, setAdding] = useState(!!startAdding && canManage);
   useEffect(() => { if (startAdding && canManage) setAdding(true); }, [startAdding, canManage]);
-  const [query, setQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
+  const [query, setQuery] = useUrlState('q');
+  const [statusFilter, setStatusFilter] = useUrlState('status');
   const [typeFilter, setTypeFilter] = useState('');
   const [tradeFilter, setTradeFilter] = useState('');
   const [workforce, setWorkforce] = useState<'' | 'staff' | 'contractor'>('');

@@ -5,6 +5,7 @@ import { useApp } from '../AppContext';
 import type { Employee } from './EmployeeDirectory';
 import { ACCENT, BG, DANGER, INK, MUTED, Badge, Drawer, Label, bodyRow, btn, card, fmtDate, headRow, input, money, todayISO } from './manpowerUi';
 import { Skeleton } from './Skeleton';
+import { useUrlState } from './useUrlState';
 
 interface AssetIssue {
   id: string; assetId: string; employeeId: string; issuedAt: string; expectedReturn?: string; status: 'open' | 'returned' | 'lost';
@@ -33,9 +34,9 @@ const activeStaff = (employees: Employee[]) => employees.filter((e) => !['resign
 
 export function AssetRegister({ employees, canManage, currency, onOpenEmployee }: { employees: Employee[]; canManage: boolean; currency: string; onOpenEmployee: (id: string) => void }) {
   const [rows, setRows] = useState<Asset[] | null>(null);
-  const [status, setStatus] = useState('');
+  const [status, setStatus] = useUrlState('status');
   const [category, setCategory] = useState('');
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useUrlState('q');
   const [adding, setAdding] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const load = () => api.assets.list().then((r: any) => setRows(Array.isArray(r) ? r : [])).catch(() => setRows([]));

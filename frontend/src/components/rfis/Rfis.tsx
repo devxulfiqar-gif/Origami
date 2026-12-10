@@ -26,6 +26,7 @@ import type { ActionTrailFields } from '../../api';
 import { Skeleton } from '../Skeleton';
 import { RfiNotes, type RfiNote } from './RfiNotes';
 import { rfiLabelOf, shortNameOf } from '../../data/rfiLabel';
+import { useUrlState } from '../useUrlState';
 
 // ------------------------------------------------------------------ types & looks
 
@@ -130,9 +131,10 @@ export function RfiLog({ projectId, projectName, openId, compact }: { projectId?
   const [openFull, setOpenFull] = useState<Rfi | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [status, setStatus] = useState<'active' | 'all' | Rfi['status']>('active');
+  type RfiStatusFilter = 'active' | 'all' | Rfi['status'];
+  const [status, setStatus] = useUrlState('status', 'active', { local: !!projectId }) as [RfiStatusFilter, (v: RfiStatusFilter) => void];
   const [csiFilter, setCsiFilter] = useState('');
-  const [q, setQ] = useState('');
+  const [q, setQ] = useUrlState('q', '', { local: !!projectId });
   const [openRfi, setOpenRfi] = useState<string | null>(openId || null);
   const [creating, setCreating] = useState(false);
   const [newSubject, setNewSubject] = useState('');
@@ -141,7 +143,7 @@ export function RfiLog({ projectId, projectName, openId, compact }: { projectId?
   const [projects, setProjects] = useState<{ id: number; name: string }[]>([]);
 
   // Typing searches after a short pause; a changed filter goes back to page 1.
-  const [qd, setQd] = useState('');
+  const [qd, setQd] = useState(q);
   useEffect(() => { const t = window.setTimeout(() => setQd(q), 300); return () => window.clearTimeout(t); }, [q]);
   const filterKey = [projectId, status, qd, csiFilter, sort?.key, sort?.dir, size].join('|');
   const lastKey = useRef(filterKey);

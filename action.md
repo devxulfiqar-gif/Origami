@@ -413,3 +413,4 @@ Plan: My Mail drafts, templates, open tracking and email on contacts; sub line-i
 | R113 | Dec 10 UI Phase 1e (2) — consultant dashboard: Awaiting you first, items open their task, readable due dates | — | ✅ built |
 | R114 | Dec 10 UI Phase 1e (3) — shared public link frame with logo + plain expired-link card on all 9 public pages | — | ✅ built |
 | R115 | Dec 10 UI Phase 1f (1) — dashboard phone layout: attention capped at 5 + Show all, week as day list, no-permission finance cards hidden | — | ✅ built |
+| R116 | Dec 10 UI Phase 1f (2) — list filters kept in the URL (useUrlState) on 10 list pages; embedded project copies stay local | — | ✅ built |

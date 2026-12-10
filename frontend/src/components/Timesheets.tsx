@@ -4,6 +4,7 @@ import { useApp } from '../AppContext';
 import type { Employee } from './EmployeeDirectory';
 import { ACCENT, BG, DANGER, INK, LINE, MUTED, Badge, Drawer, Label, bodyRow, btn, card, fmtDate, headRow, input, todayISO, type Project } from './manpowerUi';
 import { Skeleton } from './Skeleton';
+import { useUrlState } from './useUrlState';
 
 export interface CsiCode { id: string; code: string; division: string; active: boolean }
 interface LeaveType { id: string; name: string; active: boolean; trackBalance: boolean }
@@ -381,8 +382,8 @@ export function TimesheetsModule({ employees, projects, csiCodes, canManage, onO
   const [rows, setRows] = useState<Sheet[] | null>(null);
   const [from, setFrom] = useState(addDays(mondayOf(todayISO()), -28));
   const [to, setTo] = useState(addDays(mondayOf(todayISO()), 6));
-  const [status, setStatus] = useState('');
-  const [query, setQuery] = useState('');
+  const [status, setStatus] = useUrlState('status');
+  const [query, setQuery] = useUrlState('q');
   const [open, setOpen] = useState<{ employeeId: string; weekStart: string } | null>(null);
   const [picking, setPicking] = useState(false);
   const [pick, setPick] = useState({ employeeId: '', weekStart: mondayOf(todayISO()) });

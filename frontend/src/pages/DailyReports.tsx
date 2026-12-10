@@ -6,6 +6,7 @@ import { WeeklyReport } from '../components/dailyReport/WeeklyReport';
 import { Skeleton } from '../components/Skeleton';
 import { weekStartISO } from '../data/localDate';
 import { reportSummary, type Sections } from '../data/dailyReport';
+import { useUrlState } from '../components/useUrlState';
 
 interface LogRow {
   id: string; projectId: number; date: string; supervisorName?: string; notes?: string; status: string;
@@ -33,7 +34,7 @@ export function DailyReports() {
   const [names, setNames] = useState<Record<string, string>>({});
   const [codes, setCodes] = useState<Record<string, string>>({});
   const [project, setProject] = useState<number | ''>('');
-  const [status, setStatus] = useState<Status>('all');
+  const [status, setStatus] = useUrlState('status', 'all') as [Status, (v: Status) => void];
   const [openId, setOpenId] = useState<string | null>(null);
   const [days, setDays] = useState<Record<string, any[]>>({});
   // Each day's reports, or one project's week rolled up.

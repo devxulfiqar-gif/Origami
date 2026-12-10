@@ -14,6 +14,7 @@ import { ContractorBids } from './ContractorBids';
 import { bidSummary, owedAJob, OWED_A_JOB } from '../data/contractorBids';
 import { Skeleton } from './Skeleton';
 import { todayISO } from '../data/localDate';
+import { useUrlState } from './useUrlState';
 
 const STATUSES: [string, string, 'green' | 'amber' | 'grey'][] = [['active', 'Active', 'green'], ['suspended', 'Suspended', 'amber'], ['ended', 'Ended', 'grey']];
 const statusBadge = (s: string) => { const m = STATUSES.find(([k]) => k === s) || STATUSES[0]; return <Badge tone={m[2]}>{m[1]}</Badge>; };
@@ -77,8 +78,8 @@ export function Contractors({ employees, trades, projects, assignments, canManag
   const [contractors, setContractors] = useState<Contractor[] | null>(null);
   const [adding, setAdding] = useState(false);
   const [openId, setOpenId] = useState<string | null>(initialOpenId || null);
-  const [query, setQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState('active');
+  const [query, setQuery] = useUrlState('cq');
+  const [statusFilter, setStatusFilter] = useUrlState('cstatus', 'active');
   const [tradeFilter, setTradeFilter] = useState('');
   const [owedOnly, setOwedOnly] = useState(false);
   const [order, setOrder] = useState<'name' | 'owed'>('name');

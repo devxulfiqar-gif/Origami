@@ -17,6 +17,7 @@ import {
 } from './financeUi';
 import { Skeleton } from '../Skeleton';
 import { todayISO } from '../../data/localDate';
+import { useUrlState } from '../useUrlState';
 
 /** Where a change can land: existing milestones and tasks, or new ones created when it's approved. */
 interface Targets { phases: { id: string; name: string }[]; tasks: { id: string; name: string; phaseId: string | null }[] }
@@ -62,10 +63,10 @@ export function ChangeOrderList({ projectId, overview, rights, onChanged, openId
   const [tick, setTick] = useState(0);
   const [open, setOpen] = useState<string | null>(openId || null);
   const [adding, setAdding] = useState(false);
-  const [status, setStatus] = useState('all');
-  const [q, setQ] = useState('');
+  const [status, setStatus] = useUrlState('status', 'all', { local: !!projectId });
+  const [q, setQ] = useUrlState('q', '', { local: !!projectId });
   const [projects, setProjects] = useState<{ id: number; name: string }[]>([]);
-  const [qd, setQd] = useState('');
+  const [qd, setQd] = useState(q);
   useEffect(() => { const t = window.setTimeout(() => setQd(q), 300); return () => window.clearTimeout(t); }, [q]);
   const filterKey = [projectId, status, qd, sort?.key, sort?.dir, size].join('|');
   const lastKey = useRef(filterKey);
