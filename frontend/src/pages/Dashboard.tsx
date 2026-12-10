@@ -14,7 +14,7 @@ import {
   FINANCE, INVOICES, REVENUE_BASE, FUNNEL, TEAM, DEADLINES, ACTIVITY, HELP_CONTENT,
   enrichInvoices, money, type EnrichedInvoice,
 } from '../data/dashboard';
-import { STAGES } from '../data/pipeline';
+import { STAGES, isOpenDeal } from '../data/pipeline';
 import { stageLabel } from '../data/projects';
 import './Dashboard.css';
 import { PageSkeleton } from '../components/Skeleton';
@@ -313,8 +313,7 @@ export function Dashboard() {
   const pct = (a: number, b: number) => (b > 0 ? (a / b) * 100 : 0);
   const hasFinance = !!portfolio && portfolio.some((r) => r.hasClientContract);
   const activeProjects = allProjects.filter((p) => p.stage === 'Design' || p.stage === 'Construction');
-  const dealStage = (key: string) => STAGES.find((st) => st.key === key);
-  const liveLeads = liveDeals.filter((d) => { const st = dealStage(d.stage); return !d.archived && !(st?.isClosed) && !(st?.isHold); });
+  const liveLeads = liveDeals.filter(isOpenDeal);
   const funnelReal = STAGES.filter((st) => !st.isHold && !st.isClosed).map((st) => ({ label: st.name, count: liveLeads.filter((d) => d.stage === st.key).length }));
   const funnelMax = Math.max(1, ...funnelReal.map((f) => f.count));
   // Who has what open, across both task lists.

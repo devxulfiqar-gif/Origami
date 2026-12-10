@@ -20,6 +20,8 @@ export interface NavItem {
   superintendent?: boolean;
   /** Not in the menu (opened from another page) but still a module with its own permission. */
   hidden?: boolean;
+  /** Dec 10: not built yet (a "Planned" page) -- only admins see it in the menu, as a roadmap. */
+  planned?: boolean;
   /** A page that brings several modules together: shown to anyone who can see one of them (not a module itself). */
   anyOf?: string[];
 }
@@ -63,8 +65,8 @@ export const NAV_GROUPS: NavGroup[] = [
   { key: 'crm', label: 'CRM', items: [
     { label: 'CRM & Leads', route: 'pipeline', icon: 'chart', desc: 'Lead and referral intake to initial contract' },
     { label: 'Holding & Refer Out', route: 'crm_holding', icon: 'swap', desc: 'Leads that are not active, and leads referred out' },
-    { label: 'Feedback', route: 'feedback', icon: 'q', desc: 'Feedback from lead and referral intake to initial contract' },
-    { label: 'Warranty', route: 'warranty', icon: 'shielda', desc: 'Construction, equipment and material warranties, and any required warranty work' },
+    { label: 'Feedback', route: 'feedback', planned: true, icon: 'q', desc: 'Feedback from lead and referral intake to initial contract' },
+    { label: 'Warranty', route: 'warranty', planned: true, icon: 'shielda', desc: 'Construction, equipment and material warranties, and any required warranty work' },
   ] },
   { key: 'design', label: 'Design', items: [
     { label: 'Consultant Prequalifying & RFP', route: 'prequal', path: 'consultant_prequal', icon: 'shieldc', desc: 'Consultants: who is coming due for licences and insurance, RFPs sent and answered' },
@@ -72,7 +74,7 @@ export const NAV_GROUPS: NavGroup[] = [
   ] },
   { key: 'precon', label: 'Preconstruction', backOffice: true, items: [
     { label: 'Estimating', route: 'estimating', icon: 'calc', desc: 'Estimating tools for design and/or build work that needs estimating' },
-    { label: 'Selections & Specifications', route: 'selections', icon: 'list', desc: 'Our library, and one place to make selections, manage orders and track orders' },
+    { label: 'Selections & Specifications', route: 'selections', planned: true, icon: 'list', desc: 'Our library, and one place to make selections, manage orders and track orders' },
     { label: 'Schedule', route: 'schedule', icon: 'cal', desc: 'All projects and their timelines' },
     { label: 'GC & Sub Prequalify & RFP', route: 'sub_prequal', icon: 'shieldc', desc: 'General contractors and subcontractors: prequalification and RFPs' },
   ] },
@@ -94,14 +96,14 @@ export const NAV_GROUPS: NavGroup[] = [
     { label: 'Project Invoicing', route: 'fin_project', icon: 'dollar', desc: 'Payables and receivables, including reimbursables and change orders: client, internal staff, subcontractors, consultants, vendors' },
     { label: 'Resource Enterprise Management', route: 'resources', icon: 'crew', anyOf: ['procurement', 'equipment', 'manpower_con'], desc: 'Procurement, equipment and manpower in one place' },
     { label: 'Manpower & Resource Management', route: 'manpower_con', icon: 'crew', hidden: true, desc: 'Plan and run the week(s) for subs, labor and admin, and manage timesheets' },
-    { label: 'Accounting', route: 'accounting', icon: 'calc', desc: 'For the accountant and bookkeeper' },
-    { label: 'Affiliates', route: 'affiliates', icon: 'people', desc: 'Affiliates and their rates, contracted projects, and amounts due, paid and overdue' },
+    { label: 'Accounting', route: 'accounting', planned: true, icon: 'calc', desc: 'For the accountant and bookkeeper' },
+    { label: 'Affiliates', route: 'affiliates', planned: true, icon: 'people', desc: 'Affiliates and their rates, contracted projects, and amounts due, paid and overdue' },
     // Opened from Project Invoicing and Approvals / from Manpower; kept as their own permissions.
     { label: 'Reimbursements', route: 'reimbursement', icon: 'receipt', hidden: true },
     { label: 'Resources', route: 'fin_resources', icon: 'crew', hidden: true, desc: 'Resource costs, rate cards and utilization' },
   ] },
   { key: 'insight', label: 'Insight & Documents', items: [
-    { label: 'Reports & Analytics', route: 'reports', icon: 'chart' },
+    { label: 'Reports & Analytics', route: 'reports', planned: true, icon: 'chart' },
     { label: 'Document & Template Library', route: 'library', icon: 'book' },
   ] },
   { key: 'admin', label: 'Admin', items: [
