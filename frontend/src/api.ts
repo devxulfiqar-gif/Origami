@@ -1185,6 +1185,8 @@ export const api = {
     /** Nov 17: tag files Internal / Client / External. */
     /** Nov 27: any combination of internal / client / external. */
     setAccess: (ids: string[], access: ('internal' | 'client' | 'external')[]) => request<{ updated: number; access: string }>('/file-room/files/access', { method: 'PUT', body: JSON.stringify({ ids, access }) }),
+    /** Dec 10: every active account -- can it see this file, and what's in the way if not (staff). */
+    whoCanSee: (id: string) => request<WhoCanSeeRow[]>(`/file-room/files/${encodeURIComponent(id)}/who-can-see`, { cache: 'no-store' } as any),
     /** Nov 17 (admin): untagged build-set files clients would stop seeing -- preview, then apply (tags them Client). */
     buildSetPlan: () => request<{ applied: boolean; untagged: number; toClient: number; projects: { projectId: number; project: string; files: number }[] }>('/file-room/access/build-set-plan', { cache: 'no-store' } as any),
     applyBuildSetPlan: () => request<{ applied: boolean; untagged: number; toClient: number; projects: { projectId: number; project: string; files: number }[] }>('/file-room/access/build-set-plan/apply', { method: 'POST', body: JSON.stringify({ confirm: true }) }),
@@ -1918,3 +1920,5 @@ export interface DriveFile {
   webViewLink?: string;
   iconLink?: string;
 }
+
+export interface WhoCanSeeRow { id: string; name: string; email: string; roleKey: string; tier: string; ok: boolean; reason: string | null }

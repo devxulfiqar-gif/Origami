@@ -402,6 +402,16 @@ export class FileRoomController {
     Readable.fromWeb(body).pipe(res);
   }
 
+  /** Dec 10: who can see this file, and why not (staff; the file must be one they can see). */
+  @Tiers('internal')
+  @Get('files/:id/who-can-see')
+  async whoCanSee(@Param('id') id: string, @Claims() claims?: SessionClaims | null) {
+    const { file } = await this.service.fileWithVersions(id);
+    await this.access.assert(claims ?? null, file.projectId);
+    await this.folders.assertFile(claims ?? null, file as any);
+    return this.folders.whoCanSee(file as any);
+  }
+
   /** Nov 17: tag files Internal / Client / External (staff who manage files). */
   @Put('files/access')
   async setFileAccess(@Body() dto: { ids?: string[]; access?: string }, @Claims() claims?: SessionClaims | null) {

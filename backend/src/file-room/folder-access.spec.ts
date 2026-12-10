@@ -54,3 +54,25 @@ describe('restricted File Room folders (Nov 13)', () => {
     expect((await s.gate({ sub: 'U-K', roleKey: 'r_client_closed_book', tier: 'client' } as any))(7, ['Contracts'])).toBe(true);
   });
 });
+
+/** Dec 10 (HOM Café): what stands between a person and a file. */
+import { fileBlock } from './folder-access';
+describe('fileBlock', () => {
+  const ext = { sub: 'U-X', roleKey: 'r_external_super', tier: 'consultant', staff: false, companies: ['acme'], manager: false };
+  const file = { projectId: 8, folderPath: ['Drawings'], access: '+ice' };
+  it('passes when linked, the folder is open and the file is ticked External', () => {
+    expect(fileBlock(ext, true, [], file)).toBeNull();
+  });
+  it('names the project first', () => {
+    expect(fileBlock(ext, false, [], file)).toMatch(/Not on this project/);
+  });
+  it('then a restricted folder', () => {
+    expect(fileBlock(ext, true, [{ projectId: 8, path: ['Drawings'], audience: 'internal' }], file)).toMatch(/folder is restricted/);
+    expect(fileBlock(ext, true, [{ projectId: 8, path: ['Drawings'], audience: 'picked', people: [{ type: 'company', id: 'Acme' }] }], file)).toBeNull();
+  });
+  it('then the tick, by side', () => {
+    expect(fileBlock(ext, true, [], { ...file, access: '+ic' })).toMatch(/ticked External/);
+    expect(fileBlock({ ...ext, tier: 'client' }, true, [], { ...file, access: '+ie' })).toMatch(/ticked Client/);
+    expect(fileBlock({ ...ext, staff: true }, true, [], { ...file, access: '+i' })).toBeNull();
+  });
+});

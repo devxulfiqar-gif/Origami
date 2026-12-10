@@ -65,3 +65,15 @@ export function folderOpen(rules: FolderRule[], v: Viewer, projectId: number, pa
   }
   return true;
 }
+
+/**
+ * Dec 10 (HOM Café): why can't this person see the file? Null when they can;
+ * otherwise the first thing in the way, in the order it's checked -- the
+ * project, then a restricted folder, then who the file is ticked for.
+ */
+export function fileBlock(v: Viewer, onProject: boolean, rules: FolderRule[], file: { projectId: number; folderPath?: string[] | null; access?: string | null }): string | null {
+  if (!onProject) return 'Not on this project — link them in People (same email, project ticked) or name them on the project team.';
+  if (!folderOpen(rules, v, Number(file.projectId), file.folderPath)) return 'The folder is restricted — open it to them under the folder’s 🔒 settings.';
+  if (!fileAccessOk(v, file.access ?? null)) return v.tier === 'client' ? 'The file isn’t ticked Client.' : 'The file isn’t ticked External.';
+  return null;
+}

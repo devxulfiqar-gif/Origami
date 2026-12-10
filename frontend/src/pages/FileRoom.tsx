@@ -19,6 +19,7 @@ import {
 } from '../data/fileRoom';
 import { MARKUP_LEADS } from '../data/markup';
 import { BuildSetTagBanner, FileAccessChip, FileAccessPicker } from '../components/FileAccessTag';
+import { WhoCanSee } from '../components/WhoCanSee';
 import { DrawingSetsAdmin } from '../components/DrawingSetsAdmin';
 import { Skeleton } from '../components/Skeleton';
 import { AkSeg } from '../components/ActionKit';
@@ -856,6 +857,7 @@ export function FileRoom() {
                     {canPick && <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 6 }}>Several files? Tick them in the list, then “Who it’s for…”.</div>}
                   </div>
                 )}
+                {authUser?.tier === 'internal' && !authUser?.viewedBy && <WhoCanSee fileId={selected.id} />}
               </div>
               <div onClick={() => setSelectedFileId(null)}
                    style={{ width: 30, height: 30, borderRadius: 8, border: '1px solid rgba(var(--rgb-shade), 0.08)', display: 'grid', placeItems: 'center', cursor: 'pointer', color: 'var(--muted)', flexShrink: 0 }}>×</div>
