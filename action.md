@@ -416,3 +416,4 @@ Plan: My Mail drafts, templates, open tracking and email on contacts; sub line-i
 | R116 | Dec 10 UI Phase 1f (2) — list filters kept in the URL (useUrlState) on 10 list pages; embedded project copies stay local | — | ✅ built |
 | R117 | Dec 10 UI Phase 2a — + New menu in the top bar and create actions in Ctrl K search (?new=1 opens each page's own form) | — | ✅ built |
 | R118 | Dec 10 UI Phase 2b — My Work inbox (/my-work): Approve / Answer / Do / Review + Waiting on others; Approvals loader shared | — | ✅ built |
+| R119 | Dec 10 fix — stale page files after a deploy: lazy pages reload once (60s guard); error card offers Reload for chunk-load errors | — | ✅ built |

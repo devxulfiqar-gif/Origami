@@ -1,4 +1,5 @@
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { isChunkError, reloadOnce } from './components/chunkError';
 import type { ReactNode } from 'react';
 import { AppShell } from './components/AppShell';
 import { isSiteSuper } from './data/siteSuper';
@@ -13,7 +14,11 @@ import { BusyWhileMounted, PageSkeleton, TopProgress } from './components/Skelet
  * the app shell and the page you land on load first, the rest when needed.
  */
 function page<T extends Record<string, unknown>>(load: () => Promise<T>, name: keyof T & string) {
-  return lazy(() => load().then((m) => ({ default: m[name] as unknown as ComponentType<any> })));
+  // A page file missing after a deploy: reload once to pick up the new build.
+  return lazy(() => load().then((m) => ({ default: m[name] as unknown as ComponentType<any> }), (err) => {
+    if (isChunkError(err) && reloadOnce()) return new Promise<never>(() => {});
+    throw err;
+  }));
 }
 const Approvals = page(() => import('./pages/Approvals'), 'Approvals');
 const MyWork = page(() => import('./pages/MyWork'), 'MyWork');
