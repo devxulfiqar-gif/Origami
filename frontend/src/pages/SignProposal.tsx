@@ -5,6 +5,12 @@ import { SignaturePad } from '../components/SignaturePad';
 import { Skeleton } from '../components/Skeleton';
 
 const BG = 'var(--font-display)';
+const money = (v: string) => {
+  const t = (v || '').trim();
+  if (!t) return '';
+  const n = Number(t.replace(/[$,\s]/g, ''));
+  return Number.isFinite(n) && n > 0 ? n.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: n % 1 ? 2 : 0 }) : t;
+};
 
 /**
  * The prospect's own page for reviewing and signing a proposal -- reached
@@ -83,6 +89,8 @@ export function SignProposal() {
       <div style={{ background: 'var(--surface)', border: '1px solid rgba(var(--rgb-shade), 0.06)', borderRadius: 'var(--r-14)', padding: 18, marginBottom: 16 }}>
         <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>{doc.dealName}</div>
         <div style={{ fontFamily: BG, fontWeight: 700, fontSize: 21, color: 'var(--ink)', marginTop: 4, marginBottom: 4 }}>{doc.subject}</div>
+        {/* Dec 10: the amount was fetched but never shown. */}
+        {money(doc.amount) && <div style={{ fontSize: 15, color: 'var(--ink)', marginBottom: 6 }}>Proposed amount: <b>{money(doc.amount)}</b></div>}
         <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 14 }}>Scroll through the document below — the signing section is at the end.</div>
         <iframe
           title={doc.subject}

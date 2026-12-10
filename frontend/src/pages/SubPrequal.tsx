@@ -8,7 +8,12 @@ import { RfpPackages } from '../components/RfpPackages';
 type Row = Awaited<ReturnType<typeof api.prequal.list>>[number];
 const field = { padding: '8px 10px', borderRadius: 9, border: '1px solid rgba(var(--rgb-shade), 0.15)', font: 'inherit', fontSize: 13, background: 'var(--surface)' } as const;
 const pill = (on: boolean) => ({ padding: '7px 14px', borderRadius: 999, border: 0, font: 'inherit', fontSize: 12.5, fontWeight: 700, cursor: 'pointer', background: on ? 'var(--forest)' : 'var(--mist)', color: on ? '#fff' : 'var(--forest)' }) as const;
-const TONE: Record<string, [string, string]> = { approved: ['var(--mint)', 'var(--forest)'], pending: ['var(--amber-light)', '#93520F'], rejected: ['#F7E4DB', '#8E2E0A'], none: ['var(--mist)', 'var(--muted)'] };
+// Dec 10: fixed colours. In the New look --mint is yellow, so Prequalified and Waiting looked the same.
+const TONE: Record<string, [string, string]> = { approved: ['#D9EBDC', '#1E6B36'], pending: ['#FBE7A8', '#7A4A0C'], rejected: ['#F7E4DB', '#8E2E0A'], expired: ['#F7E4DB', '#8E2E0A'], none: ['var(--mist)', 'var(--muted)'] };
+const today = () => new Date().toISOString().slice(0, 10);
+/** An approved sub whose licence or insurance has run out can't bid: say which. */
+const lapsed = (r: { licenseExpiry?: string; insuranceExpiry?: string }) =>
+  r.licenseExpiry && r.licenseExpiry < today() ? 'Licence expired' : r.insuranceExpiry && r.insuranceExpiry < today() ? 'Insurance expired' : '';
 
 /**
  * GC & Sub Prequalify (Nov 13 sync): each contractor's prequal form, the
@@ -55,14 +60,15 @@ function PrequalList() {
       <div style={{ display: 'grid', gridTemplateColumns: open ? 'minmax(0, 1fr) minmax(0, 1.1fr)' : '1fr', gap: 14, alignItems: 'start' }}>
         <div style={{ background: 'var(--surface)', borderRadius: 16, padding: 8, display: 'grid', gap: 2 }}>
           {rows === null ? <div style={{ padding: 12, color: 'var(--muted)' }}>Loading…</div> : !shown.length ? <div style={{ padding: 12, color: 'var(--muted)' }}>No companies here.</div> : shown.map((r) => {
-            const tone = TONE[r.prequalStatus || 'none'];
+            const gone = r.prequalStatus === 'approved' ? lapsed(r) : '';
+            const tone = TONE[gone ? 'expired' : r.prequalStatus || 'none'];
             return (
               <button key={r.id} type="button" onClick={() => setOpen(r)} style={{ display: 'flex', alignItems: 'center', gap: 10, textAlign: 'left', padding: '10px 12px', borderRadius: 12, border: 0, background: open?.id === r.id ? 'var(--mist)' : 'transparent', font: 'inherit', cursor: 'pointer' }}>
                 <span style={{ flex: 1, minWidth: 0 }}>
                   <b style={{ fontSize: 13.5, color: 'var(--ink)' }}>{r.companyName}</b>
                   <span style={{ display: 'block', fontSize: 12, color: r.canBid ? 'var(--muted)' : '#8E2E0A' }}>{r.canBid ? `Licence to ${r.licenseExpiry} · insurance to ${r.insuranceExpiry}` : r.reason}</span>
                 </span>
-                <span style={{ fontSize: 11.5, fontWeight: 700, padding: '3px 9px', borderRadius: 999, background: tone[0], color: tone[1], whiteSpace: 'nowrap' }}>{r.prequalStatus ? PREQUAL_LABEL[r.prequalStatus] : 'Not started'}</span>
+                <span style={{ fontSize: 11.5, fontWeight: 700, padding: '3px 9px', borderRadius: 999, background: tone[0], color: tone[1], whiteSpace: 'nowrap' }}>{gone || (r.prequalStatus ? PREQUAL_LABEL[r.prequalStatus] : 'Not started')}</span>
               </button>
             );
           })}
