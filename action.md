@@ -424,3 +424,4 @@ Plan: My Mail drafts, templates, open tracking and email on contacts; sub line-i
 | R124 | Dec 10 (user decisions) — planned placeholder pages admin-only in the menu (nav planned flag); CRM Active Deals = isOpenDeal, shared with the dashboard; SMS credit stays warn-only | — | ✅ built |
 | R125 | Dec 10 contracts — new merge fields: contract.amount_words (moneyInWords), contract.start, contract.completion, owner.phone, project.county, project.type, company.phone, company.email | — | ✅ built |
 | R126 | Dec 10 contracts — General Renovation contract (Template-MASTER_CONTRACT_5.23.docx) converted to a GC template, seeded once (settings flag), spec checks fields/no source codes | — | ✅ built |
+| R127 | Dec 10 contracts — fill-in form for unfilled merge fields (ContractFieldFill): labelled inputs, date picker, source links (project / CRM lead / Branding), Fill fields again; get() returns leadId; Settings ?tab=branding | — | ✅ built |

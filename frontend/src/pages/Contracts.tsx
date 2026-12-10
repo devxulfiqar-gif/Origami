@@ -7,6 +7,7 @@ import { api } from '../api';
 import { useApp } from '../AppContext';
 import { RichTextEditor } from '../components/RichTextEditor';
 import { ContractSigner } from '../components/ContractSigner';
+import { ContractFieldFill, fillFields } from '../components/ContractFieldFill';
 import {
   ATTACH_KINDS, CONTRACT_TYPES, STATUS_LABEL, STATUS_TONE, sanitizeHtml, typeLabel, waitingOn,
   type Contract, type ContractAttachment, type ContractParty, type ContractTemplate, type ContractType, type DrawRow } from '../data/contracts';
@@ -184,6 +185,9 @@ function ContractDrawer({ id, onClose, onChanged }: { id: string; onClose: () =>
   const load = () => api.contracts.get(id).then((r) => { setC(r); setDraft({ title: r.title, amount: r.amount || '', html: r.html || '', parties: r.parties, attachments: r.attachments || [], drawSchedule: r.drawSchedule || [] }); }).catch((e: Error) => toast('⚠ ' + e.message));
   useEffect(() => { void load(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (c?.projectId) api.contracts.files(c.projectId).then(setFiles).catch(() => setFiles([])); }, [c?.projectId]);
+  // Dec 10: plain names for the fields still to fill ("Approximate completion date", not {{contract.completion}}).
+  const [labels, setLabels] = useState<Record<string, string>>({});
+  useEffect(() => { api.contracts.types().then((t) => setLabels(Object.fromEntries(t?.mergeFields || []))).catch(() => undefined); }, []);
   const isDraft = c?.status === 'draft';
   const dirty = useMemo(() => !!c && !!draft && (draft.title !== c.title || draft.amount !== (c.amount || '') || draft.html !== (c.html || '') || JSON.stringify(draft.parties) !== JSON.stringify(c.parties) || JSON.stringify(draft.attachments) !== JSON.stringify(c.attachments || []) || JSON.stringify(draft.drawSchedule) !== JSON.stringify(c.drawSchedule || [])), [c, draft]);
   // Dec 10: closing the drawer or the tab used to throw away unsaved wording.
@@ -286,10 +290,9 @@ function ContractDrawer({ id, onClose, onChanged }: { id: string; onClose: () =>
           {isDraft && <label style={{ marginLeft: 'auto', fontSize: 12, color: 'var(--body)', display: 'flex', gap: 6, alignItems: 'center' }}>Amount <input value={draft.amount} onChange={(e) => setDraft({ ...draft, amount: e.target.value })} style={{ ...input, width: 140, padding: '5px 8px' }} /></label>}
         </div>
         {isDraft && (c.unfilled || []).length > 0 && (
-          <div role="alert" style={{ padding: '9px 12px', borderRadius: 9, background: '#FFF6E5', border: '1px solid #F1D29A', fontSize: 12.5, color: '#7A4A0B', display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-            <span style={{ flex: 1 }}>Still to fill in: {(c.unfilled || []).map((x) => `{{${x}}}`).join(', ')} — type the text in, or fix the project / people and</span>
-            <button type="button" style={btn()} onClick={() => void save(true)}>fill fields again</button>
-          </div>
+          <ContractFieldFill fields={c.unfilled || []} labels={labels} projectId={c.projectId} leadId={c.leadId} busy={!!busy}
+            onFill={(values) => { const html = fillFields(draft.html, values); setDraft({ ...draft, html }); void run('save', () => api.contracts.update(c.id, { ...draft, html }), 'Filled in'); }}
+            onRefill={() => void save(true)} />
         )}
         {isDraft
           ? <RichTextEditor value={draft.html} onChange={(html) => setDraft((d) => (d ? { ...d, html } : d))} minHeight={420} />

@@ -87,7 +87,7 @@ export function Settings() {
   const tabParam = params.get('tab');
   // (It used to open on a "lead-scoring" section that no longer exists, so the page started blank.)
   const [active, setActive] = useState(
-    tabParam === 'google' || tabParam === 'my-calendar' || tabParam === 'cost-codes' || tabParam === 'audit-log' || tabParam === 'priorities' || tabParam === 'tags' || tabParam === 'contract-templates' ? tabParam : 'notifications',
+    tabParam === 'google' || tabParam === 'my-calendar' || tabParam === 'cost-codes' || tabParam === 'audit-log' || tabParam === 'priorities' || tabParam === 'tags' || tabParam === 'contract-templates' || tabParam === 'branding' ? tabParam : 'notifications',
   );
   const [theme] = useTheme();
   if (theme === 'coterie') {

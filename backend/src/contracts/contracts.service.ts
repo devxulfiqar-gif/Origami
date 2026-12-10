@@ -134,7 +134,7 @@ export class ContractsService implements OnApplicationBootstrap {
     const project = row.projectId ? await this.projects.findOneBy({ id: row.projectId }) : null;
     // California rules (Nov 13): the draw schedule checked against the price, and the contract as the owner will see it.
     const draws = (row.drawSchedule || []).length ? checkDraws(row.drawSchedule || [], parsePrice(row.amount)) : null;
-    return { ...row, projectName: project?.name || null, initialsNeeded: countInitials(row.html), unfilled: unfilledFields(row.html), draws, rendered: fillLive(row.html, row) };
+    return { ...row, projectName: project?.name || null, leadId: project?.leadId || null, initialsNeeded: countInitials(row.html), unfilled: unfilledFields(row.html), draws, rendered: fillLive(row.html, row) };
   }
 
   /** The merge data for a contract: project, owner, other party, change order, subcontract and our own details. */
