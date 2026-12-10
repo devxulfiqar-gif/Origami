@@ -111,6 +111,8 @@ export function PhaseTaskPanel({
     try {
       if (auto.dirty) await auto.saveNow();
       const res = await api.projectTasks.update(draft.id, { close: true } as any);
+      // Dec 10: drop the old form state so closing the panel can't save it back and reopen the task.
+      auto.discard();
       onSaved(res); toast('Task completed and archived'); onClose();
     } catch (e: any) { toast('⚠ ' + (e.message || 'Not closed')); }
   };
