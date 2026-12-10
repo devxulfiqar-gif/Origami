@@ -217,6 +217,12 @@ describe('markupsBrief (Nov 10: several markups → one RFI or task)', () => {
   it('one markup with text uses that text as the subject', () => {
     expect(markupsBrief([mk('m1', 2, 'text', { text: 'Verify beam\nmore' })], { id: 'f', name: 'S.pdf' }, '').subject).toBe('Verify beam');
   });
+  it('Dec 10: the RFI question has each markup’s words and no links', () => {
+    const b = markupsBrief([mk('m2', 3, 'cloud', { text: 'Check header size' }), mk('m1', 1, 'pen', { note: 'Toilet' })], { id: 'f1', name: 'A-Set.pdf' }, 'https://x.test');
+    expect(b.rfiQuestion).toBe('1. Toilet (p. 1)\n2. Check header size (p. 3)');
+    expect(b.rfiQuestion).not.toMatch(/https?:/);
+    expect(markupsBrief([mk('m1', 2, 'cloud', { note: 'Only a note' })], { id: 'f', name: 'S.pdf' }, '').rfiQuestion).toBe('Only a note');
+  });
 });
 
 describe('simplifyStroke (faster drawing, Nov 12)', () => {

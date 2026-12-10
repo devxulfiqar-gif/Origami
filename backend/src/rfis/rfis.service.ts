@@ -14,10 +14,10 @@ import { emailShell, loadEmailBrand } from '../email/shell';
 import { RFI_DISCIPLINES, rfiDocumentHtml, rfiEmailBody } from './rfi.document';
 import { canSeeRfi, isMine, isRfiApprover, privacyState } from './rfi-privacy';
 import { logCounts, rfiLogHtml } from './rfi-log';
-import { FileRoomFileEntity, PdfMarkupEntity, PersonEntity } from '../database/entities';
+import { FileRoomFileEntity, MarkupSymbolEntity, PdfMarkupEntity, PersonEntity } from '../database/entities';
 import { appendReport, type ReportItem, type ReportPhoto } from './rfi-drawings';
 import { calloutLabel, kindName, numberCallouts, rfiDraftLayer } from './rfi-markups';
-import { layerKey } from '../file-room/markups';
+import { isPdfName, isPhotoName, layerKey, photoToPdf } from '../file-room/markups';
 
 export const RFI_MODULE = 'rfis';
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -75,6 +75,7 @@ export class RfisService {
     @Optional() @InjectRepository(PersonEntity) private readonly people?: Repository<PersonEntity>,
     @Optional() @InjectRepository(PdfMarkupEntity) private readonly markups?: Repository<PdfMarkupEntity>,
     @Optional() @InjectRepository(FileRoomFileEntity) private readonly files?: Repository<FileRoomFileEntity>,
+    @Optional() @InjectRepository(MarkupSymbolEntity) private readonly symbols?: Repository<MarkupSymbolEntity>,
   ) {}
 
   /**
@@ -102,7 +103,13 @@ export class RfisService {
         if (!fileOf.has(m.fileId)) fileOf.set(m.fileId, await this.files.findOneBy({ id: m.fileId }));
         const f = fileOf.get(m.fileId);
         if (!bytesOf.has(m.fileId)) {
-          bytesOf.set(m.fileId, f?.driveId && /pdf$/i.test(`${f.ext || ''} ${f.mimeType || ''}`) && Number(f.size || 0) < 60e6 ? await this.google.driveFileBuffer(f.driveId).catch(() => null) : null);
+          // Dec 10: PDFs by name or type (some are stored as octet-stream), and marked-up photos turned into a page first.
+          const pdf = !!f && (isPdfName(f) || /pdf$/i.test(`${f.ext || ''}`));
+          const photo = !!f && !pdf && isPhotoName(f);
+          let raw: Uint8Array | null = f?.driveId && (pdf || photo) && Number(f.size || 0) < 60e6 ? await this.google.driveFileBuffer(f.driveId).catch(() => null) : null;
+          if (raw && photo) raw = await photoToPdf(raw, f!.name).catch(() => null);
+          if (!raw && f) this.log.warn(`${r.number}: ${f.name} couldn’t be added to the report (${pdf || photo ? 'download failed' : 'not a PDF or photo'})`);
+          bytesOf.set(m.fileId, raw);
         }
         const bytes = bytesOf.get(m.fileId);
         if (!bytes) continue;
@@ -126,7 +133,9 @@ export class RfisService {
           if (bytes) photos.push({ bytes, mimeType: a.mimeType || '', caption: `${a.name} — ${n.by}, ${String(n.at).slice(0, 10)}${n.text ? ` — ${n.text}` : ''}` });
         }
       }
-      return Buffer.from(await appendReport(form, { number: r.number, question: r.question, items, photos }));
+      // Dec 10: symbols from the library drawn as themselves, not grey boxes.
+      const symbols = Object.fromEntries(((await this.symbols?.find().catch(() => [])) || []).map((x) => [x.id, { name: x.name, image: x.image }]));
+      return Buffer.from(await appendReport(form, { number: r.number, question: r.question, items, photos, flatten: { symbols } }));
     } catch (e) {
       this.log.warn(`${r.number} drawings not added to the PDF: ${(e as Error).message}`);
       return form;

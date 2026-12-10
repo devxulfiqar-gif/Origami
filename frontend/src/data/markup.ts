@@ -231,7 +231,13 @@ export function markupsBrief(
   const subject = (sorted.length === 1 ? first : null) || `${sorted.length} markup${sorted.length === 1 ? '' : 's'} on ${file.name}${pages.length === 1 ? `, ${pageName(pages[0])}` : ''}`;
   const lines = sorted.map((m, i) => `${i + 1}. ${what(m)} (${pageName(m.page)}): ${origin}/planroom?file=${encodeURIComponent(file.id)}&markup=${encodeURIComponent(m.id)}`);
   const question = sorted.map((m) => m.data.text).filter(Boolean).join('\n\n');
+  // Dec 10 (RFI reports): what an RFI asks -- each markup's words, no links (the RFI keeps its drawings to open them).
+  const said = (m: Pick<Markup, 'data'>) => [m.data.note, (m.data.text || '').trim()].filter(Boolean).join(' — ');
+  const rfiQuestion = sorted.length === 1
+    ? said(sorted[0])
+    : sorted.map((m, i) => `${i + 1}. ${said(m) || KIND_LABEL[m.kind]} (${pageName(m.page)})`).join('\n');
   return {
+    rfiQuestion,
     subject: subject.slice(0, 120),
     body: `From ${sorted.length === 1 ? 'a markup' : `${sorted.length} markups`} on ${file.name}:\n${lines.join('\n')}`,
     question,

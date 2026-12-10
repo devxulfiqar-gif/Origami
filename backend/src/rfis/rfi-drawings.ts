@@ -1,4 +1,4 @@
-import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import { PDFDocument, StandardFonts, degrees, rgb, type PDFEmbeddedPage } from 'pdf-lib';
 import { flattenPdf, toPage, type MarkupData } from '../file-room/markups';
 
 /**
@@ -63,15 +63,49 @@ export interface ReportItem {
   cacheKey?: string;
 }
 export interface ReportPhoto { bytes: Uint8Array; mimeType: string; caption: string }
-export interface TocRow { n: number; kind: string; label: string; sheet: string; origin: string; status: string; pdfPage: number }
+/** Options for drawing the markups in (symbols from the library, so they aren't grey boxes). */
+export type FlattenOpts = Parameters<typeof flattenPdf>[2];
+
+/** Dec 10: links out of a question (several markups put one per line) -- they're noise on a printed page. */
+export const withoutLinks = (s: unknown) => String(s ?? '').replace(/[ \t]*[:–—-]?[ \t]*https?:\/\/\S+/g, '').replace(/\n{2,}/g, '\n').trim();
+
+/**
+ * Dec 10: where a point of the cropped drawing lands once it's placed on the
+ * report page -- scaled by k, turned for a sheet saved rotated (/Rotate 90,
+ * 180, 270), with the drawing's displayed box starting at (left, bottom).
+ * `u`, `v`: the point inside the crop, unrotated PDF units from its bottom-left.
+ */
+export function placeOnPage(u: number, v: number, crop: { width: number; height: number }, k: number, rotation: number, left: number, bottom: number): [number, number] {
+  const r = ((rotation % 360) + 360) % 360;
+  const bw = crop.width * k, bh = crop.height * k;
+  const x = u * k, y = v * k;
+  if (r === 90) return [left + y, bottom + bw - x];
+  if (r === 180) return [left + bw - x, bottom + bh - y];
+  if (r === 270) return [left + bh - y, bottom + x];
+  return [left + x, bottom + y];
+}
+/** The anchor and turn pdf-lib's drawPage needs for the same placement. */
+export function drawPagePlacement(crop: { width: number; height: number }, k: number, rotation: number, left: number, bottom: number): { x: number; y: number; rotate: number } {
+  const r = ((rotation % 360) + 360) % 360;
+  const bw = crop.width * k, bh = crop.height * k;
+  if (r === 90) return { x: left, y: bottom + bw, rotate: -90 };
+  if (r === 180) return { x: left + bw, y: bottom + bh, rotate: 180 };
+  if (r === 270) return { x: left + bh, y: bottom, rotate: 90 };
+  return { x: left, y: bottom, rotate: 0 };
+}
+export interface TocRow { n: number; kind: string; label: string; sheet: string; origin: string; status: string; pdfPage: number | null }
 
 export const TOC_ROWS_PER_PAGE = 26;
 export const tocPageCount = (items: number) => (items ? Math.ceil(items / TOC_ROWS_PER_PAGE) : 0);
 
-/** The table of contents: each item's page in the finished PDF. */
-export function tocRows(items: Omit<TocRow, 'pdfPage'>[], formPages: number): TocRow[] {
-  const first = formPages + tocPageCount(items.length) + 1;
-  return items.map((it, i) => ({ n: it.n, kind: it.kind, label: it.label, sheet: it.sheet, origin: it.origin, status: it.status, pdfPage: first + i }));
+/**
+ * The table of contents: each item's page in the finished PDF. Dec 10: an
+ * item whose drawing couldn't be drawn (`drawn` false) has no page, and the
+ * pages after it don't shift.
+ */
+export function tocRows(items: (Omit<TocRow, 'pdfPage'> & { drawn?: boolean })[], formPages: number): TocRow[] {
+  let next = formPages + tocPageCount(items.length) + 1;
+  return items.map((it) => ({ n: it.n, kind: it.kind, label: it.label, sheet: it.sheet, origin: it.origin, status: it.drawn === false ? `${it.status} (drawing couldn’t be read)` : it.status, pdfPage: it.drawn === false ? null : next++ }));
 }
 
 /** Only characters the standard PDF fonts can draw. */
@@ -98,7 +132,7 @@ function wrap(font: any, text: string, size: number, max: number, lines: number)
   return out;
 }
 
-export async function appendReport(main: Uint8Array, rep: { number: string; question?: string | null; items: ReportItem[]; photos?: ReportPhoto[] }): Promise<Uint8Array> {
+export async function appendReport(main: Uint8Array, rep: { number: string; question?: string | null; items: ReportItem[]; photos?: ReportPhoto[]; flatten?: FlattenOpts }): Promise<Uint8Array> {
   const items = rep.items; const photos = rep.photos || [];
   if (!items.length && !photos.length) return main;
   const out = await PDFDocument.load(main, { ignoreEncryption: true });
@@ -106,8 +140,31 @@ export async function appendReport(main: Uint8Array, rep: { number: string; ques
   const reg = await out.embedFont(StandardFonts.Helvetica);
   const ink = rgb(0.04, 0.1, 0.07), muted = rgb(0.36, 0.42, 0.4), forest = rgb(0.09, 0.2, 0.15);
 
+  // 0. Dec 10: each item's drawing is prepared first, so the contents know which ones have a page.
+  const flattened = new Map<string, PDFDocument | null>();
+  const ready: ({ emb: PDFEmbeddedPage; box: { x: number; y: number; width: number; height: number }; rot: number; pts: [number, number][] } | null)[] = [];
+  for (const it of items) {
+    try {
+      const key = it.cacheKey || `${it.n}`;
+      if (!flattened.has(key)) {
+        const marks = (it.context?.length ? it.context : [it.mark]).filter((m) => m.page === it.page);
+        flattened.set(key, await PDFDocument.load(await flattenPdf(it.bytes, marks, rep.flatten || {}), { ignoreEncryption: true }).catch(() => null));
+      }
+      const drawn = flattened.get(key);
+      if (!drawn || it.page < 1 || it.page > drawn.getPageCount()) { ready.push(null); continue; }
+      const src = drawn.getPage(it.page - 1);
+      const { width: w, height: h } = src.getSize();
+      const rot = src.getRotation().angle;
+      const box = cropAround([it.mark], w, h, rot);
+      const emb = await out.embedPage(src, { left: box.x, bottom: box.y, right: box.x + box.width, top: box.y + box.height });
+      // The markup's points, unrotated PDF units from the crop's bottom-left.
+      const pts = (it.mark.data?.points || []).map((pt) => { const q = toPage(pt, w, h, rot); return [q[0] - box.x, h - q[1] - box.y] as [number, number]; });
+      ready.push({ emb, box, rot, pts });
+    } catch { ready.push(null); }
+  }
+
   // 1. Table of contents.
-  const rows = tocRows(items, out.getPageCount());
+  const rows = tocRows(items.map((it, i) => ({ ...it, drawn: !!ready[i] })), out.getPageCount());
   const cols = [{ k: '#', w: 26 }, { k: 'Type', w: 64 }, { k: 'Named label', w: 132 }, { k: 'Plan location', w: 132 }, { k: 'Origin', w: 80 }, { k: 'Status', w: 70 }, { k: 'Page', w: 36 }];
   for (let p = 0; p < tocPageCount(rows.length); p++) {
     const page = out.addPage([612, 792]);
@@ -120,59 +177,50 @@ export async function appendReport(main: Uint8Array, rep: { number: string; ques
     for (const c of cols) { page.drawText(c.k.toUpperCase(), { x, y, size: 7.5, font: bold, color: forest }); x += c.w; }
     y -= 6; page.drawLine({ start: { x: 40, y }, end: { x: 572, y }, thickness: 1.2, color: forest }); y -= 15;
     for (const r of rows.slice(p * TOC_ROWS_PER_PAGE, (p + 1) * TOC_ROWS_PER_PAGE)) {
-      const vals = [String(r.n), r.kind, r.label || '—', r.sheet, r.origin || '—', r.status, String(r.pdfPage)];
+      const vals = [String(r.n), r.kind, r.label || '—', r.sheet, r.origin || '—', r.status, r.pdfPage == null ? '—' : String(r.pdfPage)];
       x = 40;
       vals.forEach((v, i) => { page.drawText(fit(i === 2 ? bold : reg, v, 9, cols[i].w - 6), { x, y, size: 9, font: i === 2 ? bold : reg, color: ink }); x += cols[i].w; });
       y -= 7; page.drawLine({ start: { x: 40, y }, end: { x: 572, y }, thickness: 0.4, color: rgb(0.86, 0.85, 0.82) }); y -= 15;
     }
   }
 
-  // 2. One page per item.
-  const flattened = new Map<string, PDFDocument>();
-  for (const it of items) {
-    try {
-      const key = it.cacheKey || `${it.n}`;
-      let drawn = flattened.get(key);
-      if (!drawn) {
-        const marks = (it.context?.length ? it.context : [it.mark]).filter((m) => m.page === it.page);
-        drawn = await PDFDocument.load(await flattenPdf(it.bytes, marks), { ignoreEncryption: true });
-        flattened.set(key, drawn);
-      }
-      if (it.page < 1 || it.page > drawn.getPageCount()) continue;
-      const [copy] = await out.copyPages(drawn, [it.page - 1]);
-      const { width: w, height: h } = copy.getSize();
-      const rot = copy.getRotation().angle;
-      const box = cropAround([it.mark], w, h, rot);
-      copy.setCropBox(box.x, box.y, box.width, box.height);
-      copy.setMediaBox(box.x, box.y, box.width, box.height);
-      const size = Math.max(8, Math.min(16, box.width / 55));
-      // The number on the drawing, next to the markup.
-      const pts = (it.mark.data?.points || []).map((pt) => toPage(pt, w, h, rot));
-      if (pts.length) {
-        const cx = Math.max(...pts.map((q) => q[0])), cy = h - Math.min(...pts.map((q) => q[1]));
-        const r = size * 1.1;
-        const bx = Math.min(box.x + box.width - r, cx + r * 0.6), by = Math.min(box.y + box.height - r * 3.2, cy + r * 0.6);
-        copy.drawCircle({ x: bx, y: by, size: r, color: forest, borderColor: rgb(1, 1, 1), borderWidth: 1.5 });
-        const t = String(it.n); const tw = bold.widthOfTextAtSize(t, size);
-        copy.drawText(t, { x: bx - tw / 2, y: by - size * 0.35, size, font: bold, color: rgb(1, 1, 1) });
-      }
-      // Top strip: item, type, label and sheet.
-      const head = `${it.n} · ${it.kind}${it.label ? ` · ${it.label}` : ''}`;
-      const sub = `${it.sheet} · ${it.origin || ''} · ${it.status}`;
-      copy.drawRectangle({ x: box.x, y: box.y + box.height - size * 3.3, width: box.width, height: size * 3.3, color: rgb(1, 1, 1), opacity: 0.93 });
-      copy.drawText(fit(bold, head, size, box.width - size * 1.4), { x: box.x + size * 0.7, y: box.y + box.height - size * 1.5, size, font: bold, color: ink });
-      copy.drawText(fit(reg, sub, size * 0.75, box.width - size * 1.4), { x: box.x + size * 0.7, y: box.y + box.height - size * 2.75, size: size * 0.75, font: reg, color: muted });
-      // Bottom strip: the question.
-      if (rep.question?.trim()) {
-        const qs = size * 0.8;
-        const lines = wrap(reg, `Question: ${rep.question}`, qs, box.width - size * 1.4, 3);
-        const hgt = qs * (lines.length * 1.35 + 1);
-        copy.drawRectangle({ x: box.x, y: box.y, width: box.width, height: hgt, color: rgb(1, 1, 1), opacity: 0.93 });
-        lines.forEach((ln, i) => copy.drawText(ln, { x: box.x + size * 0.7, y: box.y + hgt - qs * (1.3 + i * 1.35), size: qs, font: reg, color: ink }));
-      }
-      out.addPage(copy);
-    } catch { /* a sheet that can't be read is left out; the table still lists it */ }
-  }
+  // 2. One page per item (Dec 10): the cropped drawing on its own page, turned the right way up for
+  //    sheets saved rotated, with the heading above it and the item's note under it -- never over it.
+  const question = withoutLinks(rep.question);
+  items.forEach((it, i) => {
+    const r = ready[i];
+    if (!r) return;
+    const turned = r.rot % 180 !== 0;
+    const dispW = turned ? r.box.height : r.box.width, dispH = turned ? r.box.width : r.box.height;
+    const page = out.addPage(dispW > dispH ? [792, 612] : [612, 792]);
+    const { width: pw, height: ph } = page.getSize();
+    const m = 30;
+    // Heading.
+    page.drawText(fit(bold, `${rep.number} · ${it.n} · ${it.kind}${it.label ? ` · ${it.label}` : ''}`, 13, pw - m * 2), { x: m, y: ph - m - 6, size: 13, font: bold, color: ink });
+    page.drawText(fit(reg, `${it.sheet}${it.origin ? ` · ${it.origin}` : ''} · ${it.status}`, 9.5, pw - m * 2), { x: m, y: ph - m - 22, size: 9.5, font: reg, color: muted });
+    // Under the drawing: the item's own note or text, else the RFI's question (without links).
+    const own = pdfSafe(withoutLinks([it.mark.data?.note, it.mark.data?.text].filter(Boolean).join(' — ')));
+    const lines = wrap(reg, own ? `Note: ${own}` : question ? `Question: ${question}` : '', 10, pw - m * 2, 4);
+    const foot = lines.length ? lines.length * 13 + 10 : 0;
+    lines.forEach((ln, j) => page.drawText(ln, { x: m, y: m + foot - 12 - j * 13, size: 10, font: reg, color: ink }));
+    // The drawing, as large as fits between them.
+    const top = ph - m - 34, bottom = m + foot + 6;
+    const k = Math.min((pw - m * 2) / dispW, (top - bottom) / dispH);
+    const left = (pw - dispW * k) / 2, low = bottom + (top - bottom - dispH * k) / 2;
+    const at = drawPagePlacement(r.box, k, r.rot, left, low);
+    page.drawPage(r.emb, { x: at.x, y: at.y, xScale: k, yScale: k, rotate: degrees(at.rotate) });
+    page.drawRectangle({ x: left, y: low, width: dispW * k, height: dispH * k, borderColor: rgb(0.8, 0.79, 0.76), borderWidth: 0.6 });
+    // The item's number next to its markup.
+    if (r.pts.length) {
+      const placed = r.pts.map(([u, v]) => placeOnPage(u, v, r.box, k, r.rot, left, low));
+      const rad = 9;
+      const bx = Math.min(left + dispW * k - rad, Math.max(...placed.map((q) => q[0])) + rad * 0.6);
+      const by = Math.min(low + dispH * k - rad, Math.max(...placed.map((q) => q[1])) + rad * 0.6);
+      page.drawCircle({ x: bx, y: by, size: rad, color: forest, borderColor: rgb(1, 1, 1), borderWidth: 1.5 });
+      const t = String(it.n); const tw = bold.widthOfTextAtSize(t, 10);
+      page.drawText(t, { x: bx - tw / 2, y: by - 3.5, size: 10, font: bold, color: rgb(1, 1, 1) });
+    }
+  });
 
   // 3. Photos from the notes, two to a page.
   for (let i = 0; i < photos.length; i += 2) {
