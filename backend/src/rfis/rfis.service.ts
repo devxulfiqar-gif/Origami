@@ -569,8 +569,10 @@ export class RfisService {
     return r.attachments;
   }
 
-  async attachment(id: string, attId: string) {
-    const att = normalizeAttachments((await this.load(id)).attachments).find((a) => a.id === attId);
+  /** Dec 10: the same check as opening the RFI (role includes RFIs; a private draft only for those who may see it). */
+  async attachment(id: string, attId: string, actor?: Actor) {
+    if (actor) await this.need(actor, 'view');
+    const att = normalizeAttachments((await this.load(id, actor)).attachments).find((a) => a.id === attId);
     if (!att) throw new NotFoundException('Attachment not found');
     return att;
   }

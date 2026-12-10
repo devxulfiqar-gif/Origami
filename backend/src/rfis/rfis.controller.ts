@@ -186,8 +186,10 @@ export class RfisController {
   }
 
   @Get(':id/attachments/:attId/content')
-  async content(@Param('id') id: string, @Param('attId') attId: string, @Query('thumb') thumb: string, @Res() res: Response) {
-    const att = await this.rfis.attachment(id, attId);
+  async content(@Param('id') id: string, @Param('attId') attId: string, @Query('thumb') thumb: string, @Res() res: Response, @Claims() claims: SessionClaims | null) {
+    // Dec 10: opened as an <img>, so the session comes from the cookie; checked like opening the RFI.
+    if (!claims) throw new ForbiddenException('Sign in first.');
+    const att = await this.rfis.attachment(id, attId, { id: claims.sub, name: claims.name, roleKey: claims.roleKey });
     const file = await this.attachments.download(att, thumb === '1');
     const inline = AttachmentsService.inlineSafe(file.mimeType);
     res.setHeader('Content-Type', file.mimeType);

@@ -1,5 +1,5 @@
 import {
-  Body, Controller, Delete, Get, Headers, NotFoundException, Param, Post, Put, Query, Res, UploadedFiles, UseInterceptors,
+  Body, Controller, Delete, ForbiddenException, Get, Headers, NotFoundException, Param, Post, Put, Query, Res, UploadedFiles, UseInterceptors,
 } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
@@ -203,7 +203,11 @@ export class TasksController {
     @Param('attId') attId: string,
     @Query('thumb') thumb: string,
     @Res() res: Response,
+    @Claims() claims?: SessionClaims | null,
   ) {
+    // Dec 10: only for someone who may open the entry (it loads as an <img>, so the session is the cookie).
+    if (!claims) throw new ForbiddenException('Sign in first.');
+    if (!(await this.scoped([(await this.tasksService.findOne(id)) as any], claims)).some((t: any) => t.id === id && !t.contextOnly)) throw new NotFoundException(`Task ${id} not found`);
     const att = await this.tasksService.attachment(id, attId);
     const file = await this.attachments.download(att, thumb === '1');
     const inline = AttachmentsService.inlineSafe(file.mimeType);
