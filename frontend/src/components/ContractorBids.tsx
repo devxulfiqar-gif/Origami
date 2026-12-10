@@ -71,7 +71,7 @@ export function ContractorBids({ contractor, projects, subTrades, canManage, onC
     <div style={{ ...card, padding: '18px 20px', marginBottom: 18 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
         <div style={{ fontFamily: BG, fontSize: 15, fontWeight: 700, color: INK, flex: 1 }}>Estimates &amp; bids</div>
-        {canManage && !adding && <div onClick={() => setAdding({ ...EMPTY(), tradeId: myTrades.length === 1 ? myTrades[0].id : '' })} style={btn(true)}>+ Add estimate</div>}
+        {canManage && !adding && <button type="button" onClick={() => setAdding({ ...EMPTY(), tradeId: myTrades.length === 1 ? myTrades[0].id : '' })} style={btn(true)}>+ Add estimate</button>}
       </div>
       <div style={{ fontSize: 12, color: MUTED, marginBottom: 12 }}>Every project they priced and whether they got the job. Subs who keep bidding without an award are flagged so they can be considered first.</div>
 
@@ -111,8 +111,8 @@ export function ContractorBids({ contractor, projects, subTrades, canManage, onC
           </label>
           <label style={{ fontSize: 11.5, color: MUTED, gridColumn: '1 / -1' }}>Notes<input value={adding.notes} onChange={(e) => set({ notes: e.target.value })} placeholder="e.g. Came in 8% high; good on schedule" style={input} aria-label="Notes" /></label>
           <div style={{ gridColumn: '1 / -1', display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-            <div onClick={() => setAdding(null)} style={btn()}>Cancel</div>
-            <div onClick={busy ? undefined : add} style={btn(true, busy || !adding.projectId || (adding.projectId === OTHER && !adding.projectName.trim()))}>Save estimate</div>
+            <button type="button" onClick={() => setAdding(null)} style={btn()}>Cancel</button>
+            <button type="button" onClick={busy ? undefined : add} style={btn(true, busy || !adding.projectId || (adding.projectId === OTHER && !adding.projectName.trim()))}>Save estimate</button>
           </div>
         </div>
       )}

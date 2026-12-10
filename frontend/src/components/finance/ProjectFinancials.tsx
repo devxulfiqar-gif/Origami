@@ -79,7 +79,7 @@ export function ProjectFinancials({ projectId, category, initialView }: { projec
               <div style={{ color: MUTED, fontSize: 12.5 }}>{costSide ? 'This project only has costs — what you pay subcontractors, vendors and your own labor.' : "Its financials haven't been set up yet."}</div>
             </div>
             {guide}
-            {r.manage && <div onClick={() => setSetupOpen(true)} style={btn()} title="If a client pays you for this project">Set up client billing</div>}
+            {r.manage && <button type="button" onClick={() => setSetupOpen(true)} style={btn()} title="If a client pays you for this project">Set up client billing</button>}
           </div>
         )}
         {/* Nov 17: before the contract -- estimates side by side, and pre-construction fees billed from one. */}
@@ -106,10 +106,10 @@ export function ProjectFinancials({ projectId, category, initialView }: { projec
           {data.settings.contractLockedAt ? ' · Contract locked (invoiced)' : ''}
         </div>
         {guide}
-        <div onClick={() => setSettingsOpen(true)} style={btn()}>Settings</div>
-        {r.prepareInvoice && <div onClick={busy ? undefined : () => newInvoice(true)} style={btn(s.billableNow > 0, busy || s.billableNow <= 0)} title={s.billableNow > 0 ? '' : 'Nothing earned is waiting to be billed'}>
+        <button type="button" onClick={() => setSettingsOpen(true)} style={btn()}>Settings</button>
+        {r.prepareInvoice && <button type="button" onClick={busy ? undefined : () => newInvoice(true)} style={btn(s.billableNow > 0, busy || s.billableNow <= 0)} title={s.billableNow > 0 ? '' : 'Nothing earned is waiting to be billed'}>
           Bill ready work{s.billableNow > 0 ? ` · ${usd0(s.billableNow)}` : ''}
-        </div>}
+        </button>}
       </div>
 
       <SummaryCards s={s} />
@@ -232,7 +232,7 @@ function Sov({ data, filter, setFilter, onChanged, onItem, onProgress, onAddMile
       <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
         {([['all', 'All'], ['design', 'Design'], ['construction', 'Construction'], ['other', 'Other'], ['unphased', 'Unphased']] as [Filter, string][])
           .filter(([k]) => k === 'all' || present.has(k as any) || k === filter)
-          .map(([k, l]) => <div key={k} onClick={() => setFilter(k)} style={{ ...btn(filter === k), padding: '5px 12px', fontSize: 12 }}>{l}</div>)}
+          .map(([k, l]) => <button type="button" key={k} onClick={() => setFilter(k)} style={{ ...btn(filter === k), padding: '5px 12px', fontSize: 12 }}>{l}</button>)}
         <div style={{ flex: 1 }} />
         {hiddenCount > 0 && (
           <span onClick={() => setShowEmpty(!showEmpty)} title="Phases with no value and nothing billed -- e.g. from the programme template" style={{ fontSize: 12, color: ACCENT, cursor: 'pointer', fontWeight: 600 }}>
@@ -241,16 +241,16 @@ function Sov({ data, filter, setFilter, onChanged, onItem, onProgress, onAddMile
         )}
         <span onClick={() => setOpen(new Set(data.sov.groups.flatMap((g) => g.rows.map((r) => r.id))))} style={{ fontSize: 12, color: MUTED, cursor: 'pointer' }}>Expand all</span>
         <span onClick={() => setOpen(new Set())} style={{ fontSize: 12, color: MUTED, cursor: 'pointer' }}>Collapse</span>
-        {data.rights.manage && loose.length > 0 && <div onClick={() => setTaskValue({ id: loose[0].id, value: '' })} style={btn()} title="Give a board task outside the phases its own value">+ Task value</div>}
-        {data.rights.manage && <div onClick={() => setAdding({ name: '', value: '' })} style={btn()}>+ Milestone</div>}
+        {data.rights.manage && loose.length > 0 && <button type="button" onClick={() => setTaskValue({ id: loose[0].id, value: '' })} style={btn()} title="Give a board task outside the phases its own value">+ Task value</button>}
+        {data.rights.manage && <button type="button" onClick={() => setAdding({ name: '', value: '' })} style={btn()}>+ Milestone</button>}
       </div>
 
       {adding && (
         <div style={{ ...card, padding: '12px 14px', display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap', borderColor: ACCENT }}>
           <div style={{ flex: 1, minWidth: 220 }}><Label text="Milestone" /><input autoFocus value={adding.name} onChange={(e) => setAdding({ ...adding, name: e.target.value })} placeholder="e.g. Deposit, Permit set, Handover" style={input} /></div>
           <div style={{ width: 160 }}><Label text="Value (optional)" /><input type="number" min={0} value={adding.value} onChange={(e) => setAdding({ ...adding, value: e.target.value })} style={input} /></div>
-          <div onClick={() => { if (adding.name.trim()) { onAddMilestone(adding.name.trim(), adding.value === '' ? null : Number(adding.value)); setAdding(null); } }} style={btn(true)}>Add</div>
-          <div onClick={() => setAdding(null)} style={btn()}>Cancel</div>
+          <button type="button" onClick={() => { if (adding.name.trim()) { onAddMilestone(adding.name.trim(), adding.value === '' ? null : Number(adding.value)); setAdding(null); } }} style={btn(true)}>Add</button>
+          <button type="button" onClick={() => setAdding(null)} style={btn()}>Cancel</button>
           <div style={{ width: '100%', fontSize: 11.5, color: MUTED }}>Milestones added here are ordinary project phases (shown under Other), so the Phase Board and financials share one structure.</div>
         </div>
       )}
@@ -259,8 +259,8 @@ function Sov({ data, filter, setFilter, onChanged, onItem, onProgress, onAddMile
         <div style={{ ...card, padding: '12px 14px', display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap', borderColor: ACCENT }}>
           <div style={{ flex: 1, minWidth: 220 }}><Label text="Task (not in a phase)" /><select value={taskValue.id} onChange={(e) => setTaskValue({ ...taskValue, id: e.target.value })} style={input}>{loose.map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}</select></div>
           <div style={{ width: 160 }}><Label text="Value ($)" /><input type="number" min={0} autoFocus value={taskValue.value} onChange={(e) => setTaskValue({ ...taskValue, value: e.target.value })} style={input} /></div>
-          <div onClick={saveTaskValue} style={btn(true)}>Add</div>
-          <div onClick={() => setTaskValue(null)} style={btn()}>Cancel</div>
+          <button type="button" onClick={saveTaskValue} style={btn(true)}>Add</button>
+          <button type="button" onClick={() => setTaskValue(null)} style={btn()}>Cancel</button>
           <div style={{ width: '100%', fontSize: 11.5, color: MUTED }}>Tasks inside a milestone get their values from the milestone's row (expand it). This is for ad-hoc board tasks that sit outside the phases; they appear under Unphased work.</div>
         </div>
       )}
@@ -443,7 +443,7 @@ function SetupCard({ data, onDone }: { data: Overview; onDone: (o: Overview) => 
         (or bill the whole project as a lump sum), keep progress up to date, and invoice what's been earned.
       </div>
       <SettingsForm data={data} f={f} set={(k, v) => setF({ ...f, [k]: v })} />
-      <div style={{ marginTop: 16 }}><div onClick={busy ? undefined : save} style={btn(true, busy)}>{busy ? 'Saving…' : 'Set up financials'}</div></div>
+      <div style={{ marginTop: 16 }}><button type="button" onClick={busy ? undefined : save} style={btn(true, busy)}>{busy ? 'Saving…' : 'Set up financials'}</button></div>
     </div>
   );
 }
@@ -457,7 +457,7 @@ function SettingsDrawer({ data, onClose, onSaved }: { data: Overview; onClose: (
   };
   return (
     <Drawer title="Financial settings" subtitle={data.project.name} width={680} onClose={onClose}
-      footer={data.rights.manage ? <><div onClick={onClose} style={btn()}>Cancel</div><div onClick={save} style={btn(true)}>Save</div></> : undefined}>
+      footer={data.rights.manage ? <><button type="button" onClick={onClose} style={btn()}>Cancel</button><button type="button" onClick={save} style={btn(true)}>Save</button></> : undefined}>
       <SettingsForm data={data} f={f} set={(k, v) => setF({ ...f, [k]: v })} />
       <div style={{ fontSize: 11.5, color: MUTED, marginTop: 14, lineHeight: 1.6 }}>
         Changing retention or tax affects new invoices only -- issued invoices keep the rates they were issued with.
@@ -509,7 +509,7 @@ function ItemDrawer({ row, projectId, rights, onClose, onSaved, onOpenInvoice }:
 
   return (
     <Drawer title={row.name} subtitle={`${row.kind === 'phase' ? 'Milestone' : row.kind === 'task' ? 'Task' : 'Project'} · value ${row.value != null ? usd(row.value) : '—'} · earned ${usd(row.ev)} · invoiced ${usd(row.invoiced)}`} width={720} onClose={onClose}
-      footer={tab === 'details' && editable ? <><div onClick={onClose} style={btn()}>Cancel</div><div onClick={save} style={btn(true)}>Save</div></> : undefined}>
+      footer={tab === 'details' && editable ? <><button type="button" onClick={onClose} style={btn()}>Cancel</button><button type="button" onClick={save} style={btn(true)}>Save</button></> : undefined}>
       <div style={{ display: 'flex', gap: 4, borderBottom: '1px solid ' + LINE, marginBottom: 14 }}>
         {([['details', 'Details'], ['progress', 'Progress history'], ['invoices', `Invoices${lines ? ` (${lines.length})` : ''}`]] as const).map(([k, l]) => (
           <div key={k} onClick={() => setTab(k)} style={{ padding: '8px 12px', fontSize: 12.5, fontWeight: 700, cursor: 'pointer', color: tab === k ? ACCENT : MUTED, borderBottom: '2px solid ' + (tab === k ? ACCENT : 'transparent'), marginBottom: -1 }}>{l}</div>
@@ -601,13 +601,13 @@ function ProgressDrawer({ row, data, onClose, onSaved }: { row: Row; data: Overv
         <div style={{ display: 'grid', gap: 10 }}>
           <div><Label text="Progress % (cumulative)" /><input type="number" min={0} max={100} step={1} value={val} onChange={(e) => setVal(e.target.value)} style={input} /></div>
           {lowering && <div><Label text="Why is progress going down?" /><input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Required when reducing progress" style={input} /></div>}
-          <div><div onClick={report} style={btn(true)}>Update progress</div></div>
+          <div><button type="button" onClick={report} style={btn(true)}>Update progress</button></div>
         </div>
       )}
       {approval && data.rights.approveProgress && row.approvedProgress < row.reportedProgress && (
         <div style={{ ...card, padding: '12px 14px', marginTop: 16, borderColor: ACCENT }}>
           <div style={{ fontSize: 12.5, marginBottom: 8 }}>Approve the reported {pct(row.reportedProgress)} for billing?</div>
-          <div onClick={approve} style={btn(true)}>Approve {pct(row.reportedProgress)}</div>
+          <button type="button" onClick={approve} style={btn(true)}>Approve {pct(row.reportedProgress)}</button>
         </div>
       )}
     </Drawer>
@@ -624,8 +624,8 @@ function InvoiceList({ invoices, canManage, busy, billableNow, onOpen, onNew }: 
     <div style={{ display: 'grid', gap: 10 }}>
       {canManage && (
         <div style={{ display: 'flex', gap: 8 }}>
-          <div onClick={busy || billableNow <= 0 ? undefined : () => onNew(true)} style={btn(true, busy || billableNow <= 0)}>Progress invoice for ready work</div>
-          <div onClick={busy ? undefined : () => onNew(false)} style={btn(false, busy)}>Blank invoice</div>
+          <button type="button" onClick={busy || billableNow <= 0 ? undefined : () => onNew(true)} style={btn(true, busy || billableNow <= 0)}>Progress invoice for ready work</button>
+          <button type="button" onClick={busy ? undefined : () => onNew(false)} style={btn(false, busy)}>Blank invoice</button>
         </div>
       )}
       <div style={{ ...card, overflow: 'hidden' }}>

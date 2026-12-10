@@ -109,10 +109,10 @@ export function ShiftRoster({ employees, projects, assignments, settings, canMan
     <div>
       <Switch view={view} setView={setView} />
       <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
-        <div onClick={() => setWeekStart(addDays(weekStart, -7))} style={{ ...btn(), padding: '6px 11px' }}>‹</div>
+        <button type="button" onClick={() => setWeekStart(addDays(weekStart, -7))} style={{ ...btn(), padding: '6px 11px' }}>‹</button>
         <div style={{ fontFamily: BG, fontSize: 15, fontWeight: 700, color: INK, minWidth: 190, textAlign: 'center' }}>{fmtDate(from)} – {fmtDate(to)}</div>
-        <div onClick={() => setWeekStart(addDays(weekStart, 7))} style={{ ...btn(), padding: '6px 11px' }}>›</div>
-        <div onClick={() => setWeekStart(mondayOf(today))} style={{ ...btn(), padding: '6px 11px' }}>This week</div>
+        <button type="button" onClick={() => setWeekStart(addDays(weekStart, 7))} style={{ ...btn(), padding: '6px 11px' }}>›</button>
+        <button type="button" onClick={() => setWeekStart(mondayOf(today))} style={{ ...btn(), padding: '6px 11px' }}>This week</button>
         <select value={weeks} onChange={(e) => setWeeks(Number(e.target.value))} style={{ ...input, width: 'auto' }}>
           <option value={1}>1 week</option><option value={2}>2 weeks</option><option value={4}>4 weeks</option>
         </select>
@@ -123,7 +123,7 @@ export function ShiftRoster({ employees, projects, assignments, settings, canMan
         <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search…" style={{ ...input, width: 160 }} />
         <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 12.5, color: INK }}><input type="checkbox" checked={onlyRostered} onChange={(e) => setOnlyRostered(e.target.checked)} />Only rostered</label>
         <div style={{ flex: 1 }} />
-        {canManage && <div onClick={() => setAssigning(picked.size ? Array.from(picked) : [])} style={btn(true)}>{picked.size ? `Assign shift to ${picked.size}` : '+ Assign shift'}</div>}
+        {canManage && <button type="button" onClick={() => setAssigning(picked.size ? Array.from(picked) : [])} style={btn(true)}>{picked.size ? `Assign shift to ${picked.size}` : '+ Assign shift'}</button>}
       </div>
 
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10, fontSize: 11.5, color: MUTED }}>
@@ -185,7 +185,7 @@ function Switch({ view, setView }: { view: string; setView: (v: 'roster' | 'type
   return (
     <div style={{ display: 'flex', gap: 6, marginBottom: 14 }}>
       {([['roster', 'Roster'], ['types', 'Shift types']] as const).map(([k, l]) => (
-        <div key={k} onClick={() => setView(k)} style={{ ...btn(view === k), padding: '6px 13px', fontSize: 12 }}>{l}</div>
+        <button type="button" key={k} onClick={() => setView(k)} style={{ ...btn(view === k), padding: '6px 13px', fontSize: 12 }}>{l}</button>
       ))}
     </div>
   );
@@ -220,7 +220,7 @@ export function AssignShiftDrawer({ employees, templates, preselected, onClose, 
 
   return (
     <Drawer title="Assign shift" subtitle="Whatever shift these people were on ends the day before the new one starts." width={560} onClose={onClose}
-      footer={<><div onClick={onClose} style={btn()}>Cancel</div><div onClick={saving || !ids.length ? undefined : submit} style={btn(true, saving || !ids.length)}>{saving ? 'Saving…' : 'Assign'}</div></>}>
+      footer={<><button type="button" onClick={onClose} style={btn()}>Cancel</button><button type="button" onClick={saving || !ids.length ? undefined : submit} style={btn(true, saving || !ids.length)}>{saving ? 'Saving…' : 'Assign'}</button></>}>
       <Label text={`People (${ids.length})`} />
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
         {ids.map((id) => (
@@ -315,7 +315,7 @@ function ShiftTemplates({ canManage, currency }: { canManage: boolean; currency:
       {canManage && (
         <div style={{ display: 'flex', gap: 8, padding: '10px 14px', borderTop: '1px solid ' + LINE }}>
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Ramadan day shift" style={{ ...input, maxWidth: 260 }} />
-          <div onClick={() => name.trim() && run(() => api.shifts.createTemplate({ name: name.trim() }), 'Shift added').then(() => setName(''))} style={btn(true)}>+ Add shift</div>
+          <button type="button" onClick={() => name.trim() && run(() => api.shifts.createTemplate({ name: name.trim() }), 'Shift added').then(() => setName(''))} style={btn(true)}>+ Add shift</button>
         </div>
       )}
     </div>
@@ -350,7 +350,7 @@ export function EmployeeShiftPanel({ employee, employees, canManage, currency }:
     <div style={{ ...card, padding: '14px 16px' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
         <div style={{ fontFamily: BG, fontSize: 15, fontWeight: 700, color: INK, flex: 1 }}>Shift</div>
-        {canManage && <div onClick={() => setAssigning(true)} style={btn(true)}>{current || upcoming.length ? 'Change shift' : '+ Assign shift'}</div>}
+        {canManage && <button type="button" onClick={() => setAssigning(true)} style={btn(true)}>{current || upcoming.length ? 'Change shift' : '+ Assign shift'}</button>}
       </div>
       {rows === null ? <Skeleton label="Loading…" /> : !current && !upcoming.length ? (
         <div style={{ fontSize: 12.5, color: MUTED }}>Not on a shift roster.</div>

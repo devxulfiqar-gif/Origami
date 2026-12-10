@@ -73,7 +73,7 @@ export function Portal() {
             <div style={{ fontWeight: 700 }}>{ov?.vendor.name || currentUser?.name}</div>
             <div style={{ color: MUTED }}>{currentUser?.email}</div>
           </div>
-          <div onClick={() => { signOut(); navigate('/login', { replace: true }); }} style={btn()}>Sign out</div>
+          <button type="button" onClick={() => { signOut(); navigate('/login', { replace: true }); }} style={btn()}>Sign out</button>
         </div>
       </header>
       <main style={{ maxWidth: 1080, margin: '0 auto', padding: '22px 16px 60px' }}>
@@ -160,7 +160,7 @@ function Home({ ov }: { ov: Overview }) {
           <h1 style={{ fontFamily: BG, fontSize: 28, fontWeight: 700, margin: '4px 0 2px', textWrap: 'balance' as any }}>{first ? `Hello, ${first}.` : 'Your work with us'}</h1>
           <div style={{ fontSize: 13, color: MUTED }}>Your subcontracts, what you’ve invoiced, and where each payment stands.</div>
         </div>
-        {open.length > 0 && <div onClick={() => navigate('/portal/invoices/new')} style={btn(true)}>+ Send an invoice</div>}
+        {open.length > 0 && <button type="button" onClick={() => navigate('/portal/invoices/new')} style={btn(true)}>+ Send an invoice</button>}
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10, marginTop: 18 }}>
@@ -222,7 +222,7 @@ function SubcontractPage() {
           <div style={{ fontSize: 12, color: MUTED, fontWeight: 600 }}>{d.projectName}{d.dateIssued ? ` · issued ${fmtDate(d.dateIssued)}` : ''}</div>
           <h1 style={{ fontFamily: BG, fontSize: 26, fontWeight: 700, margin: '4px 0 0' }}>{d.number} · {d.title}</h1>
         </div>
-        {d.status === 'approved' ? <div onClick={() => navigate(`/portal/invoices/new?sc=${d.id}`)} style={btn(true)}>+ Invoice this subcontract</div> : <Badge tone="grey">Closed — no new invoices</Badge>}
+        {d.status === 'approved' ? <button type="button" onClick={() => navigate(`/portal/invoices/new?sc=${d.id}`)} style={btn(true)}>+ Invoice this subcontract</button> : <Badge tone="grey">Closed — no new invoices</Badge>}
       </div>
       {d.scope && <div style={{ ...card, padding: '12px 16px', marginTop: 14, fontSize: 13, lineHeight: 1.6, whiteSpace: 'pre-wrap' }}><Label text="Scope of work" />{d.scope}</div>}
 
@@ -318,7 +318,7 @@ function InvoicesPage() {
           <h1 style={{ fontFamily: BG, fontSize: 26, fontWeight: 700, margin: 0 }}>Invoices</h1>
           <div style={{ fontSize: 13, color: MUTED, marginTop: 2 }}>Everything you’ve sent us, and where each one stands.</div>
         </div>
-        <div onClick={() => navigate('/portal/invoices/new')} style={btn(true)}>+ Send an invoice</div>
+        <button type="button" onClick={() => navigate('/portal/invoices/new')} style={btn(true)}>+ Send an invoice</button>
       </div>
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', margin: '16px 0 10px' }}>
         {(['all', 'submitted', 'approved', 'paid', 'returned'] as const).map((k) => {
@@ -436,7 +436,7 @@ function InvoiceMoney({ inv, onRows }: { inv: Invoice; onRows?: (r: Invoice[]) =
                 {RELEASE_KINDS.map((k) => <option key={k.key} value={k.key}>{k.label}</option>)}
               </select>
               <input ref={ref} type="file" accept="application/pdf,image/*" style={{ display: 'none' }} onChange={(e) => upload(e.target.files?.[0])} />
-              <div onClick={() => !busy && ref.current?.click()} style={btn(true)}>{busy ? 'Uploading…' : 'Upload signed release'}</div>
+              <button type="button" onClick={() => !busy && ref.current?.click()} style={btn(true)}>{busy ? 'Uploading…' : 'Upload signed release'}</button>
             </div>
           )}
         </>
@@ -480,7 +480,7 @@ function RetentionHeld() {
               {(!r.paidDate || r.waitingUnconditional) && (
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', fontSize: 12, color: MUTED }}>
                   <span style={{ flex: 1 }}>{r.paidDate ? 'Please send the signed unconditional final release.' : 'When your work is complete, send the signed conditional final release to have the retention paid.'}</span>
-                  <div onClick={() => { if (busy) return; target.current = { id: r.commitmentId, kind }; ref.current?.click(); }} style={btn(false)}>{busy === r.commitmentId ? 'Uploading…' : r.paidDate ? 'Upload unconditional final' : 'Upload conditional final'}</div>
+                  <button type="button" onClick={() => { if (busy) return; target.current = { id: r.commitmentId, kind }; ref.current?.click(); }} style={btn(false)}>{busy === r.commitmentId ? 'Uploading…' : r.paidDate ? 'Upload unconditional final' : 'Upload conditional final'}</button>
                 </div>
               )}
             </div>
@@ -592,7 +592,7 @@ function NewInvoice({ ov, onSent }: { ov: Overview; onSent: () => void }) {
           <Label text="Your invoice (PDF or photo)" />
           <input ref={fileRef} type="file" multiple accept=".pdf,image/*,.xlsx,.xls,.doc,.docx" onChange={(e) => setFiles(Array.from(e.target.files || []))} style={{ display: 'none' }} />
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-            <div onClick={() => fileRef.current?.click()} style={btn()}>Choose file…</div>
+            <button type="button" onClick={() => fileRef.current?.click()} style={btn()}>Choose file…</button>
             <span style={{ fontSize: 12, color: files.length ? INK : MUTED }}>{files.length ? files.map((x) => x.name).join(', ') : 'Attach the invoice itself and any backup (lien waiver, photos).'}</span>
           </div>
         </div>
@@ -601,8 +601,8 @@ function NewInvoice({ ov, onSent }: { ov: Overview; onSent: () => void }) {
 
         {err && <div style={{ fontSize: 12.5, color: DANGER, fontWeight: 600 }}>{err}</div>}
         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-          <div onClick={() => navigate(-1)} style={btn()}>Cancel</div>
-          <div onClick={busy ? undefined : send} style={btn(true, busy || !total || !f.reference.trim())}>{busy ? 'Sending…' : `Send invoice${total ? ' · ' + usd(total) : ''}`}</div>
+          <button type="button" onClick={() => navigate(-1)} style={btn()}>Cancel</button>
+          <button type="button" onClick={busy ? undefined : send} style={btn(true, busy || !total || !f.reference.trim())}>{busy ? 'Sending…' : `Send invoice${total ? ' · ' + usd(total) : ''}`}</button>
         </div>
       </div>
     </div>

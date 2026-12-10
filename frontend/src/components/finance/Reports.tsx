@@ -121,8 +121,8 @@ export function FinanceReports({ rights, onProject }: { rights: Rights; onProjec
           <div style={{ fontFamily: BG, fontSize: 17, fontWeight: 700, flex: 1 }}>{REPORTS.find((r) => r[0] === key)?.[1]}</div>
           {key === 'ar-aging' && <><span style={{ fontSize: 12, color: MUTED }}>As of</span><input type="date" value={asOf} onChange={(e) => setAsOf(e.target.value)} style={{ ...input, width: 160 }} /></>}
           {key === 'cash-forecast' && <select value={months} onChange={(e) => setMonths(e.target.value)} style={{ ...input, width: 140 }}>{['3', '6', '12'].map((m) => <option key={m} value={m}>{m} months</option>)}</select>}
-          {key === 'ar-aging' && <div onClick={exportInvoices} style={btn()}>Export invoices</div>}
-          <div onClick={exportCsv} style={btn()}>Export CSV</div>
+          {key === 'ar-aging' && <button type="button" onClick={exportInvoices} style={btn()}>Export invoices</button>}
+          <button type="button" onClick={exportCsv} style={btn()}>Export CSV</button>
         </div>
         {!data && <Skeleton label="Loading…" />}
         {data && !data.error && key === 'ar-aging' && (

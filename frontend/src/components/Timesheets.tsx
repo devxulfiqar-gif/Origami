@@ -183,10 +183,10 @@ export function TimesheetEditor({ employeeId, weekStart, onWeek, projects, csiCo
     <div>
       {/* week bar */}
       <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
-        <div onClick={() => onWeek(addDays(data.weekStart, -7))} style={{ ...btn(), padding: '6px 11px' }}>‹</div>
+        <button type="button" onClick={() => onWeek(addDays(data.weekStart, -7))} style={{ ...btn(), padding: '6px 11px' }}>‹</button>
         <div style={{ fontFamily: BG, fontSize: 16, fontWeight: 700, color: INK, minWidth: 200, textAlign: 'center' }}>{fmtDate(dates[0])} – {fmtDate(dates[6])}</div>
-        <div onClick={() => onWeek(addDays(data.weekStart, 7))} style={{ ...btn(), padding: '6px 11px' }}>›</div>
-        {data.weekStart !== mondayOf(todayISO()) && <div onClick={() => onWeek(mondayOf(todayISO()))} style={{ ...btn(), padding: '6px 11px' }}>This week</div>}
+        <button type="button" onClick={() => onWeek(addDays(data.weekStart, 7))} style={{ ...btn(), padding: '6px 11px' }}>›</button>
+        {data.weekStart !== mondayOf(todayISO()) && <button type="button" onClick={() => onWeek(mondayOf(todayISO()))} style={{ ...btn(), padding: '6px 11px' }}>This week</button>}
         <StatusBadge status={sheet?.status} />
         <div style={{ flex: 1 }} />
         <span style={{ fontSize: 12.5, color: MUTED }}>Work <b style={{ color: INK }}>{workTotal} h</b>{leaveTotal ? <> · Leave <b style={{ color: INK }}>{leaveTotal} h</b></> : null}</span>
@@ -319,17 +319,17 @@ export function TimesheetEditor({ employeeId, weekStart, onWeek, projects, csiCo
             <Label text={`Note — ${dayLabel(nc.date)} ${dayNum(nc.date)} · ${lines[nc.i].kind === 'project' ? projectName(lines[nc.i].projectId) : KIND_STYLE[lines[nc.i].kind].label}`} />
             <div style={{ display: 'flex', gap: 8 }}>
               <input autoFocus disabled={!editable} value={lines[nc.i].days[nc.date]?.note || ''} onChange={(e) => setNote(nc.i, nc.date, e.target.value)} placeholder="e.g. Site visit with the client, left early for inspection" style={input} />
-              <div onClick={() => setNoteCell(null)} style={btn()}>Done</div>
+              <button type="button" onClick={() => setNoteCell(null)} style={btn()}>Done</button>
             </div>
           </div>
         )}
 
         {editable && (
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', padding: '10px 14px', borderTop: '1px solid ' + LINE }}>
-            <div onClick={() => addLine('project')} style={btn()}>+ Project work</div>
-            <div onClick={() => addLine('internal')} style={btn()}>+ Internal work</div>
-            <div onClick={() => addLine('leave')} style={btn()}>+ Leave</div>
-            <div onClick={copyLastWeek} style={{ ...btn(), color: MUTED }}>Copy last week's rows</div>
+            <button type="button" onClick={() => addLine('project')} style={btn()}>+ Project work</button>
+            <button type="button" onClick={() => addLine('internal')} style={btn()}>+ Internal work</button>
+            <button type="button" onClick={() => addLine('leave')} style={btn()}>+ Leave</button>
+            <button type="button" onClick={copyLastWeek} style={{ ...btn(), color: MUTED }}>Copy last week's rows</button>
           </div>
         )}
       </div>
@@ -346,9 +346,9 @@ export function TimesheetEditor({ employeeId, weekStart, onWeek, projects, csiCo
           <textarea disabled={!editable} value={notes} onChange={(e) => { setNotes(e.target.value); setDirty(true); }} rows={2} placeholder="Anything they should know about this week" style={{ ...input, resize: 'vertical' }} />
         </div>
         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-          {editable && <div onClick={busy || !dirty ? undefined : () => save()} style={btn(false, busy || !dirty)}>{dirty ? 'Save draft' : 'Saved'}</div>}
-          {editable && sheet?.id && !dirty && !lines.length && <div onClick={() => act(() => api.timesheets.remove(sheet.id), 'Deleted')} style={{ ...btn(), color: DANGER }}>Delete</div>}
-          {editable && <div onClick={busy ? undefined : submit} style={btn(true, busy || !(workTotal + leaveTotal))}>Submit for approval</div>}
+          {editable && <button type="button" onClick={busy || !dirty ? undefined : () => save()} style={btn(false, busy || !dirty)}>{dirty ? 'Save draft' : 'Saved'}</button>}
+          {editable && sheet?.id && !dirty && !lines.length && <button type="button" onClick={() => act(() => api.timesheets.remove(sheet.id), 'Deleted')} style={{ ...btn(), color: DANGER }}>Delete</button>}
+          {editable && <button type="button" onClick={busy ? undefined : submit} style={btn(true, busy || !(workTotal + leaveTotal))}>Submit for approval</button>}
         </div>
       </div>
 
@@ -357,8 +357,8 @@ export function TimesheetEditor({ employeeId, weekStart, onWeek, projects, csiCo
           <div style={{ fontFamily: BG, fontSize: 14, fontWeight: 700, color: INK, marginBottom: 8 }}>Review</div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'end' }}>
             <div style={{ flex: 1, minWidth: 240 }}><Label text="Note (required to send back)" /><input value={decision} onChange={(e) => setDecision(e.target.value)} placeholder="e.g. Tuesday's hours look short" style={input} /></div>
-            <div onClick={busy ? undefined : () => act(() => api.timesheets.reject(sheet!.id, decision), 'Sent back')} style={{ ...btn(false, busy), color: DANGER }}>Send back</div>
-            <div onClick={busy ? undefined : () => act(() => api.timesheets.approve(sheet!.id, decision), 'Approved')} style={btn(true, busy)}>Approve</div>
+            <button type="button" onClick={busy ? undefined : () => act(() => api.timesheets.reject(sheet!.id, decision), 'Sent back')} style={{ ...btn(false, busy), color: DANGER }}>Send back</button>
+            <button type="button" onClick={busy ? undefined : () => act(() => api.timesheets.approve(sheet!.id, decision), 'Approved')} style={btn(true, busy)}>Approve</button>
           </div>
         </div>
       )}
@@ -421,10 +421,10 @@ export function TimesheetsModule({ employees, projects, csiCodes, canManage, onO
     <div>
       <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', marginBottom: 14 }}>
         {([['review', 'To review'], ['all', 'All timesheets'], ['projects', 'Hours by project']] as const).map(([k, l]) => (
-          <div key={k} onClick={() => setView(k)} style={{ ...btn(view === k), padding: '6px 13px', fontSize: 12 }}>{l}{k === 'review' && view !== 'review' ? '' : ''}</div>
+          <button type="button" key={k} onClick={() => setView(k)} style={{ ...btn(view === k), padding: '6px 13px', fontSize: 12 }}>{l}{k === 'review' && view !== 'review' ? '' : ''}</button>
         ))}
         <div style={{ flex: 1 }} />
-        {canManage && <div onClick={() => setPicking(true)} style={btn(true)}>+ Enter time for someone</div>}
+        {canManage && <button type="button" onClick={() => setPicking(true)} style={btn(true)}>+ Enter time for someone</button>}
       </div>
       <div style={{ fontSize: 12, color: MUTED, marginBottom: 12, lineHeight: 1.6, maxWidth: 820 }}>
         Staff fill in their own week under <b>My Timesheet</b> — projects, internal work and leave, with notes — and submit it. HR or their reporting manager approves it here
@@ -494,7 +494,7 @@ export function TimesheetsModule({ employees, projects, csiCodes, canManage, onO
 
       {picking && (
         <Drawer title="Enter time for someone" subtitle="For staff without a login, or to fix a week on their behalf." width={440} onClose={() => setPicking(false)}
-          footer={<><div onClick={() => setPicking(false)} style={btn()}>Cancel</div><div onClick={() => { if (pick.employeeId) { setOpen({ ...pick, weekStart: mondayOf(pick.weekStart) }); setPicking(false); } }} style={btn(true, !pick.employeeId)}>Open week</div></>}>
+          footer={<><button type="button" onClick={() => setPicking(false)} style={btn()}>Cancel</button><button type="button" onClick={() => { if (pick.employeeId) { setOpen({ ...pick, weekStart: mondayOf(pick.weekStart) }); setPicking(false); } }} style={btn(true, !pick.employeeId)}>Open week</button></>}>
           <div style={{ display: 'grid', gap: 12 }}>
             <div><Label text="Employee" />
               <select value={pick.employeeId} onChange={(e) => setPick({ ...pick, employeeId: e.target.value })} style={input}>

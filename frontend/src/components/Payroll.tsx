@@ -94,7 +94,7 @@ export function PayrollRuns({ employees, currency, canManage, canFinance }: {
         <div style={{ fontSize: 12.5, color: MUTED, flex: 1, minWidth: 260 }}>
           HR prepares a run from approved daily logs, approved overtime and advance/loan recoveries; finance checks it, finalizes it (which locks it) and records payment.
         </div>
-        {canManage && <div onClick={() => setCreating(true)} style={btn(true)}>+ New payroll run</div>}
+        {canManage && <button type="button" onClick={() => setCreating(true)} style={btn(true)}>+ New payroll run</button>}
       </div>
       <div style={{ ...card, overflow: 'hidden' }}>
         <div style={{ overflowX: 'auto' }}>
@@ -157,10 +157,10 @@ function NewRunDrawer({ onClose, onCreated }: { onClose: () => void; onCreated: 
 
   return (
     <Drawer title="New payroll run" subtitle="Calculates a draft payslip for everyone in the group. Nothing is final until finance finalizes it." width={520} onClose={onClose}
-      footer={<><div onClick={onClose} style={btn()}>Cancel</div><div onClick={saving ? undefined : create} style={btn(true, saving)}>{saving ? 'Calculating…' : 'Calculate payslips'}</div></>}>
+      footer={<><button type="button" onClick={onClose} style={btn()}>Cancel</button><button type="button" onClick={saving ? undefined : create} style={btn(true, saving)}>{saving ? 'Calculating…' : 'Calculate payslips'}</button></>}>
       <div style={{ display: 'flex', gap: 6, marginBottom: 14 }}>
-        <div onClick={() => pick(-1)} style={{ ...btn(), padding: '5px 12px', fontSize: 12 }}>Last month</div>
-        <div onClick={() => pick(0)} style={{ ...btn(), padding: '5px 12px', fontSize: 12 }}>This month</div>
+        <button type="button" onClick={() => pick(-1)} style={{ ...btn(), padding: '5px 12px', fontSize: 12 }}>Last month</button>
+        <button type="button" onClick={() => pick(0)} style={{ ...btn(), padding: '5px 12px', fontSize: 12 }}>This month</button>
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
         <div><Label text="Period start" /><input type="date" value={periodStart} onChange={(e) => setStart(e.target.value)} style={input} /></div>
@@ -309,7 +309,7 @@ function PayDrawer({ run, currency, onClose, onDone }: { run: Run; currency: str
   };
   return (
     <Drawer title="Record salary payment" subtitle={`${picked.size} selected · ${money(total, currency)}`} width={540} onClose={onClose}
-      footer={<><div onClick={onClose} style={btn()}>Cancel</div><div onClick={saving ? undefined : submit} style={btn(true, saving)}>{saving ? 'Saving…' : 'Mark as paid'}</div></>}>
+      footer={<><button type="button" onClick={onClose} style={btn()}>Cancel</button><button type="button" onClick={saving ? undefined : submit} style={btn(true, saving)}>{saving ? 'Saving…' : 'Mark as paid'}</button></>}>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10, marginBottom: 14 }}>
         <div><Label text="Paid on" /><input type="date" value={date} onChange={(e) => setDate(e.target.value)} style={input} /></div>
         <div><Label text="Method" /><select value={method} onChange={(e) => setMethod(e.target.value)} style={input}>{METHODS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
@@ -385,8 +385,8 @@ export function PayslipDrawer({ slip, run, currency, canManage, canFinance, onCl
     <Drawer title={slip.employee?.name || 'Payslip'} width={620} onClose={onClose}
       subtitle={`${run.label} · ${slip.employee?.workerId || ''} · ${slip.employee?.payType} @ ${money(slip.employee?.payRate, currency)}${b.hourlyRate ? ` (${money(b.hourlyRate, currency)}/h)` : ''}`}
       footer={<>
-        <div onClick={() => { if (!printPayslip(slip, run, currency)) toast('⚠ Allow pop-ups to print the payslip'); }} style={btn()}>Print payslip</div>
-        {run.status === 'finalized' && slip.paymentStatus !== 'paid' && canFinance && <div onClick={payOne} style={btn(true)}>Mark paid</div>}
+        <button type="button" onClick={() => { if (!printPayslip(slip, run, currency)) toast('⚠ Allow pop-ups to print the payslip'); }} style={btn()}>Print payslip</button>
+        {run.status === 'finalized' && slip.paymentStatus !== 'paid' && canFinance && <button type="button" onClick={payOne} style={btn(true)}>Mark paid</button>}
       </>}>
       <div style={{ display: 'flex', gap: 8, marginBottom: 14, flexWrap: 'wrap', alignItems: 'center' }}>
         {slip.paymentStatus === 'paid'
@@ -422,8 +422,8 @@ export function PayslipDrawer({ slip, run, currency, canManage, canFinance, onCl
                   </>}
               </div>
               <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
-                <div onClick={saving ? undefined : () => save({ work }, 'Days updated')} style={btn(false, saving)}>Apply days</div>
-                {b.manual && <div onClick={saving ? undefined : () => save({ work: null }, 'Back to daily logs')} style={btn(false, saving)}>Use daily logs</div>}
+                <button type="button" onClick={saving ? undefined : () => save({ work }, 'Days updated')} style={btn(false, saving)}>Apply days</button>
+                {b.manual && <button type="button" onClick={saving ? undefined : () => save({ work: null }, 'Back to daily logs')} style={btn(false, saving)}>Use daily logs</button>}
               </div>
             </>
           )}
@@ -443,7 +443,7 @@ export function PayslipDrawer({ slip, run, currency, canManage, canFinance, onCl
           </div>
           <Label text="Notes" />
           <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} style={{ ...input, resize: 'vertical', marginBottom: 10 }} />
-          <div onClick={saving ? undefined : () => save({ manualLines: manual.map((m) => ({ ...m, id: m.id || undefined })), notes }, 'Payslip updated')} style={btn(true, saving)}>{saving ? 'Saving…' : 'Save adjustments'}</div>
+          <button type="button" onClick={saving ? undefined : () => save({ manualLines: manual.map((m) => ({ ...m, id: m.id || undefined })), notes }, 'Payslip updated')} style={btn(true, saving)}>{saving ? 'Saving…' : 'Save adjustments'}</button>
         </div>
       )}
       {!editable && slip.notes && <div style={{ fontSize: 12.5, color: INK, whiteSpace: 'pre-wrap' }}><b>Notes:</b> {slip.notes}</div>}
@@ -503,14 +503,14 @@ export function PayrollSetup({ settings, onSettings, canManage }: { settings: Pa
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             {DAYS.map((d, i) => {
               const on = draft.weekendDays.includes(i);
-              return <div key={d} onClick={canManage ? () => setDraft({ ...draft, weekendDays: on ? draft.weekendDays.filter((x) => x !== i) : [...draft.weekendDays, i].sort() }) : undefined} style={{ ...btn(on), padding: '5px 11px', fontSize: 12 }}>{d}</div>;
+              return <button type="button" key={d} onClick={canManage ? () => setDraft({ ...draft, weekendDays: on ? draft.weekendDays.filter((x) => x !== i) : [...draft.weekendDays, i].sort() }) : undefined} style={{ ...btn(on), padding: '5px 11px', fontSize: 12 }}>{d}</button>;
             })}
           </div>
         </div>
         <div style={{ fontSize: 11.5, color: MUTED, marginTop: 12, lineHeight: 1.6 }}>
           Days at or over the full-day hours earn a full daily wage; days between the half-day and full-day hours earn half; shorter days are paid by the hour. Hours past a full day are only paid once they are approved as overtime.
         </div>
-        {canManage && <div style={{ marginTop: 12 }}><div onClick={dirty ? saveSettings : undefined} style={btn(dirty, !dirty)}>{dirty ? 'Save rules' : 'Saved'}</div></div>}
+        {canManage && <div style={{ marginTop: 12 }}><button type="button" onClick={dirty ? saveSettings : undefined} style={btn(dirty, !dirty)}>{dirty ? 'Save rules' : 'Saved'}</button></div>}
       </div>
 
       <div style={{ ...card, overflow: 'hidden' }}>
@@ -540,7 +540,7 @@ export function PayrollSetup({ settings, onSettings, canManage }: { settings: Pa
         {canManage && (
           <div style={{ display: 'flex', gap: 8, padding: '10px 14px', borderTop: '1px solid ' + LINE }}>
             <input value={newName} onChange={(e) => setNewName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') add(); }} placeholder="e.g. Hardship allowance" style={{ ...input, maxWidth: 300 }} />
-            <div onClick={add} style={btn(true)}>+ Add component</div>
+            <button type="button" onClick={add} style={btn(true)}>+ Add component</button>
           </div>
         )}
       </div>
@@ -629,7 +629,7 @@ export function EmployeePayPanel({ employee, settings, canManage, canFinance, on
             {components && !relevant.length && <div style={{ padding: 12, fontSize: 12, color: MUTED }}>No active components for this pay basis — add them under Setup → Payroll setup.</div>}
           </div>
         </div>
-        {canManage && <div style={{ marginTop: 12 }}><div onClick={saving ? undefined : save} style={btn(true, saving)}>{saving ? 'Saving…' : 'Save pay setup'}</div></div>}
+        {canManage && <div style={{ marginTop: 12 }}><button type="button" onClick={saving ? undefined : save} style={btn(true, saving)}>{saving ? 'Saving…' : 'Save pay setup'}</button></div>}
       </div>
 
       <div style={{ ...card, overflow: 'hidden' }}>

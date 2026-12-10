@@ -288,10 +288,10 @@ function DraftEditor({ inv, overview, onSaved, onFail, onDeleted }: {
         </div>
         {!isCredit && canEdit && (
           <div style={{ display: 'flex', gap: 8, padding: '10px 12px', borderTop: '1px solid ' + LINE, flexWrap: 'wrap', position: 'relative' }}>
-            <div onClick={() => setPicking(picking === 'sov' ? null : 'sov')} style={btn()}>+ Schedule-of-values line</div>
-            <div onClick={addManual} style={btn()}>+ Manual item</div>
-            {r.viewReimbursables && <div onClick={() => setPicking(picking === 'reimb' ? null : 'reimb')} style={btn()}>+ Reimbursable{readyReimbs.length ? ` (${readyReimbs.length})` : ''}</div>}
-            <div onClick={addAdjustment} style={btn()}>+ Adjustment</div>
+            <button type="button" onClick={() => setPicking(picking === 'sov' ? null : 'sov')} style={btn()}>+ Schedule-of-values line</button>
+            <button type="button" onClick={addManual} style={btn()}>+ Manual item</button>
+            {r.viewReimbursables && <button type="button" onClick={() => setPicking(picking === 'reimb' ? null : 'reimb')} style={btn()}>+ Reimbursable{readyReimbs.length ? ` (${readyReimbs.length})` : ''}</button>}
+            <button type="button" onClick={addAdjustment} style={btn()}>+ Adjustment</button>
             {picking === 'sov' && (
               <div style={{ position: 'absolute', top: 46, left: 12, zIndex: 5, ...card, boxShadow: '0 12px 30px rgba(var(--rgb-shade), .15)', maxHeight: 320, overflowY: 'auto', minWidth: 460 }}>
                 {items.filter((x) => !onInvoice.has(keyOf({ kind: x.kind, id: x.id })) && (x.value || 0) > x.invoiced).map((x) => (
@@ -454,8 +454,8 @@ function IssuedView({ inv, overview, onChanged, onFail, onOpen }: { inv: Invoice
           ))}
           <div><Label text="Reason *" /><input value={creditReason} onChange={(e) => setCreditReason(e.target.value)} placeholder="e.g. Steel progress over-claimed on this invoice" style={input} /></div>
           <div style={{ display: 'flex', gap: 8 }}>
-            <div onClick={creditReason.trim() ? () => credit('credit', { reason: creditReason, lines: Object.entries(creditAmts).filter(([, v]) => Number(v) > 0).map(([lineId, amount]) => ({ lineId, amount: Number(amount) })) }) : undefined} style={btn(true, !creditReason.trim())}>Create credit note</div>
-            <div onClick={() => setStep(null)} style={btn()}>Cancel</div>
+            <button type="button" onClick={creditReason.trim() ? () => credit('credit', { reason: creditReason, lines: Object.entries(creditAmts).filter(([, v]) => Number(v) > 0).map(([lineId, amount]) => ({ lineId, amount: Number(amount) })) }) : undefined} style={btn(true, !creditReason.trim())}>Create credit note</button>
+            <button type="button" onClick={() => setStep(null)} style={btn()}>Cancel</button>
           </div>
           <div style={{ fontSize: 11.5, color: MUTED }}>Amounts are the contract-work (pre-tax) claim; retention and tax come off at the line's own rates. Credited work shows as billable again.</div>
         </div>
@@ -510,7 +510,7 @@ function IssuedView({ inv, overview, onChanged, onFail, onOpen }: { inv: Invoice
                 <div><Label text="Check / transaction #" /><input value={pay.txnRef} onChange={(e) => setPay({ ...pay, txnRef: e.target.value })} style={input} /></div>
                 <div><Label text="Notes" /><input value={pay.notes} onChange={(e) => setPay({ ...pay, notes: e.target.value })} style={input} /></div>
               </div>
-              <div style={{ display: 'flex', gap: 8 }}><div onClick={record} style={btn(true)}>Save payment</div><div onClick={() => setPay(null)} style={btn()}>Cancel</div></div>
+              <div style={{ display: 'flex', gap: 8 }}><button type="button" onClick={record} style={btn(true)}>Save payment</button><button type="button" onClick={() => setPay(null)} style={btn()}>Cancel</button></div>
             </div>
           )}
           {!isCredit && <div>
@@ -549,7 +549,7 @@ function IssuedView({ inv, overview, onChanged, onFail, onOpen }: { inv: Invoice
         <div style={{ display: 'grid', gap: 10 }}>
           <Totals work={inv.contractWork} ret={inv.retention} adj={inv.adjustment} reimb={inv.reimbursable} rel={inv.retentionRelease} tax={inv.tax} total={inv.total} credit={isCredit}
             credited={live && !isCredit ? inv.credited : undefined} paid={live && !isCredit ? inv.paid : undefined} outstanding={live && !isCredit ? inv.outstanding : undefined} />
-          {live && r.issueInvoice && !livePays.length && !liveCredits.length && <div onClick={() => setStep('void')} style={{ ...btn(), color: DANGER, textAlign: 'center' }}>Void {docName(inv).toLowerCase()}</div>}
+          {live && r.issueInvoice && !livePays.length && !liveCredits.length && <button type="button" onClick={() => setStep('void')} style={{ ...btn(), color: DANGER, textAlign: 'center' }}>Void {docName(inv).toLowerCase()}</button>}
           {live && r.issueInvoice && (livePays.length > 0 || liveCredits.length > 0) && !isCredit && <div style={{ fontSize: 11.5, color: MUTED }}>To void this invoice, void its payments and credit notes first — or issue a credit note instead.</div>}
         </div>
       </div>

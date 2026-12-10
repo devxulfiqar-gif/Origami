@@ -129,7 +129,7 @@ export function DeploymentBoard(props: Ctx & { canManage: boolean; reload: () =>
 
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginBottom: 14 }}>
         {([['projects', 'By project'], ['available', 'Available workers'], ['history', 'Movement history']] as const).map(([k, l]) => (
-          <div key={k} onClick={() => setView(k)} style={{ ...btn(view === k), padding: '6px 13px', fontSize: 12 }}>{l}</div>
+          <button type="button" key={k} onClick={() => setView(k)} style={{ ...btn(view === k), padding: '6px 13px', fontSize: 12 }}>{l}</button>
         ))}
         <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search worker…" style={{ ...input, width: 200 }} />
         {view === 'projects' && (
@@ -143,7 +143,7 @@ export function DeploymentBoard(props: Ctx & { canManage: boolean; reload: () =>
           {trades.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
         </select>
         <div style={{ flex: 1 }} />
-        {canManage && <div onClick={() => setAssigning({ projectId: projectFilter || undefined })} style={btn(true)}>+ Deploy workers</div>}
+        {canManage && <button type="button" onClick={() => setAssigning({ projectId: projectFilter || undefined })} style={btn(true)}>+ Deploy workers</button>}
       </div>
 
       {view === 'projects' && (
@@ -315,8 +315,8 @@ export function AssignDrawer(props: Ctx & {
       title="Deploy workers" subtitle="Put one or more people on a project. Someone already deployed has to be transferred instead."
       onClose={onClose}
       footer={<>
-        <div onClick={onClose} style={btn()}>Cancel</div>
-        <div onClick={saving ? undefined : submit} style={btn(true, saving)}>{saving ? 'Deploying…' : `Deploy ${picked.size || ''} worker${picked.size === 1 ? '' : 's'}`}</div>
+        <button type="button" onClick={onClose} style={btn()}>Cancel</button>
+        <button type="button" onClick={saving ? undefined : submit} style={btn(true, saving)}>{saving ? 'Deploying…' : `Deploy ${picked.size || ''} worker${picked.size === 1 ? '' : 's'}`}</button>
       </>}
     >
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))', gap: 12, marginBottom: 16 }}>
@@ -399,7 +399,7 @@ export function TransferDrawer({ projects, assignment, employee, projectName, on
   return (
     <Drawer title={`Transfer ${employee?.name || 'worker'}`} subtitle={`Currently on ${projectName(assignment.projectId)}${assignment.workArea ? ` · ${assignment.workArea}` : ''} since ${fmtDate(assignment.startDate)}. The current assignment closes on the effective date.`}
       width={480} onClose={onClose}
-      footer={<><div onClick={onClose} style={btn()}>Cancel</div><div onClick={saving ? undefined : submit} style={btn(true, saving)}>{saving ? 'Transferring…' : 'Transfer'}</div></>}
+      footer={<><button type="button" onClick={onClose} style={btn()}>Cancel</button><button type="button" onClick={saving ? undefined : submit} style={btn(true, saving)}>{saving ? 'Transferring…' : 'Transfer'}</button></>}
     >
       <div style={{ display: 'grid', gap: 12 }}>
         <div>
@@ -438,7 +438,7 @@ export function ReleaseDrawer({ assignment, employee, projectName, onClose, onDo
   return (
     <Drawer title={`Release ${employee?.name || 'worker'}`} subtitle={`Ends their stint on ${projectName(assignment.projectId)} and returns them to the available pool.`}
       width={440} onClose={onClose}
-      footer={<><div onClick={onClose} style={btn()}>Cancel</div><div onClick={saving ? undefined : submit} style={btn(true, saving)}>{saving ? 'Releasing…' : 'Release'}</div></>}
+      footer={<><button type="button" onClick={onClose} style={btn()}>Cancel</button><button type="button" onClick={saving ? undefined : submit} style={btn(true, saving)}>{saving ? 'Releasing…' : 'Release'}</button></>}
     >
       <div style={{ display: 'grid', gap: 12 }}>
         <div><Label text="Last day on the project" /><input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} style={input} /></div>
@@ -477,8 +477,8 @@ export function EmployeeDeploymentPanel(props: Ctx & { employee: Employee; canMa
     <div>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 12, flexWrap: 'wrap' }}>
         <div style={{ fontFamily: BG, fontSize: 15, fontWeight: 700, color: INK, flex: 1 }}>Current assignment</div>
-        {canManage && isDeployable(employee) && <div onClick={() => setAssigning(true)} style={btn(!hasRegular)}>{hasRegular ? '+ Temporary cover' : '+ Deploy to project'}</div>}
-        {canManage && !isLeft(employee) && current.length > 0 && <div onClick={demobilize} style={{ ...btn(), color: DANGER }}>Demobilize</div>}
+        {canManage && isDeployable(employee) && <button type="button" onClick={() => setAssigning(true)} style={btn(!hasRegular)}>{hasRegular ? '+ Temporary cover' : '+ Deploy to project'}</button>}
+        {canManage && !isLeft(employee) && current.length > 0 && <button type="button" onClick={demobilize} style={{ ...btn(), color: DANGER }}>Demobilize</button>}
       </div>
       {rows === null ? <Skeleton label="Loading…" /> : current.length ? current.map((a) => (
         <div key={a.id} style={{ ...card, padding: '14px 16px', marginBottom: 10, display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>

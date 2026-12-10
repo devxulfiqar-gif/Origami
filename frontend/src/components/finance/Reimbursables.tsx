@@ -62,8 +62,8 @@ export function ReimbursableList({ projectId, overview, rights, onChanged, onBil
           <option value="billed">Billed</option><option value="rejected">Rejected</option>
         </select>
         <div style={{ flex: 1 }} />
-        {onBill && rights.prepareInvoice && picked.size > 0 && <div onClick={() => { onBill(Array.from(picked)); setPicked(new Set()); }} style={btn(true)}>Invoice {picked.size} selected</div>}
-        {rights.submitReimbursables && <div onClick={() => setCreating(true)} style={btn(!onBill || !picked.size)}>+ Expense</div>}
+        {onBill && rights.prepareInvoice && picked.size > 0 && <button type="button" onClick={() => { onBill(Array.from(picked)); setPicked(new Set()); }} style={btn(true)}>Invoice {picked.size} selected</button>}
+        {rights.submitReimbursables && <button type="button" onClick={() => setCreating(true)} style={btn(!onBill || !picked.size)}>+ Expense</button>}
       </div>
       <div style={{ ...card, overflow: 'hidden' }}>
         <div style={{ overflowX: 'auto' }}>
@@ -168,11 +168,11 @@ export function ReimbursableDrawer({ id, projectId, overview, rights, onClose, o
   return (
     <Drawer title={r ? `${r.number} · ${r.description || 'Quick entry'}` : 'New reimbursable expense'} subtitle={r ? `Submitted by ${r.submittedBy || '—'}${r.projectName ? ` · ${r.projectName}` : ''}` : 'Costs incurred for the client, billed back at cost plus markup'} width={680} onClose={onClose}
       footer={<>
-        {r && rights.submitReimbursables && (r.status === 'needs_details' || r.status === 'submitted' || r.status === 'rejected') && <div onClick={remove} style={{ ...btn(), color: DANGER, marginRight: 'auto' }}>Delete</div>}
-        {editable && <div onClick={busy ? undefined : save} style={{ ...btn(!r || r.status !== 'submitted' || !rights.approveReimbursables), opacity: busy ? 0.6 : 1 }}>{busy ? 'Sending…' : r ? (r.status === 'rejected' ? 'Resubmit' : r.status === 'needs_details' ? 'Save details' : 'Save') : 'Send'}</div>}
+        {r && rights.submitReimbursables && (r.status === 'needs_details' || r.status === 'submitted' || r.status === 'rejected') && <button type="button" onClick={remove} style={{ ...btn(), color: DANGER, marginRight: 'auto' }}>Delete</button>}
+        {editable && <button type="button" onClick={busy ? undefined : save} style={{ ...btn(!r || r.status !== 'submitted' || !rights.approveReimbursables), opacity: busy ? 0.6 : 1 }}>{busy ? 'Sending…' : r ? (r.status === 'rejected' ? 'Resubmit' : r.status === 'needs_details' ? 'Save details' : 'Save') : 'Send'}</button>}
         {r?.status === 'submitted' && rights.approveReimbursables && <>
-          <div onClick={() => setRejecting(true)} style={{ ...btn(), color: DANGER }}>Reject</div>
-          <div onClick={() => decide('approve')} style={btn(true)}>Approve</div>
+          <button type="button" onClick={() => setRejecting(true)} style={{ ...btn(), color: DANGER }}>Reject</button>
+          <button type="button" onClick={() => decide('approve')} style={btn(true)}>Approve</button>
         </>}
       </>}>
       <div style={{ display: 'grid', gap: 14 }}>
