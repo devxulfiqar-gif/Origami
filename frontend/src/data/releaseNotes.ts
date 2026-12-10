@@ -20,6 +20,7 @@ export const RELEASES: Release[] = [
     date: '2026-12-04',
     title: 'Dec 4 sync: CRM stages you can change yourselves',
     items: [
+      { area: 'Everywhere', kind: 'improved', text: 'On a phone, text boxes and dropdowns use a slightly larger font, so the iPhone no longer zooms the page in when you tap one.', where: 'Every form on a phone' },
       { area: 'Everywhere', kind: 'improved', text: 'About 200 action buttons across people, timesheets, leave, payroll, finance, assets, transport and the client portal are now real buttons: you can reach them with Tab and press them with Enter or Space, and screen readers announce them. They look the same as before.', where: 'Manpower, Finance, Portal' },
       { area: 'Everywhere', kind: 'improved', text: 'Esc now closes the drawer or dialog on top, everywhere, asking first where there are unsaved changes. Drawers opened from some pages (for example New Task on FOR RECORD) were squeezed into the page area and cut off; they cover the screen again.', where: 'Every page' },
       { area: 'Everywhere', kind: 'improved', text: 'Everyone now uses the New look; the Classic look and its switch in the top bar are gone. Grey labels and hints are darker so they’re easier to read, and buttons and links you reach with the keyboard show a clear dark outline.', where: 'Every page' },

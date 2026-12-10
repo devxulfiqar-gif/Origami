@@ -295,3 +295,12 @@ button {
 @keyframes saBlink { 0%, 100% { box-shadow: 0 0 0 0 rgba(224, 138, 46, 0); } 50% { box-shadow: 0 0 0 4px rgba(224, 138, 46, 0.35); } }
 .sa-blink { animation: saBlink 1.6s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .sa-blink { animation: none; box-shadow: 0 0 0 2px rgba(224, 138, 46, 0.5); } }
+
+/* Dec 10: on phones, text fields are 16px so iPhone doesn't zoom the page when you tap one. */
+@media (max-width: 600px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
