@@ -186,6 +186,14 @@ function ContractDrawer({ id, onClose, onChanged }: { id: string; onClose: () =>
   useEffect(() => { if (c?.projectId) api.contracts.files(c.projectId).then(setFiles).catch(() => setFiles([])); }, [c?.projectId]);
   const isDraft = c?.status === 'draft';
   const dirty = useMemo(() => !!c && !!draft && (draft.title !== c.title || draft.amount !== (c.amount || '') || draft.html !== (c.html || '') || JSON.stringify(draft.parties) !== JSON.stringify(c.parties) || JSON.stringify(draft.attachments) !== JSON.stringify(c.attachments || []) || JSON.stringify(draft.drawSchedule) !== JSON.stringify(c.drawSchedule || [])), [c, draft]);
+  // Dec 10: closing the drawer or the tab used to throw away unsaved wording.
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
+  const close = () => { if (dirty && !confirm('This draft has changes you haven’t saved. Close without saving?')) return; onClose(); };
   if (!c || !draft) return <Drawer title="Contract" onClose={onClose}><Skeleton label="Loading…" /></Drawer>;
 
   const run = async (label: string, fn: () => Promise<unknown>, ok: string) => {
@@ -202,7 +210,7 @@ function ContractDrawer({ id, onClose, onChanged }: { id: string; onClose: () =>
   const unattached = files.filter((fl) => !draft.attachments.some((a) => a.fileId === fl.id));
 
   return (
-    <Drawer onClose={onClose} title={
+    <Drawer onClose={close} title={
       <div style={{ display: 'grid', gap: 6 }}>
         <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>{c.number} · {typeLabel(c.type)}{c.projectName ? ` · ${c.projectName}` : ''}</div>
         {isDraft ? <input aria-label="Title" value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} style={{ ...input, fontFamily: BG, fontSize: 18, fontWeight: 700 }} /> : <div style={{ fontFamily: BG, fontSize: 20, fontWeight: 700 }}>{c.title}</div>}

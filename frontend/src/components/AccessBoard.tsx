@@ -56,7 +56,7 @@ export function toLevels(p: Record<string, { view?: boolean; manage?: boolean } 
 
 export function AccessBoard({ readOnly }: { readOnly: boolean }) {
   const matrixWrap = useRef<HTMLDivElement>(null);
-  const { users, roles, refreshAccess, toast } = useApp();
+  const { users, roles, refreshAccess, toast, authUser } = useApp();
 
   // ---- people ----
   const [tierFilter, setTierFilter] = useState<Tier | 'all'>('all');
@@ -98,6 +98,12 @@ export function AccessBoard({ readOnly }: { readOnly: boolean }) {
   const patch = (u: User, p: Partial<User>) => api.users.update(u.id, { ...u, ...p })
     .then(() => { refreshAccess(); toast('User updated'); })
     .catch((e: Error) => { toast('⚠ ' + (e.message || 'Failed to update')); refreshAccess(); });
+  // Dec 10: a role change re-shapes what someone sees, so it asks first.
+  const changeRole = (u: User, key: string) => {
+    if (key === u.roleKey) return;
+    if (!confirm(`Change ${u.name} from ${roleName(u.roleKey)} to ${roleName(key)}? They will see and do what ${roleName(key)} allows from their next page load.`)) return;
+    patch(u, { roleKey: key });
+  };
   // Nov 30: Suspend is offered first; deleting says what is still theirs (open tasks, project roles).
   const del = (u: User) => void removeUserSafely(u, {
     suspend: () => api.users.update(u.id, { ...u, status: 'suspended' }),
@@ -284,7 +290,7 @@ export function AccessBoard({ readOnly }: { readOnly: boolean }) {
                     {u.roleKey === 'admin' || readOnly
                       ? <span className={'ab-role' + (u.roleKey === 'admin' ? ' is-owner' : '')}>{u.roleKey === 'admin' && <i />}{roleName(u.roleKey)}</span>
                       : (
-                        <select className="ab-role-select" value={u.roleKey} onChange={(e) => patch(u, { roleKey: e.target.value })} aria-label={`Role for ${u.name}`}>
+                        <select className="ab-role-select" value={u.roleKey} onChange={(e) => changeRole(u, e.target.value)} aria-label={`Role for ${u.name}`}>
                           {rolesForTier(u.tier).map((r) => <option key={r.key} value={r.key}>{r.name}</option>)}
                           {!rolesForTier(u.tier).some((r) => r.key === u.roleKey) && <option value={u.roleKey}>{u.roleKey}</option>}
                         </select>
@@ -302,9 +308,10 @@ export function AccessBoard({ readOnly }: { readOnly: boolean }) {
                         <button type="button" className={'ab-icon' + (open ? ' is-on' : '')} title="Edit details" onClick={() => setEditing(open ? null : u.id)}>
                           <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" /></svg>
                         </button>
-                        <button type="button" className="ab-icon is-danger" title="Remove" onClick={() => del(u)}>
+                        {/* Dec 10: no Remove on your own row. */}
+                        {u.id !== authUser?.id && <button type="button" className="ab-icon is-danger" title="Remove" aria-label={`Remove ${u.name}`} onClick={() => del(u)}>
                           <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="M19 6l-1 14H6L5 6" /></svg>
-                        </button>
+                        </button>}
                       </span>
                     )}
                   </div>
