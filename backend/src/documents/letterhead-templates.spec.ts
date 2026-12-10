@@ -76,3 +76,22 @@ describe('letters with a letterhead', () => {
     expect(html).toContain('border-bottom:3px solid');
   });
 });
+
+describe('estimates, change orders and RFIs with a letterhead', () => {
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const { changeOrderHtml } = require('../finance/co.document');
+  const { rfiDocumentHtml } = require('../rfis/rfi.document');
+  const lh = { header: '<div id="LH-H"></div>', footer: '<div id="LH-F"></div>' };
+  it('a change order puts its own heading under the letterhead, without the built-in company block', () => {
+    const html = changeOrderHtml({ number: 'CO-1', title: 'Add outlet', total: 10, items: [] }, { companyName: 'Acme Co', address: '1 Main' }, 'P', lh);
+    expect(html.indexOf('LH-H')).toBeLessThan(html.indexOf('CHANGE ORDER'));
+    expect(html).toContain('LH-F');
+    expect(html).not.toContain('<b style="font-size:13pt;color:#0B1A12">Acme Co</b>');
+  });
+  it('an RFI keeps its title and number under the letterhead', () => {
+    const html = rfiDocumentHtml({ number: 'RFI-7', status: 'open', subject: 'S', question: 'Q', cc: [], notes: [] }, { name: 'P' }, 'Acme Co', lh);
+    expect(html.indexOf('LH-H')).toBeLessThan(html.indexOf('Request for Information'));
+    expect(html).toContain('RFI-7');
+    expect(html).toContain('LH-F');
+  });
+});

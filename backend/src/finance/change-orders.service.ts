@@ -1,3 +1,4 @@
+import { LetterheadService } from '../settings/letterhead.service';
 import { queryChangeOrders } from './co-query';
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { readState, signState } from '../auth/crypto.util';
@@ -72,6 +73,7 @@ export class ChangeOrdersService {
     private readonly google?: GoogleService,
     private readonly settings?: SettingsService,
     @Optional() private readonly tracking?: TrackingService,
+    @Optional() private readonly letterheads?: LetterheadService,
   ) {}
 
   /**
@@ -96,7 +98,7 @@ export class ChangeOrdersService {
     const doc = this.present(co, await this.items.find({ where: { changeOrderId: co.id } }));
     const keys = ['companyName', 'tagline', 'logoDataUrl', 'accentColor', 'address', 'phone', 'email', 'website', 'footerNote'].map((k) => `brand.${k}`);
     const brand = brandingFrom(await this.settings.getMany(keys));
-    const pdf = await this.google.htmlToPdf(changeOrderHtml(doc as any, brand as any, project.name), co.number);
+    const pdf = await this.google.htmlToPdf(changeOrderHtml(doc as any, brand as any, project.name, await this.letterheads?.render('change_order', { title: co.title, number: co.number, project: project.name })), co.number);
     return { pdf, filename: `${co.number}.pdf` };
   }
 
@@ -118,7 +120,7 @@ export class ChangeOrdersService {
     const project = await this.fin.project(co.projectId);
     const doc = this.present(co, await this.items.find({ where: { changeOrderId: co.id } }));
     const brand = await this.fin.brand(actor);
-    const pdf = await this.google.htmlToPdf(changeOrderHtml(doc as any, brand, project.name), co.number);
+    const pdf = await this.google.htmlToPdf(changeOrderHtml(doc as any, brand, project.name, await this.letterheads?.render('change_order', { title: co.title, number: co.number, project: project.name })), co.number);
     const note = String(dto.note || '').trim().slice(0, 4000);
     const emailBrand = this.settings ? await loadEmailBrand(this.settings) : { companyName: brand.companyName || 'Origami', accent: '#173326' };
     const first = (fs.billToName || '').split(/\s+/)[0];

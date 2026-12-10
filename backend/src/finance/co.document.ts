@@ -30,7 +30,8 @@ const safeImg = (u?: string) => (/^data:image\/(png|jpe?g|gif|webp|svg\+xml);bas
  * client signs. Tables and inline styles only, so Google's HTML->PDF
  * conversion lays it out the same every time.
  */
-export function changeOrderHtml(co: CoDoc, brand: CoBrand, projectName: string) {
+/** `letterhead`: Dec 10, the one chosen for change orders in Settings → Letterheads; without it, the built-in heading. */
+export function changeOrderHtml(co: CoDoc, brand: CoBrand, projectName: string, letterhead?: { header: string; footer: string }) {
   const accent = safeColor(brand.accentColor);
   const logo = safeImg(brand.logoDataUrl);
   const e = (v: unknown) => escapeHtml(String(v ?? ''));
@@ -40,10 +41,10 @@ export function changeOrderHtml(co: CoDoc, brand: CoBrand, projectName: string) 
     <td style="padding:7px 4px;border-bottom:1px solid #eee;text-align:right;white-space:nowrap">${e(usd(it.amount))}</td></tr>`).join('');
   const days = Number(co.scheduleImpactDays) || 0;
   return `<html><body style="font-family:Arial,Helvetica,sans-serif;color:#0B1A12;font-size:10.5pt;margin:0">
-<table style="width:100%;border-collapse:collapse;border-bottom:3px solid ${accent}"><tr>
+${letterhead ? letterhead.header : ''}<table style="width:100%;border-collapse:collapse;border-bottom:${letterhead ? '1px solid #ccc' : `3px solid ${accent}`}"><tr>
   <td style="vertical-align:top;padding-bottom:12px;font-size:9.5pt;color:#556;line-height:1.5">
-    ${logo ? `<img src="${logo}" style="max-height:52px;max-width:210px;display:block;margin-bottom:6px">` : ''}
-    <b style="font-size:13pt;color:#0B1A12">${e(brand.companyName)}</b><br>${e(brand.address)}<br>${e([brand.phone, brand.email, brand.website].filter(Boolean).join(' · '))}
+    ${letterhead ? '' : `${logo ? `<img src="${logo}" style="max-height:52px;max-width:210px;display:block;margin-bottom:6px">` : ''}
+    <b style="font-size:13pt;color:#0B1A12">${e(brand.companyName)}</b><br>${e(brand.address)}<br>${e([brand.phone, brand.email, brand.website].filter(Boolean).join(' · '))}`}
   </td>
   <td style="vertical-align:top;text-align:right;padding-bottom:12px;line-height:1.6">
     <div style="font-size:20pt;font-weight:bold;color:${accent}">CHANGE ORDER</div>
@@ -67,6 +68,7 @@ ${co.description ? `<div style="line-height:1.5">${e(co.description).replace(/\n
   <td style="width:4%"></td>
   <td style="width:48%;border-top:1px solid #0B1A12;padding-top:6px;font-size:9.5pt;color:#556;vertical-align:top">For ${e(brand.companyName || 'the contractor')}, name &amp; date</td>
 </tr></table>
+${letterhead ? letterhead.footer : ''}
 </body></html>`;
 }
 

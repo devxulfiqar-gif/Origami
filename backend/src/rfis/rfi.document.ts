@@ -45,7 +45,8 @@ export function impactLine(r: Pick<RfiEntity, 'costImpact' | 'costAmount' | 'sch
  * download. Plain tables and inline styles so Google's HTML->PDF conversion
  * renders it the same way every time.
  */
-export function rfiDocumentHtml(r: RfiEntity, project: { name: string; location?: string }, company: string) {
+/** `letterhead`: Dec 10, the one chosen for RFIs in Settings → Letterheads, above the RFI's own heading. */
+export function rfiDocumentHtml(r: RfiEntity, project: { name: string; location?: string }, company: string, letterhead?: { header: string; footer: string }) {
   const row = (k: string, v: string) => `<tr><td style="padding:6px 10px;width:150px;color:#5C6B65;font-size:10pt;border-bottom:1px solid #E4E1DA;vertical-align:top">${k}</td><td style="padding:6px 10px;font-size:10.5pt;border-bottom:1px solid #E4E1DA;vertical-align:top">${v}</td></tr>`;
   const imp = impactLine(r);
   const drawings = [r.drawingRef, ...drawingLines(r.drawings)].filter(Boolean).map((x) => escapeHtml(String(x))).join('<br>');
@@ -56,8 +57,8 @@ export function rfiDocumentHtml(r: RfiEntity, project: { name: string; location?
       <div style="font-size:11pt;line-height:1.5">${body}</div>
     </div>`;
   return `<html><body style="font-family:Arial,Helvetica,sans-serif;color:#0B1A12;margin:0">
-  <table style="width:100%;border-collapse:collapse"><tr>
-    <td style="vertical-align:top"><div style="font-size:9pt;color:#5C6B65;text-transform:uppercase;letter-spacing:1px">${escapeHtml(company)}</div>
+  ${letterhead ? letterhead.header : ''}<table style="width:100%;border-collapse:collapse"><tr>
+    <td style="vertical-align:top">${letterhead ? '' : `<div style="font-size:9pt;color:#5C6B65;text-transform:uppercase;letter-spacing:1px">${escapeHtml(company)}</div>`}
       <div style="font-size:20pt;font-weight:bold;margin-top:2px">Request for Information</div>
       <div style="font-size:11pt;color:#43514D;margin-top:2px">${escapeHtml(project.name)}${project.location ? ` · ${escapeHtml(project.location)}` : ''}</div></td>
     <td style="vertical-align:top;text-align:right"><div style="font-size:22pt;font-weight:bold;color:#173326">${escapeHtml(r.number)}</div>
@@ -82,6 +83,7 @@ export function rfiDocumentHtml(r: RfiEntity, project: { name: string; location?
     ${row('Cost impact', escapeHtml(imp.cost))}
     ${row('Schedule impact', escapeHtml(imp.schedule))}
   </table>
+  ${letterhead ? letterhead.footer : ''}
 </body></html>`;
 }
 

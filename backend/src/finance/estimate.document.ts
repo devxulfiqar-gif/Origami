@@ -27,6 +27,8 @@ export interface EstimateDocInput {
   projectName: string;
   client: { name?: string | null; address?: string | null };
   brand: { companyName?: string; address?: string; phone?: string; email?: string; website?: string; accentColor?: string; logoDataUrl?: string };
+  /** Dec 10: the letterhead chosen for estimates (Settings → Letterheads). Without it, the built-in heading. */
+  letterhead?: { header: string; footer: string };
 }
 
 const usd = (c: number | null | undefined) => {
@@ -97,10 +99,10 @@ export function estimateHtml(d: EstimateDocInput): string {
     : '';
   const sig = safeImg(est.signatureImage);
   return `<html><body style="font-family:Arial,Helvetica,sans-serif;color:#0B1A12;font-size:10.5pt;margin:0">
-<table style="width:100%;border-collapse:collapse;border-bottom:3px solid ${accent}"><tr>
+${d.letterhead ? d.letterhead.header : ''}<table style="width:100%;border-collapse:collapse;border-bottom:${d.letterhead ? '1px solid #ccc' : `3px solid ${accent}`}"><tr>
   <td style="vertical-align:top;padding-bottom:12px;font-size:9.5pt;color:#556;line-height:1.5">
-    ${logo ? `<img src="${logo}" style="max-height:52px;max-width:210px;display:block;margin-bottom:6px">` : ''}
-    <b style="font-size:13pt;color:#0B1A12">${e(d.brand.companyName)}</b><br>${e(d.brand.address)}<br>${e([d.brand.phone, d.brand.email, d.brand.website].filter(Boolean).join(' · '))}
+    ${d.letterhead ? '' : `${logo ? `<img src="${logo}" style="max-height:52px;max-width:210px;display:block;margin-bottom:6px">` : ''}
+    <b style="font-size:13pt;color:#0B1A12">${e(d.brand.companyName)}</b><br>${e(d.brand.address)}<br>${e([d.brand.phone, d.brand.email, d.brand.website].filter(Boolean).join(' · '))}`}
   </td>
   <td style="vertical-align:top;text-align:right;padding-bottom:12px;line-height:1.6">
     <div style="font-size:20pt;font-weight:bold;color:${accent}">ESTIMATE</div>
@@ -129,6 +131,7 @@ ${para(est.closing)}
   <td style="width:4%"></td>
   <td style="width:48%;vertical-align:bottom;font-size:9.5pt;color:#556"><div style="border-top:1px solid #0B1A12;padding-top:6px">For ${e(d.brand.companyName || 'the contractor')}, name &amp; date</div></td>
 </tr></table>
+${d.letterhead ? d.letterhead.footer : ''}
 </body></html>`;
 }
 

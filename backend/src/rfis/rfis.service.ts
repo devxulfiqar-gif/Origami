@@ -1,3 +1,4 @@
+import { LetterheadService } from '../settings/letterhead.service';
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { RFI_LABEL_MAX, rfiLabel } from './rfi-label';
 import { NotifyHub } from '../notifications/notify-hub.service';
@@ -76,6 +77,7 @@ export class RfisService {
     @Optional() @InjectRepository(PdfMarkupEntity) private readonly markups?: Repository<PdfMarkupEntity>,
     @Optional() @InjectRepository(FileRoomFileEntity) private readonly files?: Repository<FileRoomFileEntity>,
     @Optional() @InjectRepository(MarkupSymbolEntity) private readonly symbols?: Repository<MarkupSymbolEntity>,
+    @Optional() private readonly letterheads?: LetterheadService,
   ) {}
 
   /**
@@ -342,7 +344,7 @@ export class RfisService {
     const r = await this.load(id, actor);
     const project = await this.projects.findOneBy({ id: r.projectId });
     const brand = await loadEmailBrand(this.settings);
-    const buffer = await this.withDrawings(r, await this.google.htmlToPdf(rfiDocumentHtml(r, { name: project?.name || '', location: project?.location }, brand.companyName), r.number));
+    const buffer = await this.withDrawings(r, await this.google.htmlToPdf(rfiDocumentHtml(r, { name: project?.name || '', location: project?.location }, brand.companyName, await this.letterheads?.render('rfi', { title: r.subject, number: r.number, project: project?.name || '' })), r.number));
     return { buffer, filename: `${r.number} ${r.subject}`.replace(/[^\w\- ]+/g, '').slice(0, 80) + '.pdf' };
   }
 
@@ -381,7 +383,7 @@ export class RfisService {
     const owner = r.ownerId ? await this.users.findOneBy({ id: r.ownerId }) : null;
     let attachments: { filename: string; mimeType: string; content: Buffer }[] = [];
     try {
-      const pdf = await this.withDrawings(r, await this.google.htmlToPdf(rfiDocumentHtml(r, { name: project?.name || '', location: project?.location }, brand.companyName), r.number));
+      const pdf = await this.withDrawings(r, await this.google.htmlToPdf(rfiDocumentHtml(r, { name: project?.name || '', location: project?.location }, brand.companyName, await this.letterheads?.render('rfi', { title: r.subject, number: r.number, project: project?.name || '' })), r.number));
       attachments = [{ filename: `${r.number}.pdf`, mimeType: 'application/pdf', content: pdf }];
     } catch (err) {
       this.log.warn(`${r.number} PDF not attached: ${(err as Error).message}`);
