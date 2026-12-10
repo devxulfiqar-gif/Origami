@@ -20,6 +20,7 @@ export const RELEASES: Release[] = [
     date: '2026-12-04',
     title: 'Dec 4 sync: CRM stages you can change yourselves',
     items: [
+      { area: 'Timesheets', kind: 'fixed', text: 'On a phone, My Timesheet fits the screen again: only the hours grid scrolls sideways, and Save draft and Submit for approval are in reach.', where: 'My Timesheet' },
       { area: 'Everywhere', kind: 'improved', text: 'New observations, tasks and other records can take a photo (opens the camera on a phone) or attach files before you save. On a phone, All Files shows each file’s name in full width with its project, size and date on a small line underneath.', where: 'New task / observation form, All Files' },
       { area: 'Estimating', kind: 'fixed', text: 'With the totals panel open beside the sheet, General Requirements amounts (9500 showed as “95”) and the Cost column are no longer cut off. The panel is a little wider on big screens, and In / out now reads In or Out.', where: 'Estimating → totals panel' },
       { area: 'Everywhere', kind: 'fixed', text: 'The proposal signing page now shows the proposed amount. Clients and consultants see “Client” or “Third Party” under their name, not our internal role names. On Sub prequal, Prequalified is green and Waiting for review is amber again, and a prequalified sub whose licence or insurance has run out says so in red.', where: 'Proposal signing, sidebar, Sub prequal' },
