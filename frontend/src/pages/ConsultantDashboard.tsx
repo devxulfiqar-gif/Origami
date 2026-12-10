@@ -8,21 +8,12 @@ import type { Project } from '../data/projects';
 import type { Person } from '../data/people';
 import type { ProjectTask } from '../data/projectTasks';
 import './Dashboard.css';
+import { todayISO } from '../data/localDate';
 
-const BG = 'var(--font-display)';
-
-function Stat({ label, value, accent }: { label: string; value: string; accent?: string }) {
-  return (
-    <div style={{ background: 'var(--surface)', border: '1px solid rgba(var(--rgb-shade), 0.06)', borderRadius: 'var(--r-14)', padding: 16, flex: '1 1 150px', minWidth: 140 }}>
-      <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--muted)' }}>{label}</div>
-      <div style={{ fontFamily: BG, fontWeight: 800, fontSize: 26, color: accent || 'var(--forest)', lineHeight: 1.1, marginTop: 4 }}>{value}</div>
-    </div>
-  );
-}
 
 export function ConsultantDashboard() {
   const navigate = useNavigate();
-  const { currentUser, tier } = useApp();
+  const { currentUser, tier, can } = useApp();
   // A consultant's own project list is already narrowed by the server; staff previewing this view read the People link.
   const outside = tier !== 'internal';
   const [allProjects, setAllProjects] = useState<Project[]>([]);
@@ -64,53 +55,51 @@ export function ConsultantDashboard() {
       .sort((a, b) => (a.dueDate || '9999').localeCompare(b.dueDate || '9999'));
   }, [boardTasks, projectsById, currentUser]);
 
+  // Dec 10: what needs you first, as a list you can act on. Each row opens its task
+  // (they all opened the prequal page before); dates read as dates.
+  const first = (currentUser?.name || '').split(' ')[0];
+  const day = (d?: string | null) => (d ? new Date(d.length === 10 ? d + 'T12:00:00' : d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '');
+  const today = todayISO();
+  const prequal = can('prequal', 'view');
+
   return (
     <div className="dashboard-page dashboard-role-page" style={{ animation: 'fadeIn 0.3s ease' }}>
-      <section className="dashboard-intro">
-        <div>
-          <div className="dashboard-eyebrow">Your work queue</div>
-          <h2>Your next commitments.</h2>
-          <p>A short list of the scopes and decisions closest to you.</p>
-        </div>
-        <button className="dashboard-primary-action" onClick={() => navigate('/consultant_prequal')}>
-          Review scopes
-        </button>
-      </section>
-
-      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', margin: '16px 0' }}>
-        <Stat label="Assigned Scopes" value={String(assigned.length)} />
-        <Stat label="Open Items" value={String(queue.length)} accent="#D2822E" />
+      <div style={{ margin: '4px 0 14px' }}>
+        <h2 style={{ fontFamily: 'var(--font-display)', fontWeight: 400, fontSize: 26, margin: 0, color: 'var(--ink)' }}>{first ? `Hello, ${first}` : 'Welcome'}</h2>
+        <p style={{ margin: '4px 0 0', fontSize: 13.5, color: 'var(--muted)' }}>
+          {assigned.length === 1 ? '1 project' : `${assigned.length} projects`} · {queue.length === 1 ? '1 open item' : `${queue.length} open items`}
+        </p>
       </div>
+
+      <section aria-label="Awaiting you" style={{ background: 'var(--surface)', border: queue.length ? '1px solid var(--ink)' : '1px solid rgba(var(--rgb-shade), 0.06)', borderRadius: 16, padding: 16, marginBottom: 14, display: 'grid', gap: 8 }}>
+        <div style={{ fontWeight: 700, fontSize: 15, color: 'var(--ink)' }}>Awaiting you{queue.length ? ` (${queue.length})` : ''}</div>
+        {queue.length === 0 ? (
+          <div style={{ fontSize: 13, color: 'var(--muted)' }}>Nothing open on your projects right now.</div>
+        ) : queue.slice(0, 8).map((t) => {
+          const late = !!t.dueDate && t.dueDate < today;
+          return (
+            <button type="button" key={t.id} onClick={() => navigate(`/tasks?task=${encodeURIComponent(t.id)}&project=${t.projectId}`)}
+              style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', background: 'var(--panel)', borderRadius: 12, flexWrap: 'wrap', textAlign: 'left', width: '100%', minHeight: 44 }}>
+              <span style={{ flex: '1 1 200px', minWidth: 0 }}>
+                <span style={{ display: 'block', fontSize: 13.5, fontWeight: 600, color: 'var(--ink)' }}>{t.title}</span>
+                <span style={{ display: 'block', fontSize: 12, color: 'var(--muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.projectId != null ? projectsById[t.projectId] : ''}</span>
+              </span>
+              {t.dueDate && <span style={{ fontSize: 12, color: late ? '#8E2E0A' : 'var(--muted)', fontWeight: late ? 700 : 400 }}>Due {day(t.dueDate)}{late ? ' · late' : ''}</span>}
+              <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 9px', borderRadius: 999, background: 'var(--c-efede8)', color: 'var(--c-3a423e)' }}>{t.status || 'Open'}</span>
+            </button>
+          );
+        })}
+      </section>
 
       <MyTasks />
 
       {!loading && (outside ? !assigned.length : !me) && (
         <div style={{ padding: '16px 18px', borderRadius: 'var(--r-14)', background: 'var(--panel)', border: '1px solid rgba(var(--rgb-shade), 0.06)', fontSize: 12.5, color: 'var(--muted)', marginBottom: 14 }}>
-          No scopes are linked to your account yet. Ask your project manager to add {currentUser?.email || 'your email'} to the People directory as a consultant on your project(s).
+          {outside ? <>No projects are linked to your account yet. Your project manager can add you; mention the email you sign in with ({currentUser?.email || 'your email'}).</> : <>No projects are linked to this account yet. Add {currentUser?.email || 'its email'} to the People directory as a consultant on the project.</>}
         </div>
       )}
 
-      <div style={{ background: 'var(--surface)', border: '1px solid rgba(var(--rgb-shade), 0.06)', borderRadius: 'var(--r-14)', padding: 18, marginBottom: 14 }}>
-        <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--muted)', marginBottom: 12 }}>My Queue</div>
-        {queue.length === 0 ? (
-          <div style={{ fontSize: 12.5, color: 'var(--c-9aa39d)', fontStyle: 'italic' }}>Nothing open on your assigned scopes right now.</div>
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {queue.slice(0, 8).map((t) => (
-              <div key={t.id} onClick={() => navigate('/consultant_prequal')} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', background: 'var(--panel)', borderRadius: 10, flexWrap: 'wrap', cursor: 'pointer' }}>
-                <div style={{ flex: '1 1 200px', minWidth: 0 }}>
-                  <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink)' }}>{t.title}</div>
-                  <div style={{ fontSize: 11, color: 'var(--muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.projectId != null ? projectsById[t.projectId] : ''}</div>
-                </div>
-                {t.dueDate && <span style={{ fontSize: 11, color: 'var(--muted)' }}>Due {t.dueDate}</span>}
-                <span style={{ fontSize: 10, fontWeight: 700, padding: '3px 9px', borderRadius: 999, background: 'var(--c-efede8)', color: 'var(--c-3a423e)' }}>{t.status || 'Open'}</span>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      <button className="dashboard-secondary-action" onClick={() => navigate('/consultant_prequal')}>View prequalification and scopes</button>
+      {prequal && <button className="dashboard-secondary-action" onClick={() => navigate('/consultant_prequal')}>Prequalification and scopes</button>}
     </div>
   );
 }

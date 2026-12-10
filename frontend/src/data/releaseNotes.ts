@@ -20,6 +20,7 @@ export const RELEASES: Release[] = [
     date: '2026-12-04',
     title: 'Dec 4 sync: CRM stages you can change yourselves',
     items: [
+      { area: 'Consultant portal', kind: 'improved', text: 'The consultant dashboard now greets you and opens with what is awaiting you. Each item opens its task, due dates read plainly, and late items are marked.', where: 'Dashboard (consultant accounts)' },
       { area: 'Client portal', kind: 'improved', text: 'The client dashboard now opens with a short greeting and “Awaiting you”: estimates waiting for their answer, with a Review and accept button. Then their tasks, then their projects. The four big number tiles became one summary line, dates read like “Dec 8, 2026”, and accepted estimates move to the bottom.', where: 'Dashboard, signed in as a client' },
       { area: 'Everywhere', kind: 'improved', text: 'The search at the top (Ctrl K) now also finds contracts, change orders, RFIs, meetings and files, not just pages, projects, leads, people and tasks. Type a project name and the kind of thing, for example “HOM contract”, and pick the result to open it. You only see what your role is allowed to open.', where: 'Top-bar search' },
       { area: 'Finance', kind: 'improved', text: 'Project finance on a phone: the page no longer grows wider than the screen, so Bill ready work and the other actions stay in reach, and the row of tabs (Schedule of values, Invoices, Payments and the rest) scrolls sideways on its own instead of pushing the page.', where: 'Project → Finance on a phone' },
