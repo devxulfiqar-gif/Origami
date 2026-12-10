@@ -422,3 +422,4 @@ Plan: My Mail drafts, templates, open tracking and email on contacts; sub line-i
 | R122 | Dec 10 fixes from tester — New Task inline subject error + real button; search loads per source with 20s timeout; subtask counts use isFinished; dashboard dashes until loaded | — | ✅ built |
 | R123 | Dec 10 fix — Progress Photos thumb falls back to the photo; LazyThumb shows No preview when every source fails | — | ✅ built |
 | R124 | Dec 10 (user decisions) — planned placeholder pages admin-only in the menu (nav planned flag); CRM Active Deals = isOpenDeal, shared with the dashboard; SMS credit stays warn-only | — | ✅ built |
+| R125 | Dec 10 contracts — new merge fields: contract.amount_words (moneyInWords), contract.start, contract.completion, owner.phone, project.county, project.type, company.phone, company.email | — | ✅ built |

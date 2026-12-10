@@ -29,3 +29,18 @@ describe('contracts', () => {
     expect(initialsOf('kai  lono')).toBe('KL');
   });
 });
+
+import { moneyInWords } from './contract-types';
+describe('moneyInWords', () => {
+  it('writes a contract price out in words', () => {
+    expect(moneyInWords('$21,600.00')).toBe('Twenty-One Thousand Six Hundred Dollars and Zero Cents');
+    expect(moneyInWords('$1,234,567.89')).toBe('One Million Two Hundred Thirty-Four Thousand Five Hundred Sixty-Seven Dollars and Eighty-Nine Cents');
+    expect(moneyInWords(1)).toBe('One Dollar and Zero Cents');
+    expect(moneyInWords('$0.01')).toBe('Zero Dollars and One Cent');
+  });
+  it('is empty when there is no price', () => {
+    expect(moneyInWords('')).toBe('');
+    expect(moneyInWords(null)).toBe('');
+    expect(moneyInWords('TBD')).toBe('');
+  });
+});

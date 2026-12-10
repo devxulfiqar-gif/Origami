@@ -54,6 +54,10 @@ export const MERGE_FIELDS: [string, string][] = [
   ['owner.name', 'Owner / client name'], ['owner.email', 'Owner email'],
   ['party.name', 'Other party (sub, consultant or owner)'], ['party.company', 'Other party’s company'], ['party.email', 'Other party’s email'],
   ['company.name', 'Our company name'], ['company.address', 'Our address'], ['company.license', 'Our licence number'],
+  // Dec 10 (renovation contract template).
+  ['contract.amount_words', 'Contract amount in words'], ['contract.start', 'Approximate start date'], ['contract.completion', 'Approximate completion date (typed in on the contract)'],
+  ['owner.phone', 'Owner phone'], ['project.county', 'Project county'], ['project.type', 'Type of project'],
+  ['company.phone', 'Our phone'], ['company.email', 'Our email'],
   ['changeOrder.number', 'Change order number'], ['changeOrder.title', 'Change order title'], ['changeOrder.description', 'Change order description'], ['changeOrder.amount', 'Change order amount'],
   ['subcontract.number', 'Subcontract / PO number'], ['subcontract.title', 'Subcontract title'], ['subcontract.amount', 'Subcontract amount'],
   // California (Nov 13): filled when the contract is shown.
@@ -64,7 +68,9 @@ export const MERGE_FIELDS: [string, string][] = [
 export const SAMPLE_MERGE: Record<string, string> = {
   'contract.number': 'CT-2026-0000', 'contract.amount': '$185,000.00', 'contract.date': '',
   'project.name': 'Lee Residence', 'project.address': '2140 Pine St, San Francisco, CA 94115', 'project.scope': 'Kitchen remodel and a rear addition',
-  'owner.name': 'Jordan Lee', 'owner.email': 'jordan.lee@example.com',
+  'owner.name': 'Jordan Lee', 'owner.email': 'jordan.lee@example.com', 'owner.phone': '(415) 555-0142',
+  'contract.amount_words': 'One Hundred Eighty-Five Thousand Dollars and Zero Cents', 'contract.start': 'March 2, 2027', 'contract.completion': 'August 27, 2027',
+  'project.county': 'San Francisco', 'project.type': 'Kitchen remodel',
   'party.name': 'Jordan Lee', 'party.company': 'Lee Family Trust', 'party.email': 'jordan.lee@example.com',
   'changeOrder.number': 'CO-004', 'changeOrder.title': 'Add a skylight over the kitchen', 'changeOrder.description': 'Frame, flash and install one 2x4 ft skylight.', 'changeOrder.amount': '$6,450.00',
   'subcontract.number': 'SC-012', 'subcontract.title': 'Electrical rough-in and finish', 'subcontract.amount': '$42,300.00',
@@ -216,3 +222,31 @@ export const DEFAULT_TEMPLATES: Record<ContractType, { name: string; html: strin
     ].join('\n'),
   },
 };
+
+// ------------------------------------------------------------------ amounts in words
+
+const ONES = ['Zero', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
+const TENS = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+function under1000(n: number): string {
+  const h = Math.floor(n / 100), r = n % 100;
+  const rest = r < 20 ? (r ? ONES[r] : '') : TENS[Math.floor(r / 10)] + (r % 10 ? '-' + ONES[r % 10] : '');
+  return [h ? `${ONES[h]} Hundred` : '', rest].filter(Boolean).join(' ');
+}
+function wholeWords(n: number): string {
+  if (n === 0) return 'Zero';
+  const parts: string[] = [];
+  for (const [size, name] of [[1e9, 'Billion'], [1e6, 'Million'], [1e3, 'Thousand'], [1, '']] as [number, string][]) {
+    const chunk = Math.floor(n / size) % 1000;
+    if (chunk) parts.push(under1000(chunk) + (name ? ' ' + name : ''));
+  }
+  return parts.join(' ');
+}
+
+/** Dec 10 (renovation contract): "$21,600.00" -> "Twenty-One Thousand Six Hundred Dollars and Zero Cents"; '' when it isn't a price. */
+export function moneyInWords(amount: string | number | null | undefined): string {
+  const n = typeof amount === 'number' ? amount : Number(String(amount ?? '').replace(/[^0-9.]/g, ''));
+  if (!Number.isFinite(n) || n < 0 || String(amount ?? '').replace(/[^0-9]/g, '') === '') return '';
+  const cents = Math.round(n * 100);
+  const dollars = Math.floor(cents / 100), c = cents % 100;
+  return `${wholeWords(dollars)} Dollar${dollars === 1 ? '' : 's'} and ${c ? wholeWords(c) : 'Zero'} Cent${c === 1 ? '' : 's'}`;
+}

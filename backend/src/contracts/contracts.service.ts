@@ -14,7 +14,7 @@ import { FileRoomService } from '../file-room/file-room.service';
 import { ChangeOrdersService } from '../finance/change-orders.service';
 import { BRAND_KEYS, brandingFrom, buildLetterHtml, safeFilename } from '../documents/letterhead';
 import {
-  CONTRACT_TYPES, DEFAULT_TEMPLATES, SAMPLE_MERGE, countInitials, initialsOf, isContractType, mergeContract, renderSigned, statusFromParties, typeOf, unfilledFields,
+  CONTRACT_TYPES, DEFAULT_TEMPLATES, SAMPLE_MERGE, countInitials, initialsOf, isContractType, mergeContract, moneyInWords, renderSigned, statusFromParties, typeOf, unfilledFields,
   type ContractAttachment, type ContractParty, type ContractType,
 } from './contract-types';
 
@@ -23,6 +23,11 @@ const LINK_MAX_AGE_MS = 30 * 24 * 60 * 60_000;
 const ATTACH_KINDS = ['estimate', 'drawings', 'specs', 'other'];
 const isEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
 const now = () => new Date().toISOString();
+/** A project's start as words: ISO dates become "April 4, 2027"; anything typed ("Sep 2025") stays as it is. */
+const longDate = (v: string | null | undefined) => {
+  const s = String(v || '').trim();
+  return /^\d{4}-\d{2}-\d{2}/.test(s) ? new Date(s.slice(0, 10) + 'T12:00:00Z').toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' }) : s;
+};
 const money = (n: unknown) => (n == null || n === '' ? '' : Number.isFinite(Number(n)) ? `$${Number(n).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}` : String(n));
 
 export interface ContractActor { id?: string; name?: string; email?: string; roleKey?: string }
@@ -138,6 +143,12 @@ export class ContractsService implements OnApplicationBootstrap {
       'owner.name': ownerName || '', 'owner.email': typeOf(c.type).counterparty === 'owner' ? counterparty?.email || '' : lead?.email || '',
       'party.name': counterparty?.name || '', 'party.company': person?.company || counterparty?.name || '', 'party.email': counterparty?.email || '',
       'company.name': brand.companyName || 'Origami Design + Build', 'company.address': brand.address || '', 'company.license': lic,
+      // Dec 10 (renovation contract). The completion date isn't kept anywhere, so it stays a field to type in before sending.
+      'contract.amount_words': moneyInWords(c.amount || (co ? money(co.amount) : '')),
+      'contract.start': longDate(project?.estStart),
+      'owner.phone': (typeOf(c.type).counterparty === 'owner' ? person?.phone : '') || lead?.phone || '',
+      'project.county': lead?.countyLocation || '', 'project.type': project?.typeOfWork || lead?.potentialProjectType || '',
+      'company.phone': brand.phone || '', 'company.email': brand.email || '',
       'changeOrder.number': co?.number || '', 'changeOrder.title': co?.title || '', 'changeOrder.description': co?.description || '', 'changeOrder.amount': co ? money(co.amount) : '',
       'subcontract.number': sc?.number || '', 'subcontract.title': sc?.title || '', 'subcontract.amount': c.amount || '',
     };
@@ -394,7 +405,7 @@ export class ContractsService implements OnApplicationBootstrap {
     const brand = brandingFrom(await this.settings.getMany(BRAND_KEYS));
     const lic = (await this.settings.get('brand.license').catch(() => null)) || '';
     const today = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
-    const merged = mergeContract(String(dto.html), { ...SAMPLE_MERGE, 'contract.date': today, 'company.name': brand.companyName || 'Origami Design + Build', 'company.address': brand.address || '', 'company.license': lic });
+    const merged = mergeContract(String(dto.html), { ...SAMPLE_MERGE, 'contract.date': today, 'company.name': brand.companyName || 'Origami Design + Build', 'company.address': brand.address || '', 'company.license': lic, 'company.phone': brand.phone || '', 'company.email': brand.email || '' });
     const type = typeOf(String(dto.type || 'owner'));
     const parties = [
       { key: 'p1', role: 'signer', label: type.counterpartyLabel, name: SAMPLE_MERGE['party.name'], email: SAMPLE_MERGE['party.email'] },
