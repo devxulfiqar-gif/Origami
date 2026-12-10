@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { SettingsService } from '../settings/settings.service';
+import { deliverableOnly } from '../mail/reserved';
 
 const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
@@ -266,6 +267,12 @@ export class GoogleService {
     replyTo?: string;
     attachments?: Array<{ filename: string; mimeType: string; content: Buffer }>;
   }) {
+    // Dec 10: never mail reserved example/test domains (seeded demo accounts) -- they only bounce.
+    opts = { ...opts, to: deliverableOnly(opts.to), cc: deliverableOnly(opts.cc) || undefined, bcc: deliverableOnly(opts.bcc) || undefined };
+    if (!opts.to) {
+      this.log.log(`Skipped "${opts.subject}": no deliverable recipient`);
+      return { id: '', threadId: '', from: '', to: '' };
+    }
     const token = await this.workspaceToken();
     const from = (await this.settings.get('google.senderEmail')) || (await this.settings.get('google.connectedEmail')) || '';
     const raw = buildMime({ ...opts, from });

@@ -418,3 +418,4 @@ Plan: My Mail drafts, templates, open tracking and email on contacts; sub line-i
 | R118 | Dec 10 UI Phase 2b — My Work inbox (/my-work): Approve / Answer / Do / Review + Waiting on others; Approvals loader shared | — | ✅ built |
 | R119 | Dec 10 fix — stale page files after a deploy: lazy pages reload once (60s guard); error card offers Reload for chunk-load errors | — | ✅ built |
 | R120 | Dec 10 fix — task drawer: Complete no longer reopens the task (autosave discarded after close; Special Actions Log + Phase panel); save-error reason shown under the close bar | — | ✅ built |
+| R121 | Dec 10 fix — sendMail drops reserved example/test domains (RFC 2606/6761); Gmail snippets entity-decoded | — | ✅ built |

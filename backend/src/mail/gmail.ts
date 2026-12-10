@@ -6,6 +6,15 @@ export interface GmailHeader { name: string; value: string }
 export interface GmailPart { partId?: string; mimeType?: string; filename?: string; headers?: GmailHeader[]; body?: { size?: number; data?: string; attachmentId?: string }; parts?: GmailPart[] }
 export interface GmailMessage { id: string; threadId: string; labelIds?: string[]; snippet?: string; internalDate?: string; payload?: GmailPart }
 
+/** Gmail's snippet comes HTML-escaped ("it&#39;s"); shown as plain text it must be decoded. */
+export function decodeSnippet(s: string | undefined): string {
+  const named: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+  return String(s || '').replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) => {
+    if (e[0] === '#') { const n = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10); return Number.isFinite(n) && n > 0 && n < 0x110000 ? String.fromCodePoint(n) : m; }
+    return named[e.toLowerCase()] ?? m;
+  });
+}
+
 export const headerOf = (p: GmailPart | undefined, name: string) => (p?.headers || []).find((h) => h.name.toLowerCase() === name.toLowerCase())?.value || '';
 export const fromB64Url = (s: string) => Buffer.from(String(s || '').replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
 
@@ -39,7 +48,7 @@ export function messageView(m: GmailMessage) {
     subject: headerOf(m.payload, 'Subject'), date: m.internalDate ? new Date(Number(m.internalDate)).toISOString() : headerOf(m.payload, 'Date'),
     messageId: headerOf(m.payload, 'Message-ID') || headerOf(m.payload, 'Message-Id'),
     unread: (m.labelIds || []).includes('UNREAD'),
-    snippet: m.snippet || '', html: b.html, text: b.text, attachments: b.attachments,
+    snippet: decodeSnippet(m.snippet), html: b.html, text: b.text, attachments: b.attachments,
   };
 }
 
