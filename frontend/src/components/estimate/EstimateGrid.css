@@ -119,10 +119,13 @@ tr.eg-scope td { background: var(--eg-head); border-top: 2px solid rgba(var(--rg
 .eg-side-toggle { display: none; }
 @media (min-width: 1280px) {
   .eg-side-toggle { display: inline-block; }
-  .eg-body.has-side { display: grid; grid-template-columns: minmax(0, 1fr) 440px; gap: 12px; align-items: start; }
+  .eg-body.has-side { display: grid; grid-template-columns: minmax(0, 1fr) clamp(480px, 36vw, 540px); gap: 12px; align-items: start; }
   .eg-body.has-side .eg-below { grid-template-columns: minmax(0, 1fr); position: sticky; top: 8px; max-height: calc(100vh - 160px); overflow: auto; overscroll-behavior: contain; }
   .eg-body.has-side .eg-gr { min-width: 0; }
   .eg-body.has-side .eg-gr .gr-num, .eg-body.has-side .eg-gr .gr-unit { display: none; }
+  /* Dec 10: the columns added up to more than the panel, so amounts showed as "95" for 9500. */
+  .eg-body.has-side .eg-gr th:nth-child(2) { min-width: 110px !important; }
+  .eg-body.has-side .eg-gr th:last-child:empty { width: 24px !important; }
   .eg-body.is-closed .eg-below { display: none; }
 }
 .eg-body { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
