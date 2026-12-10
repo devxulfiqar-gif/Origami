@@ -52,7 +52,7 @@ function Tile({ id, thumbV, title, sub, desc, flag, picked, onPick, onClick }: {
       <span className="pp-tile-img">
         {/* The saved small picture (Nov 10 sync), asked for only as it nears the screen; until it's made, Drive's thumbnail, then the photo itself. */}
         {thumbV
-          ? <LazyThumb src={api.fileRoom.smallUrl(id, 'thumb', thumbV)} alt={desc || title} />
+          ? <LazyThumb src={api.fileRoom.smallUrl(id, 'thumb', thumbV)} alt={desc || title} fallback={api.progressPhotos.url(id, { thumb: true, size: 480 })} />
           : <LazyThumb src={api.progressPhotos.url(id, { thumb: true, size: 480 })} alt={desc || title} fallback={api.progressPhotos.url(id)} />}
         {flag && <span className="pp-tile-flag">{flag}</span>}
         {onPick && <input type="checkbox" className="pp-tile-check" checked={!!picked} onClick={(e) => e.stopPropagation()} onChange={(e) => onPick(e.target.checked)} aria-label={`Select ${title}`} />}

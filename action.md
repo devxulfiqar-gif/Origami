@@ -420,3 +420,4 @@ Plan: My Mail drafts, templates, open tracking and email on contacts; sub line-i
 | R120 | Dec 10 fix — task drawer: Complete no longer reopens the task (autosave discarded after close; Special Actions Log + Phase panel); save-error reason shown under the close bar | — | ✅ built |
 | R121 | Dec 10 fix — sendMail drops reserved example/test domains (RFC 2606/6761); Gmail snippets entity-decoded | — | ✅ built |
 | R122 | Dec 10 fixes from tester — New Task inline subject error + real button; search loads per source with 20s timeout; subtask counts use isFinished; dashboard dashes until loaded | — | ✅ built |
+| R123 | Dec 10 fix — Progress Photos thumb falls back to the photo; LazyThumb shows No preview when every source fails | — | ✅ built |
