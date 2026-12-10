@@ -426,3 +426,4 @@ Plan: My Mail drafts, templates, open tracking and email on contacts; sub line-i
 | R126 | Dec 10 contracts — General Renovation contract (Template-MASTER_CONTRACT_5.23.docx) converted to a GC template, seeded once (settings flag), spec checks fields/no source codes | — | ✅ built |
 | R127 | Dec 10 contracts — fill-in form for unfilled merge fields (ContractFieldFill): labelled inputs, date picker, source links (project / CRM lead / Branding), Fill fields again; get() returns leadId; Settings ?tab=branding | — | ✅ built |
 | R128 | Contract PDFs restyled with letterhead; style picker with preview in Settings → Branding (Modern default) | Done |
+| R129 | Preview PDF on a draft saves first (no lost draw schedule / attachments) | Done |

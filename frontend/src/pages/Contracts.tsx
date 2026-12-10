@@ -207,7 +207,8 @@ function ContractDrawer({ id, onClose, onChanged }: { id: string; onClose: () =>
   const save = (remerge = false) => run('save', () => api.contracts.update(c.id, { ...draft, remerge }), remerge ? 'Fields filled in again' : 'Draft saved');
   const send = () => run('send', async () => { if (dirty) await api.contracts.update(c.id, draft); const r = await api.contracts.send(c.id, {}); if (!r.sent.length) throw new Error('Nobody left to send it to.'); }, 'Sent for signature');
   const resend = (key: string) => run('send', () => api.contracts.send(c.id, { resendKeys: [key] }), 'Link sent again');
-  const pdf = (download: boolean) => run('pdf', async () => openBlob(await api.contracts.pdf(c.id), `${c.number} ${c.title}.pdf`, download), download ? 'Downloaded' : 'Opened');
+  // Dec 10: a draft is saved first, so the PDF shows the edits and reloading afterwards doesn't drop them.
+  const pdf = (download: boolean) => run('pdf', async () => { if (isDraft && dirty) await api.contracts.update(c.id, draft); return openBlob(await api.contracts.pdf(c.id), `${c.number} ${c.title}.pdf`, download); }, download ? 'Downloaded' : 'Opened');
   const voidIt = () => { const r = window.prompt('Why is this contract being voided?'); if (r?.trim()) void run('void', () => api.contracts.void(c.id, r.trim()), 'Voided'); };
   const del = () => { if (confirm('Delete this draft?')) void run('del', () => api.contracts.remove(c.id), 'Draft deleted').then(onClose); };
   const setParty = (i: number, p: Partial<ContractParty>) => setDraft({ ...draft, parties: draft.parties.map((x, j) => (j === i ? { ...x, ...p } : x)) });
