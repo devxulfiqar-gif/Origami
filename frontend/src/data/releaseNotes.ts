@@ -20,6 +20,7 @@ export const RELEASES: Release[] = [
     date: '2026-12-04',
     title: 'Dec 4 sync: CRM stages you can change yourselves',
     items: [
+      { area: 'Client and sub links', kind: 'improved', text: 'Every link we send to people without an account (sign, approve, bid, upload, prequalify, text settings) now has the same frame with your logo. A link that has expired or been replaced says so plainly and tells them how to get a fresh one.', where: 'Public signing, approval, bid, upload and prequal links' },
       { area: 'Consultant portal', kind: 'improved', text: 'The consultant dashboard now greets you and opens with what is awaiting you. Each item opens its task, due dates read plainly, and late items are marked.', where: 'Dashboard (consultant accounts)' },
       { area: 'Client portal', kind: 'improved', text: 'The client dashboard now opens with a short greeting and “Awaiting you”: estimates waiting for their answer, with a Review and accept button. Then their tasks, then their projects. The four big number tiles became one summary line, dates read like “Dec 8, 2026”, and accepted estimates move to the bottom.', where: 'Dashboard, signed in as a client' },
       { area: 'Everywhere', kind: 'improved', text: 'The search at the top (Ctrl K) now also finds contracts, change orders, RFIs, meetings and files, not just pages, projects, leads, people and tasks. Type a project name and the kind of thing, for example “HOM contract”, and pick the result to open it. You only see what your role is allowed to open.', where: 'Top-bar search' },

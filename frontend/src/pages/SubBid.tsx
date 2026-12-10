@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api } from '../api';
+import { PublicFrame, LinkProblem } from '../components/PublicFrame';
 import { Skeleton } from '../components/Skeleton';
 
 interface View {
@@ -56,16 +57,9 @@ export function SubBid() {
     finally { setBusy(false); }
   };
 
-  const shell = (c: React.ReactNode) => (
-    <div style={{ minHeight: '100vh', background: 'var(--panel)', padding: '24px 16px', boxSizing: 'border-box' }}>
-      <div style={{ maxWidth: 820, margin: '0 auto' }}>
-        <div style={{ fontFamily: 'var(--font-display)', fontWeight: 800, fontSize: 18, color: 'var(--forest)', marginBottom: 18 }}>{doc?.companyName || 'Origami Design + Build'}</div>
-        {c}
-      </div>
-    </div>
-  );
+  const shell = (c: React.ReactNode) => <PublicFrame width={820}>{c}</PublicFrame>;
   if (loading) return shell(<Skeleton label="Loading…" />);
-  if (!doc) return shell(<div role="alert" style={{ fontSize: 13.5, color: '#8E2E0A', fontWeight: 600 }}>{err || 'This bid request could not be found.'}</div>);
+  if (!doc) return shell(<LinkProblem message={err || 'This bid request could not be found.'} />);
   const locked = doc.closed || doc.invite.status === 'awarded' || doc.invite.status === 'not_awarded';
   return shell(
     <div>
