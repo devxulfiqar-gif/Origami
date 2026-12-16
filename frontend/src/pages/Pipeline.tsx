@@ -1165,12 +1165,6 @@ export function Pipeline() {
   }, [visitFor?.id]);
   // Opening a different lead starts its trail at the most recent page.
   useEffect(() => { setAuditPage(0); }, [selectedId]);
-  // The Programming tab only exists while the lead is on that stage -- if it
-  // moves off (or a different lead is open) while that tab is showing, fall
-  // back rather than leaving the content area on a tab with no visible button.
-  useEffect(() => {
-    if (detailTab === 'programming' && selected?.stage !== 'zoning') setDetailTab('details');
-  }, [selected?.stage, detailTab]);
   const selectedStage = selected ? STAGES.find((st) => st.key === selected.stage) : null;
   useEffect(() => { setViewStageKey(null); }, [selected?.id]);
   const shownStage = (selected && viewStageKey && STAGES.find((st) => st.key === viewStageKey)) || selectedStage;
@@ -1652,10 +1646,10 @@ export function Pipeline() {
             })()}
           </div>
 
-          {/* Tabs -- Project Programming only while the lead is actually on that
-              stage; otherwise Full Details takes its place, as before. */}
+          {/* Tabs -- Nov 28 deck: Project Programming is there at every stage, so it can be
+              started early and looked back at after the lead moves on. */}
           <div style={{ display: 'flex', gap: 0, borderBottom: '1px solid rgba(var(--rgb-shade), 0.06)', padding: '0 12px', overflowX: 'auto', scrollbarWidth: 'thin' }}>
-            {(['overview', 'comms', 'tasks', 'client', ...(selected.stage === 'zoning' ? ['programming' as const] : []), 'roles', 'details'] as const).map((t) => {
+            {(['overview', 'comms', 'tasks', 'client', 'programming', 'roles', 'details'] as const).map((t) => {
               // Special Actions holds the lead's tasks and its FYI notes (Oct 26 review notes).
               const on = detailTab === t || (t === 'tasks' && detailTab === 'notes') || (t === 'client' && detailTab === 'files');
               const count = t === 'tasks' ? (notesByDeal[selected.id] || []).length : t === 'client' ? leadFiles.files.length : 0;

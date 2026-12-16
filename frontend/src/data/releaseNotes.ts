@@ -20,6 +20,7 @@ export const RELEASES: Release[] = [
     date: '2026-12-04',
     title: 'Dec 4 sync: CRM stages you can change yourselves',
     items: [
+      { area: 'CRM', kind: 'improved', text: 'The Project Programming tab is on every lead at every stage, not only at Project Programming, so you can start it early and look back at it later.' },
       { area: 'CRM', kind: 'improved', text: 'The client welcome email lists the documents in two groups: the ones they told us they have (please upload), then every other document in case they have it. If they have none yet, it says we understand and to share any they find. Each line can be changed in Settings → Client emails.' },
       { area: 'CRM', kind: 'new', text: 'Clients can send links as well as files from their upload page: a shared folder, a website or a listing, with a note on what it is. Links land in the lead’s files with the client’s uploads, and you get the same email.' },
       { area: 'CRM', kind: 'fixed', text: 'When Google Calendar opens in a new tab to book a meeting, the invite text the client sees no longer says “via Origami CRM” or tells them how to turn on Meet. That tip now shows to you as a message instead.' },

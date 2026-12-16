@@ -434,3 +434,4 @@ Plan: My Mail drafts, templates, open tracking and email on contacts; sub line-i
 | R134 | Nov 28 deck, slides 4–5 — CRM meeting popup fallback: client-facing invite text, Meet tip shown to staff as a toast | Done |
 | R135 | Nov 28 deck, slide 6 — client upload page: send a link + note (POST /client-upload/link; kind 'link' with note, filed with client uploads) | Done |
 | R136 | Nov 28 deck, slide 3 — welcome email: two groups (have / others if you happen to have any) + none-yet line; 4 new editable template fields | Done |
+| R137 | Nov 28 deck — CRM lead: Project Programming tab shown at every stage | Done |
