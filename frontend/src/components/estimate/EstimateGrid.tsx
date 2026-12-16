@@ -17,6 +17,7 @@ import {
 } from '../../data/estimateGrid';
 import { SourcePicker } from './SourcePicker';
 import { DetailCalculator } from './DetailCalculator';
+import { CashFlowPanel } from './CashFlowPanel';
 import { detailUsed } from '../../data/estimateDetail';
 import { StatementPicker } from './StatementPicker';
 import './EstimateGrid.css';
@@ -31,6 +32,8 @@ export interface EstimateHeader {
   isDefaultTemplate?: boolean;
   /** Square feet by kind; `total` gives the cost per square foot (Nov 13, F22). */
   areas?: Record<string, number> | null;
+  /** Nov 28 deck: invoicing terms for the cash flow model and the payment terms. */
+  cashFlow?: import('../../data/cashFlow').CashFlowTerms | null;
 }
 
 const BANDS_KEY = 'origami.estimate.hiddenBands';
@@ -744,6 +747,14 @@ export function EstimateGrid({ projectId, estimateId, onChanged, controlRef }: {
       <BelowTheLine head={head} sheet={sheet} result={result} editable={editable} see={moneyRights} explain={explain} onTip={setTip} saveHead={saveHead} updateGr={updateGr} onConvert={isTemplate ? undefined : () => void convertFromSf()}
         addGr={() => commit({ ...sheetRef.current, gr: [...sheetRef.current.gr, newGr()] })}
         removeGr={(id) => commit({ ...sheetRef.current, gr: sheetRef.current.gr.filter((g) => g.id !== id) })} />
+      {!restricted && !isTemplate && result.totals.totalProject != null && (
+        <div className="eg-cf-wrap">
+          <CashFlowPanel projectId={projectId} terms={head.cashFlow} scopes={sheet.scopes} lines={sheet.lines}
+            linePrice={new Map(result.lines.map((l) => [l.id, l.counted ? l.price : 0]))} totalProject={result.totals.totalProject || 0} editable={editable}
+            onTerms={(cf) => saveHead({ cashFlow: cf })}
+            onUseAsPayments={(rows) => { saveHead({ payments: rows.map((r, i) => ({ id: `p${Date.now().toString(36)}${i}`, label: r.label.slice(0, 120), mode: 'amt' as const, value: Math.round(r.amount) / 100, trigger: r.date })) }); toast(`Payment schedule set: ${rows.length} payments`); }} />
+        </div>
+      )}
       </div>
 
       {createPortal(

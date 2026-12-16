@@ -445,3 +445,4 @@ Plan: My Mail drafts, templates, open tracking and email on contacts; sub line-i
 | R145 | Markups: item numbers on the sheet, 25-char name, dated trail (note/photo/file/sketch), More actions + Add menus, list columns (Nov 28 slides 26-30) | Done |
 | R146 | RFI Merge duplicates under More (like tasks): merged content kept, others voided as merged (Nov 28 slide 31) | Done |
 | R147 | Estimating: Detail calculator per line (labor + material → Sub cost), GL $/sq ft, square-foot comparative side with Make an estimate (Nov 28 slides 35-38) | Done |
+| R148 | Cash flow model: invoicing terms (mobilization, line start, weekly/bi-weekly/monthly/four equal/start & complete, retainage) × lines × schedule; monthly chart, bills list, Use as the payment schedule (Nov 28 slides 40, 43) | Done |

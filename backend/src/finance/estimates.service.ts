@@ -512,6 +512,15 @@ export class EstimatesService {
     for (const k of ['intro', 'descriptionOfWork', 'terms', 'closing', 'additionalNotes'] as const) if (has(k)) e[k] = str(dto[k], 50000);
     if (has('columns')) e.columns = cleanColumns(dto.columns);
     if (has('payments')) e.payments = cleanPayments(dto.payments);
+    if (has('cashFlow')) {
+      const c = dto.cashFlow || {};
+      const pc = (v: unknown, name: string) => (v == null || v === '' ? undefined : (() => { const n = Number(v); if (!Number.isFinite(n) || n < 0 || n > 100) throw new BadRequestException(`${name} must be 0-100%.`); return Math.round(n * 100) / 100; })());
+      e.cashFlow = {
+        mobilizationPct: pc(c.mobilizationPct, 'Mobilization'), lineStartPct: pc(c.lineStartPct, 'Line item start'), retainagePct: pc(c.retainagePct, 'Retainage'),
+        progress: ['weekly', 'biweekly', 'monthly', 'four', 'startEnd'].includes(String(c.progress)) ? c.progress : 'monthly',
+        start: /^\d{4}-\d{2}-\d{2}$/.test(String(c.start || '')) ? String(c.start) : undefined,
+      };
+    }
     if (has('areas')) {
       const a = dto.areas || {};
       e.areas = Object.fromEntries(['total', 'glPerSqft', 'comparePerSf', 'demolish', 'footprint', 'built', 'conditioned', 'roof', 'hardscape', 'landscape'].filter((k) => a[k] != null && a[k] !== '').map((k) => [k, Math.max(0, Number(a[k]) || 0)]));

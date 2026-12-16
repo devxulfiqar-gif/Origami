@@ -3035,6 +3035,7 @@ export interface EstimateColumn {
   /** The column group it sits under (prime | precon | sub | markup | notes). */
   band?: string;
 }
+export interface EstimateCashFlowTerms { mobilizationPct?: number; lineStartPct?: number; progress?: 'weekly' | 'biweekly' | 'monthly' | 'four' | 'startEnd'; start?: string; retainagePct?: number }
 export interface EstimatePayment { id: string; label: string; mode: 'pct' | 'amt'; value: number; trigger?: string }
 export interface EstimateAreas { total?: number; /** Nov 28 deck: General Liability as $ per square foot. */ glPerSqft?: number; /** Nov 28 deck: the square-foot comparative estimate's $ per square foot. */ comparePerSf?: number; demolish?: number; footprint?: number; built?: number; conditioned?: number; roof?: number; hardscape?: number; landscape?: number }
 
@@ -3098,6 +3099,8 @@ export class EstimateEntity extends FinanceStamped {
   @Column({ type: 'simple-json', nullable: true }) areas!: EstimateAreas | null;
   @Column({ type: 'simple-json', nullable: true }) columns!: EstimateColumn[] | null;
   @Column({ type: 'simple-json', nullable: true }) payments!: EstimatePayment[] | null;
+  /** Nov 28 deck (slides 40, 43): how it is invoiced, for the cash flow model and the payment terms. */
+  @Column({ type: 'simple-json', nullable: true }) cashFlow!: EstimateCashFlowTerms | null;
   /**
    * Nov 23 (Edward p30, the roll-up): which building of the project this
    * estimate prices (projects.structures key, e.g. Main house / ADU) and who
