@@ -20,6 +20,7 @@ export const RELEASES: Release[] = [
     date: '2026-12-04',
     title: 'Dec 4 sync: CRM stages you can change yourselves',
     items: [
+      { area: 'CRM', kind: 'improved', text: 'The Client Card is now part of the Client Profile: fill it in on step 6 of the lead form, and see it with decision makers (who has authority) and personality in one Client Profile section, with its change highlights and earlier versions.' },
       { area: 'CRM', kind: 'improved', text: 'Lead details read like the form they were collected on, with an Edit button per section that opens the form on that step. A past stage picked on the progress bar is read-only until you press Edit, and Selected Stage Data shows an orange dot (red when new to you) when collected data was changed.' },
       { area: 'RFIs', kind: 'new', text: 'Send an RFI by “Email (PDF attached)” as before, or “Publish to ODIN”: the recipient, and anyone copied who has a login, gets an email with a link to view and answer it in ODIN plus a bell notice. No PDF goes out, so the drawings and files stay in ODIN.' },
       { area: 'Daily log', kind: 'improved', text: 'Equipment in the daily report is picked from a list: the company’s equipment in Assets (there is a new Equipment / machinery category) and machines already logged on the project. If two machines are typed into one row (“Crane n Generator”), the report offers to split them into a row each.' },

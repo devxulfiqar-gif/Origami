@@ -9,7 +9,7 @@ import { ClientWelcomeCard, LeadFilesTab, LeadStageFiles, useLeadFiles } from '.
 import { EmailLink, MapLink, PhoneLink } from '../components/ContactLinks';
 import { ClampText } from '../components/ClampText';
 import { SaveBar, mergeSaved, useAutosave } from '../autosave';
-import { ClientBackgroundPanel, type ClientBackground } from '../components/ClientBackgroundPanel';
+import { ClientBackgroundPanel, CLIENT_FACTS, type ClientBackground } from '../components/ClientBackgroundPanel';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { askDeadReason } from '../components/DeadReasonDialog';
 import { askPerson } from '../components/AskPerson';
@@ -1225,7 +1225,12 @@ export function Pipeline() {
                   ] },
                   { key: 'project', title: '4. Project', rows: [['Property Type', ld?.propertyType || '', 'propertyType'], ['Potential Project Type', ld?.potentialProjectType || '', 'potentialProjectType'], ['Contract Type', ld?.contractType || '', 'contractType'], ['Homework Completed', (ld?.homeworkCompleted || []).join(', '), 'homeworkCompleted'], ['Vision / Scope', ld?.projectVision || selected.notes || '', 'projectVision'], ['Website', ld?.website || '', 'website']] },
                   { key: 'budget', title: '5. Budget & Timeline', rows: [['Reason for Project', ld?.reasonForProject || '', 'reasonForProject'], ['Budget Position', ld?.budgetPosition || '', 'budgetPosition'], ['Funding Status', ld?.fundingStatus || '', 'fundingStatus'], ['Desired Start', ld?.desiredStart || '', 'desiredStart'], ['Design Duration', ld?.designDuration || '', 'designDuration'], ['Construction Duration', ld?.constructionDuration || '', 'constructionDuration'], ...(ld?.expectedDuration ? [['Expected Duration (earlier, overall)', ld.expectedDuration, 'expectedDuration'] as [string, string, string]] : []), ['Length of Ownership', ld?.expectedLengthOfOwnership || '', 'expectedLengthOfOwnership']] },
-                  { key: 'clientProfile', title: '6. Client Profile', rows: [['Decision Makers', ld?.decisionMakers || '', 'decisionMakers'], ['Client Personality', ld?.clientPersonality || '', 'clientPersonality']] },
+                  // Nov 28 deck (slide 16): the Client Card is part of the Client Profile -- one form, one place.
+                  { key: 'clientProfile', title: '6. Client Profile', rows: [['Decision Makers (who has authority)', ld?.decisionMakers || '', 'decisionMakers'], ['Client Personality', ld?.clientPersonality || '', 'clientPersonality'],
+                    ...CLIENT_FACTS.map((f) => [f.label, (ld as any)?.clientBackground?.facts?.[f.key] || '', 'clientBackground'] as [string, string, string]),
+                    ...(((ld as any)?.clientBackground?.notes || []) as { text: string; at: string; by?: string }[]).slice().sort((a, b) => (b.at || '').localeCompare(a.at || ''))
+                      .map((n) => [`Background note · ${new Date(n.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}${n.by ? ` · ${n.by}` : ''}`, n.text, 'clientBackground'] as [string, string, string]),
+                  ] },
                 ].map((s) => ({
                   key: s.key,
                   title: s.title,
@@ -1700,13 +1705,6 @@ export function Pipeline() {
             <div style={{ padding: '14px 20px 0' }}><LeadFullDetails leadId={selected.id} stamp={leadDetails[selected.id]?.updatedAt} sections={leadSections(selected).filter((x) => CLIENT_SECTIONS.includes(x.key))} onEdit={(k) => void openEdit(selected, SECTION_TAB[k] || 1)} /></div>
 
             <div style={{ padding: '14px 20px 0' }}><ClientScore score={(leadDetails[selected.id] as any)?.fitScore} /></div>
-            <ClientBackgroundPanel
-              leadId={selected.id}
-              clientName={(leadDetails[selected.id]?.firstName || '').trim() ? `${leadDetails[selected.id]?.firstName} ${leadDetails[selected.id]?.lastName || ''}`.trim() : selected.client || selected.name}
-              value={(leadDetails[selected.id] as any)?.clientBackground as ClientBackground | undefined}
-              version={() => leadStamp(selected.id, leadDetailsRef.current[selected.id]?.updatedAt)}
-              onSaved={(bg, updatedAt) => setLeadDetails((p) => ({ ...p, [selected.id]: { ...(p[selected.id] || baseLead(selected)), clientBackground: bg, ...(updatedAt ? { updatedAt } : {}) } as NewLead }))}
-            />
                         <div style={{ padding: '18px 20px 0', fontFamily: 'var(--font-display)', fontSize: 15, fontWeight: 700, color: 'var(--ink)' }}>CRM files</div>
 
             <div style={{ padding: '16px 20px 0' }}><ClientWelcomeCard leadId={selected.id} defaultTo={leadDetails[selected.id]?.email || selected.email} homework={leadDetails[selected.id]?.homeworkCompleted || []} /></div>
@@ -2875,6 +2873,21 @@ export function Pipeline() {
                     </div>
                   </FormGrid>
                   <SectionExtras {...sectionExtrasProps('clientProfile')} />
+                  {/* Nov 28 deck (slide 16): the Client Card lives in the Client Profile. It saves as you type. */}
+                  <div style={{ marginTop: 18, borderTop: '1px solid rgba(var(--rgb-shade), 0.08)' }}>
+                    <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--forest)', padding: '14px 0 0' }}>Client card — who they are</div>
+                    {editingId ? (
+                      <div style={{ margin: '0 -20px' }}>
+                        <ClientBackgroundPanel
+                          leadId={editingId}
+                          clientName={[nl.firstName, nl.lastName].filter(Boolean).join(' ').trim() || nl.leadName || 'the client'}
+                          value={(leadDetails[editingId] as any)?.clientBackground as ClientBackground | undefined}
+                          version={() => leadStamp(editingId, leadDetailsRef.current[editingId]?.updatedAt)}
+                          onSaved={(bg, updatedAt) => setLeadDetails((p) => ({ ...p, [editingId]: { ...(p[editingId] || nl), clientBackground: bg, ...(updatedAt ? { updatedAt } : {}) } as NewLead }))}
+                        />
+                      </div>
+                    ) : <div style={{ fontSize: 12, color: 'var(--c-9aa39d)', fontStyle: 'italic', paddingTop: 6 }}>Save the lead first (add a project name) — then the client card can be filled in here.</div>}
+                  </div>
                 </>)}
               </div>
               </IntakeCtx.Provider>
