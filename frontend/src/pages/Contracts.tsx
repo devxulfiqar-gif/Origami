@@ -85,8 +85,8 @@ export function Contracts() {
 function Drawer({ title, onClose, children, width = 760 }: { title: React.ReactNode; onClose: () => void; children: React.ReactNode; width?: number }) {
   // Portalled: a transformed ancestor would otherwise trap the fixed overlay inside the page.
   return createPortal(
-    <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(var(--rgb-shade), 0.45)', zIndex: 140, display: 'flex', justifyContent: 'flex-end' }}>
-      <div role="dialog" onClick={(e) => e.stopPropagation()} style={{ width, maxWidth: '100vw', height: '100%', background: 'var(--surface)', overflowY: 'auto', boxShadow: '-18px 0 48px rgba(var(--rgb-shade), 0.22)', display: 'flex', flexDirection: 'column' }}>
+    <div className="side-overlay" onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(var(--rgb-shade), 0.45)', zIndex: 140, display: 'flex', justifyContent: 'flex-end' }}>
+      <div className="side-panel" role="dialog" onClick={(e) => e.stopPropagation()} style={{ width, maxWidth: '100vw', height: '100%', background: 'var(--surface)', overflowY: 'auto', boxShadow: '-18px 0 48px rgba(var(--rgb-shade), 0.22)', display: 'flex', flexDirection: 'column' }}>
         <div style={{ padding: '18px 22px', borderBottom: '1px solid var(--border)', display: 'flex', gap: 10, alignItems: 'flex-start', position: 'sticky', top: 0, background: 'var(--surface)', zIndex: 2 }}>
           <div style={{ flex: 1, minWidth: 0 }}>{title}</div>
           <button type="button" aria-label="Close" onClick={onClose} style={{ border: 0, background: 'transparent', fontSize: 20, color: 'var(--muted)', cursor: 'pointer' }}>×</button>

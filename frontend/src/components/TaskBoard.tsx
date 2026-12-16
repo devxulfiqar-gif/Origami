@@ -1135,7 +1135,7 @@ export function TaskBoard({ projectId, leadId, initialTaskId, board }: {
         const projectName = selected.projectId != null ? projectNames[selected.projectId] : null;
         // Portalled: a transformed ancestor would otherwise trap the fixed overlay inside the board.
         return createPortal(
-        <div onClick={() => setSelectedId(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(var(--rgb-shade), 0.45)', zIndex: 130, display: 'flex', justifyContent: 'flex-end', animation: 'fadeIn 0.18s ease' }}>
+        <div className="side-overlay" onClick={() => setSelectedId(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(var(--rgb-shade), 0.45)', zIndex: 130, display: 'flex', justifyContent: 'flex-end', animation: 'fadeIn 0.18s ease' }}>
           {!isMobile && <PanelResizeHandle {...panelW} />}
           <div onClick={(e) => e.stopPropagation()} style={{ width: isMobile ? '100%' : panelW.width, maxWidth: '96vw', height: '100%', background: 'var(--surface)', overflowY: 'auto', boxShadow: '-14px 0 46px rgba(var(--rgb-ink), 0.22)' }}>
             {canManage && (

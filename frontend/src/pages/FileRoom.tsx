@@ -854,9 +854,9 @@ export function FileRoom() {
       )}
 
       {selected && (
-        <div onClick={() => setSelectedFileId(null)}
+        <div className="side-overlay" onClick={() => setSelectedFileId(null)}
              style={{ position: 'fixed', inset: 0, background: 'rgba(var(--rgb-shade), 0.45)', zIndex: 140, display: 'flex', justifyContent: 'flex-end', animation: 'fadeIn 0.18s ease' }}>
-          <div onClick={(e) => e.stopPropagation()}
+          <div className="side-panel" onClick={(e) => e.stopPropagation()}
                style={{ width: 400, maxWidth: '92vw', height: '100%', background: 'var(--surface)', overflowY: 'auto', boxShadow: '-14px 0 46px rgba(var(--rgb-ink), 0.22)' }}>
             <div style={{ padding: '18px 22px', borderBottom: '1px solid rgba(var(--rgb-shade), 0.06)', display: 'flex', gap: 12, alignItems: 'flex-start' }}>
               <div style={{ width: 44, height: 44, borderRadius: 10, background: extStyle(selected.ext).bg, color: extStyle(selected.ext).c, display: 'grid', placeItems: 'center', fontSize: 10, fontWeight: 800, flexShrink: 0 }}>{(selected.ext || '?').slice(0, 4)}</div>

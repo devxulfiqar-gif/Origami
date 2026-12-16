@@ -448,8 +448,8 @@ export function RfiDrawer({ rfi, canManage, onClose, onChanged, onDeleted }: {
 
   // Portalled (Nov 17): inside the animated page a transformed ancestor clipped the fixed panel to the list.
   return createPortal(
-    <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(var(--rgb-shade), 0.5)', zIndex: 130, display: 'flex', justifyContent: 'flex-end', animation: 'fadeIn 0.15s ease' }}>
-      <div onClick={(e) => e.stopPropagation()} style={{ background: 'var(--surface)', width: 900, maxWidth: '96vw', height: '100%', overflowY: 'auto', overflowX: 'hidden', overflowWrap: 'anywhere', boxShadow: '-24px 0 60px rgba(var(--rgb-shade), 0.15)', animation: 'scaleIn 0.2s ease' }}>
+    <div className="side-overlay" onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(var(--rgb-shade), 0.5)', zIndex: 130, display: 'flex', justifyContent: 'flex-end', animation: 'fadeIn 0.15s ease' }}>
+      <div className="side-panel" onClick={(e) => e.stopPropagation()} style={{ background: 'var(--surface)', width: 900, maxWidth: '96vw', height: '100%', overflowY: 'auto', overflowX: 'hidden', overflowWrap: 'anywhere', boxShadow: '-24px 0 60px rgba(var(--rgb-shade), 0.15)', animation: 'scaleIn 0.2s ease' }}>
         {/* Nov 27 (Weekly Sync): one row like a task's -- the next step, More ▾ (duplicate, convert and the rest), saved, Save & close, ✕. */}
         <div style={{ position: 'sticky', top: 0, zIndex: 3, background: 'var(--surface)', padding: '10px 24px', borderBottom: '1px solid rgba(var(--rgb-shade), 0.06)', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           {(() => {
