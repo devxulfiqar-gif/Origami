@@ -155,6 +155,11 @@ export class RfisController {
     return this.rfis.reopen(id, await this.actor(a));
   }
 
+  @Post(':id/merge')
+  async merge(@Param('id') id: string, @Body() dto: { fromIds?: string[] }, @Headers('authorization') a?: string) {
+    return this.rfis.merge(id, dto || {}, await this.actor(a));
+  }
+
   @Post(':id/void')
   async void(@Param('id') id: string, @Body() dto: { reason?: string }, @Headers('authorization') a?: string) {
     return this.rfis.void(id, dto || {}, await this.actor(a));

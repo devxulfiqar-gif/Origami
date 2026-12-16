@@ -443,3 +443,4 @@ Plan: My Mail drafts, templates, open tracking and email on contacts; sub line-i
 | R143 | Lead sections: form-style read-only details with Edit per section; past stages read-only until Edit; change dot on Selected Stage Data; stage-picker note (Nov 28 slides 17, 18, 20) | Done |
 | R144 | Client Card merged into Client Profile: one form (lead form step 6), one read-only section on the Client tab (Nov 28 slides 15-16) | Done |
 | R145 | Markups: item numbers on the sheet, 25-char name, dated trail (note/photo/file/sketch), More actions + Add menus, list columns (Nov 28 slides 26-30) | Done |
+| R146 | RFI Merge duplicates under More (like tasks): merged content kept, others voided as merged (Nov 28 slide 31) | Done |

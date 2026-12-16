@@ -892,6 +892,8 @@ export const api = {
     draftLayer: (id: string, fileId: string) => request<{ layer: string; rfiId: string; number: string }>(`/rfis/${encodeURIComponent(id)}/draft-layer`, { method: 'POST', body: JSON.stringify({ fileId }) }),
     publishMarkups: (id: string) => request<{ published: number; layer: string }>(`/rfis/${encodeURIComponent(id)}/publish-markups`, { method: 'POST' }),
     list: (projectId?: number) => request<any[]>(`/rfis${projectId ? `?projectId=${projectId}` : ''}`),
+    /** Nov 28 deck: merge duplicate RFIs into this one (the others are voided as merged). */
+    merge: (id: string, fromIds: string[]) => request<any>(`/rfis/${encodeURIComponent(id)}/merge`, { method: 'POST', body: JSON.stringify({ fromIds }) }),
     /** One page of the RFI log, filtered and sorted on the server, with its counts and stat cards. */
     page: (o: { projectId?: number; status?: string; q?: string; csi?: string; sort?: string; dir?: string; page?: number; size?: number; today?: string }) => {
       const params = new URLSearchParams();

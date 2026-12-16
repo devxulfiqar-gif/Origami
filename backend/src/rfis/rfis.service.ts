@@ -1,6 +1,7 @@
 import { LetterheadService } from '../settings/letterhead.service';
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { RFI_LABEL_MAX, rfiLabel } from './rfi-label';
+import { mergeRfiInto } from './rfi-merge';
 import { NotifyHub } from '../notifications/notify-hub.service';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
@@ -557,6 +558,33 @@ export class RfisService {
     this.event(r, actor, 'voided', reason);
     r.updatedAt = now(); r.updatedBy = actor.name;
     await this.repo.save(r);
+    return this.get(id, actor);
+  }
+
+  /** Nov 28 deck (slide 31): merge duplicates into this RFI, like tasks; the others are voided as merged. */
+  async merge(id: string, dto: { fromIds?: string[] }, actor: Actor) {
+    await this.need(actor, 'manage');
+    const keep = await this.load(id, actor);
+    const ids = [...new Set((Array.isArray(dto?.fromIds) ? dto.fromIds : []).map(String))].filter((x) => x && x !== id);
+    if (!ids.length) throw new BadRequestException('Pick the RFIs to merge into this one.');
+    if (keep.status === 'void' || keep.status === 'closed') throw new BadRequestException('Reopen this RFI before merging others into it.');
+    const others: RfiEntity[] = [];
+    for (const oid of ids) {
+      const o = await this.load(oid, actor);
+      if (Number(o.projectId) !== Number(keep.projectId)) throw new BadRequestException(`${o.number} is on another project.`);
+      if (o.status === 'void') throw new BadRequestException(`${o.number} is already void.`);
+      others.push(o);
+    }
+    Object.assign(keep, mergeRfiInto(keep, others));
+    this.event(keep, actor, 'merged in', others.map((o) => `${o.number}${o.subject ? ` (${o.subject})` : ''}`).join(', '));
+    keep.updatedAt = now(); keep.updatedBy = actor.name;
+    await this.repo.save(keep);
+    for (const o of others) {
+      o.status = 'void'; o.voidReason = `Merged into ${keep.number}`;
+      this.event(o, actor, 'merged into', keep.number);
+      o.updatedAt = now(); o.updatedBy = actor.name;
+      await this.repo.save(o);
+    }
     return this.get(id, actor);
   }
 

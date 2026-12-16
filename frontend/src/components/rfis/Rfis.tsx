@@ -356,7 +356,7 @@ export function RfiLog({ projectId, projectName, openId, compact }: { projectId?
 
 // ------------------------------------------------------------------ the drawer
 
-type Panel = null | 'send' | 'answer' | 'void' | 'close';
+type Panel = null | 'send' | 'answer' | 'void' | 'close' | 'merge';
 
 /**
  * One RFI. Text fields save themselves (3 s after typing stops, or Save);
@@ -470,6 +470,7 @@ export function RfiDrawer({ rfi, canManage, onClose, onChanged, onDeleted }: {
                 { label: 'Re-send', disabled: busy, hidden: !(canManage && rec.status === 'open'), onClick: () => setPanel('send') },
                 { label: 'Create change order', disabled: busy, hidden: !(canManage && rec.status === 'answered' && draft.costImpact === 'yes' && !rec.changeOrderId), onClick: () => { void createChangeOrder(); } },
                 { label: 'Reopen', disabled: busy, hidden: !(canManage && (rec.status === 'closed' || rec.status === 'void')), onClick: () => act(() => api.rfis.reopen(rec.id), 'Reopened') },
+                { label: '⇲ Merge duplicates…', disabled: busy, hidden: !(canManage && rec.status !== 'void' && rec.status !== 'closed'), onClick: () => setPanel('merge') },
                 { label: 'PDF', onClick: () => { window.open(api.rfis.pdfUrl(rec.id), '_blank', 'noopener,noreferrer'); } },
                 rec.status === 'draft' && !rec.dateSent
                   ? { label: 'Delete draft', danger: true, disabled: busy, hidden: !canManage, onClick: () => { if (confirm(`Delete draft ${rec.number}?`)) api.rfis.remove(rec.id).then(() => { onDeleted(rec.id); toast('Draft deleted'); }).catch((e: Error) => toast('⚠ ' + e.message)); } }
@@ -546,6 +547,8 @@ export function RfiDrawer({ rfi, canManage, onClose, onChanged, onDeleted }: {
               </div>
             </div>
           )}
+          {panel === 'merge' && <RfiMergePanel rec={rec} busy={busy} onCancel={() => setPanel(null)}
+            onMerge={(ids) => act(async () => { const r = await api.rfis.merge(rec.id, ids); ids.forEach((x) => { api.rfis.get(x).then(onChanged).catch(() => undefined); }); return r; }, `Merged ${ids.length} into ${rec.number}`)} />}
           {(panel === 'void' || panel === 'close') && (
             <div style={{ marginTop: 12, padding: 14, background: panel === 'void' ? '#FBEDE6' : 'var(--panel)', borderRadius: 'var(--r-12)' }}>
               <textarea autoFocus value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder={panel === 'void' ? 'Why is it void? (e.g. duplicate of RFI-004, withdrawn)' : 'Closing note (optional)'} style={{ ...input, resize: 'vertical' }} />
@@ -718,3 +721,37 @@ export function RfiDrawer({ rfi, canManage, onClose, onChanged, onDeleted }: {
 
 // ------------------------------------------------------------------ from a task
 
+
+/** Nov 28 deck (slide 31): pick duplicate RFIs on the same project to fold into this one, like merging tasks. */
+function RfiMergePanel({ rec, busy, onMerge, onCancel }: { rec: Rfi; busy: boolean; onMerge: (ids: string[]) => void; onCancel: () => void }) {
+  const [rows, setRows] = useState<Rfi[] | null>(null);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [q, setQ] = useState('');
+  useEffect(() => {
+    let live = true;
+    api.rfis.list(rec.projectId).then((r) => { if (live) setRows((r as Rfi[]).filter((x) => x.id !== rec.id && x.status !== 'void')); }).catch(() => { if (live) setRows([]); });
+    return () => { live = false; };
+  }, [rec.id, rec.projectId]);
+  const shown = (rows || []).filter((r) => !q.trim() || `${r.number} ${r.subject}`.toLowerCase().includes(q.trim().toLowerCase()));
+  return (
+    <div style={{ marginTop: 12, padding: 14, background: 'var(--panel)', borderRadius: 'var(--r-12)', display: 'grid', gap: 8 }}>
+      <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--ink)' }}>Merge duplicates into {rec.number}</div>
+      <div style={{ fontSize: 12, color: 'var(--muted)' }}>Their questions (under their number), files, drawings, copies and notes come into {rec.number}; they’re voided as “Merged into {rec.number}”.</div>
+      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find an RFI on this project…" aria-label="Find an RFI" style={{ minHeight: 36, padding: '0 10px', borderRadius: 8, border: '1px solid rgba(var(--rgb-shade), 0.14)', font: 'inherit', fontSize: 13 }} />
+      <div style={{ maxHeight: 220, overflowY: 'auto', display: 'grid', gap: 2 }}>
+        {rows === null ? <div style={{ fontSize: 12, color: 'var(--muted)' }}>Loading…</div>
+          : !shown.length ? <div style={{ fontSize: 12, color: 'var(--muted)', fontStyle: 'italic' }}>No other RFIs to merge on this project.</div>
+            : shown.map((r) => (
+              <label key={r.id} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '6px 8px', borderRadius: 8, background: picked.has(r.id) ? 'var(--surface)' : undefined, cursor: 'pointer', fontSize: 13 }}>
+                <input type="checkbox" checked={picked.has(r.id)} onChange={() => setPicked((p) => { const n = new Set(p); if (n.has(r.id)) n.delete(r.id); else n.add(r.id); return n; })} />
+                <b>{r.number}</b><span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.subject}</span><small style={{ color: 'var(--muted)' }}>{r.status}</small>
+              </label>
+            ))}
+      </div>
+      <div style={{ display: 'flex', gap: 8 }}>
+        <button type="button" disabled={busy || !picked.size} onClick={() => { if (window.confirm(`Merge ${picked.size} RFI${picked.size === 1 ? '' : 's'} into ${rec.number}? They will be voided as merged.`)) onMerge([...picked]); }} style={{ minHeight: 36, padding: '0 16px', borderRadius: 999, border: 0, background: 'var(--forest)', color: '#fff', fontWeight: 700, cursor: busy || !picked.size ? 'not-allowed' : 'pointer', opacity: busy || !picked.size ? 0.6 : 1 }}>Merge {picked.size || ''} into {rec.number}</button>
+        <button type="button" onClick={onCancel} style={{ minHeight: 36, padding: '0 16px', borderRadius: 999, border: '1px solid rgba(var(--rgb-shade), 0.14)', background: 'var(--surface)', cursor: 'pointer' }}>Cancel</button>
+      </div>
+    </div>
+  );
+}

@@ -20,6 +20,7 @@ export const RELEASES: Release[] = [
     date: '2026-12-04',
     title: 'Dec 4 sync: CRM stages you can change yourselves',
     items: [
+      { area: 'RFIs', kind: 'new', text: 'Merge duplicate RFIs like tasks: More ▾ → Merge duplicates… folds the picked RFIs on the same project into this one (their questions under their number, files, drawings, copies and notes) and voids them as "Merged into RFI-…".' },
       { area: 'File Room', kind: 'improved', text: 'Markups: each one has an item number drawn beside it on the sheet, a short name (up to 25 characters, taken from its text until you change it), and a trail of dated notes, photos, files and sketches. Its actions sit under More actions and + Add, and the list shows Item #, Type, Name, Plan, Origin, Status and Page.' },
       { area: 'CRM', kind: 'improved', text: 'The Client Card is now part of the Client Profile: fill it in on step 6 of the lead form, and see it with decision makers (who has authority) and personality in one Client Profile section, with its change highlights and earlier versions.' },
       { area: 'CRM', kind: 'improved', text: 'Lead details read like the form they were collected on, with an Edit button per section that opens the form on that step. A past stage picked on the progress bar is read-only until you press Edit, and Selected Stage Data shows an orange dot (red when new to you) when collected data was changed.' },
