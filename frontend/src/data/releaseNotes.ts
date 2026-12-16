@@ -20,6 +20,7 @@ export const RELEASES: Release[] = [
     date: '2026-12-04',
     title: 'Dec 4 sync: CRM stages you can change yourselves',
     items: [
+      { area: 'CRM', kind: 'fixed', text: 'When Google Calendar opens in a new tab to book a meeting, the invite text the client sees no longer says “via Origami CRM” or tells them how to turn on Meet. That tip now shows to you as a message instead.' },
       { area: 'CRM', kind: 'improved', text: 'On a lead, the audit trail takes at most a third of the panel and scrolls inside. More no longer has ← Back to a stage; use Move to or the progress bar.' },
       { area: 'RFIs', kind: 'improved', text: 'The note that goes with an RFI is now under Routing and always on show, so you can write it while you fill in who it goes to. Send uses that note.' },
       { area: 'Daily log', kind: 'improved', text: 'The weekly report has a Sunday – Saturday week, now the default. The week you pick is saved on the project, so everyone sees that project’s week (and the Monday auto-save uses it).' },

@@ -986,12 +986,14 @@ export function Pipeline() {
     const label = video ? 'Virtual F2F Meeting' : 'Phone Consultation';
     const text = encodeURIComponent(`${label} — ${deal.name}`);
     const details = encodeURIComponent(
-      (video ? 'Virtual F2F meeting via Origami CRM. Turn on "Add Google Meet video conferencing" in the event to generate the Meet link.' : 'Phone consultation via Origami CRM.')
+      // Nov 28 deck: this text goes to the client, so no internal wording or staff instructions.
+      (video ? `Virtual face-to-face meeting about ${deal.name}. The video link is in this invitation.` : `Phone consultation about ${deal.name}. We will call you at the time above.`)
       + (meetingAgenda.trim() ? `\n\nAgenda: ${meetingAgenda.trim()}` : ''),
     );
     const guests = deal.email ? `&add=${encodeURIComponent(deal.email)}` : '';
     const url = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${text}&dates=${fmt(start)}/${fmt(end)}${guests}&details=${details}`;
     window.open(url, '_blank', 'noopener');
+    if (video) toast('In the Google tab, turn on “Add Google Meet video conferencing”, then Save.');
   };
 
   /**
