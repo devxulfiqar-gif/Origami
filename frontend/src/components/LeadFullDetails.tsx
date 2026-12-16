@@ -28,8 +28,10 @@ function seenWhenOpened(leadId: string) {
  * values only, a tab per section. A value that was changed after it was first
  * filled in is shown in orange (hover for what it was), and each section ends
  * with its earlier versions -- who changed what, when.
+ * Nov 28 deck (slide 18): laid out like the form it was collected on, read-only,
+ * with an Edit button per section.
  */
-export function LeadFullDetails({ leadId, stamp, sections }: { leadId: string; stamp?: string; sections: { key: string; title: string; rows: Row[] }[] }) {
+export function LeadFullDetails({ leadId, stamp, sections, onEdit }: { leadId: string; stamp?: string; sections: { key: string; title: string; rows: Row[] }[]; onEdit?: (sectionKey: string) => void }) {
   const [tab, setTab] = useState(sections[0]?.key || '');
   const [versions, setVersions] = useState<Version[] | null>(null);
   const [showAll, setShowAll] = useState(false);
@@ -80,15 +82,20 @@ export function LeadFullDetails({ leadId, stamp, sections }: { leadId: string; s
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><span style={{ width: 7, height: 7, borderRadius: 999, background: NEW_DOT }} />New change since you last looked</span>
         </div>
       )}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '4px 0 10px' }}>
+        <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--ink)', flex: 1 }}>{current.title}</div>
+        {onEdit && <button type="button" className="ak-btn" style={{ height: 30 }} onClick={() => onEdit(current.key)} aria-label={`Edit ${current.title.replace(/^\d+\.\s*/, '')}`}>✎ Edit</button>}
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '10px 14px' }}>
         {current.rows.map(([label, value, field], i) => {
           const ch = field ? lastChange.get(field) : undefined;
           const fresh = isNewChange(ch, seen[current.key], authUser?.name);
+          const long = value.length > 60 || value.includes('\n');
           return (
             <div key={label + i} className={fresh ? 'row-new' : undefined} title={ch ? `${fresh ? 'New change — ' : ''}Changed ${when(ch.at)}${ch.by ? ` by ${ch.by}` : ''} — was: ${show(ch.from)}` : undefined}
-              style={{ display: 'flex', gap: 10, padding: '8px 10px', background: fresh ? '#FBDCD8' : ch ? '#FBE3C6' : 'var(--panel)', border: fresh ? '1px solid #D9645A' : ch ? '1px solid #E8A55C' : '1px solid transparent', borderRadius: 8 }}>
-              <span style={{ fontSize: 11, color: ch ? '#8A4B0F' : 'var(--muted)', fontWeight: 600, flex: '0 0 44%' }}>{label}</span>
-              <span style={{ fontSize: 12, color: ch ? '#5A300A' : 'var(--ink)', flex: 1, wordBreak: 'break-word', whiteSpace: 'pre-wrap' }}>{value}</span>
+              style={{ gridColumn: long ? '1 / -1' : undefined, minWidth: 0 }}>
+              <div style={{ fontSize: 11.5, color: ch ? '#8A4B0F' : 'var(--muted)', fontWeight: 600, marginBottom: 4 }}>{label}</div>
+              <div style={{ fontSize: 13, color: ch ? '#5A300A' : 'var(--ink)', padding: '8px 12px', minHeight: 36, borderRadius: 10, background: fresh ? '#FBDCD8' : ch ? '#FBE3C6' : 'var(--panel)', border: fresh ? '1px solid #D9645A' : ch ? '1px solid #E8A55C' : '1px solid rgba(var(--rgb-shade), 0.1)', wordBreak: 'break-word', whiteSpace: 'pre-wrap' }}>{value}</div>
             </div>
           );
         })}

@@ -440,3 +440,4 @@ Plan: My Mail drafts, templates, open tracking and email on contacts; sub line-i
 | R140 | Nov 28 deck, slide 4 — client reschedule: signed link in invites, /reschedule public page, LeadEntity.rescheduleRequest, lead banner, notice 'lead_reschedule' | Done |
 | R141 | Nov 28 deck, slide 25 — daily log equipment: picker (GET /daily-logs/equipment-names: assets equipment/vehicle/tools + project history), split combined rows, Assets category 'equipment' | Done |
 | R142 | Nov 28 deck, slides 32–33 — RFI Publish to ODIN: by 'publish' emails a link (no PDF) to the recipient + cc with logins, plus bell; replaces 'Notification in Odin' | Done |
+| R143 | Lead sections: form-style read-only details with Edit per section; past stages read-only until Edit; change dot on Selected Stage Data; stage-picker note (Nov 28 slides 17, 18, 20) | Done |
