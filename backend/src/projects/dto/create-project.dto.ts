@@ -36,4 +36,5 @@ export class CreateProjectDto {
   @IsString() @IsOptional() templateKey?: string;
   /** client | internal (Nov 13). */
   @IsIn(['client', 'internal']) @IsOptional() kind?: string;
+  @IsIn(['sun-sat', 'mon-sun', 'mon-fri', 'sat-fri']) @IsOptional() weekSpan?: string;
 }

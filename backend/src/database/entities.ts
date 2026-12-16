@@ -68,6 +68,8 @@ export class ProjectEntity {
   @Column({ nullable: true }) website!: string; // rolls over from the originating lead at conversion
   /** True when the project doesn't use the Project Program workbook (outsourced, software, small jobs); its answers are kept. */
   @Column({ nullable: true, default: false }) programOff!: boolean;
+  /** Nov 28 deck: the week this project's daily logs roll up by (sun-sat default, mon-sun, mon-fri, sat-fri). */
+  @Column({ type: 'nvarchar', length: 10, nullable: true }) weekSpan!: string | null;
   // On hold: parked without leaving its stage, with a follow-up task (holdTaskId)
   // for whoever picks it back up on holdUntil. Empty holdSince = active.
   @Column({ nullable: true }) holdSince!: string;

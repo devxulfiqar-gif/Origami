@@ -1,4 +1,4 @@
-import { cleanSpan } from './weekly-report.service';
+import { spanOrUndefined } from './weekly-report.service';
 import { Claims } from '../auth/guards/claims.decorator';
 import type { SessionClaims } from '../auth/crypto.util';
 import { ProjectAccessService } from '../auth/project-access.service';
@@ -40,20 +40,20 @@ export class DailyLogsController {
   /** A project's week, rolled up from its daily reports. `week` is any day in it. */
   @Get('weekly')
   weeklyReport(@Query('projectId') projectId: string, @Query('week') week?: string, @Query('span') span?: string) {
-    return this.weekly.week(Number(projectId), week || '', cleanSpan(span));
+    return this.weekly.week(Number(projectId), week || '', spanOrUndefined(span));
   }
 
   /** Email the week as PDF + Excel, to the usual backup list or to `to`. */
   /** Nov 17: save the week as a PDF in the project's files (Reports / Weekly). */
   @Post('weekly/save')
   async saveWeekly(@Body() body: { projectId?: number; week?: string; span?: string }, @Headers('authorization') auth?: string) {
-    return this.weekly.saveToFiles(Number(body?.projectId), String(body?.week || ''), await this.auth.actor(auth), cleanSpan(body?.span));
+    return this.weekly.saveToFiles(Number(body?.projectId), String(body?.week || ''), await this.auth.actor(auth), spanOrUndefined(body?.span));
   }
 
   @Post('weekly/email')
   emailWeekly(@Body() body: { projectId?: number; week?: string; to?: string; span?: string }) {
     const to = String(body?.to || '').split(/[\s,;]+/).map((s) => s.trim()).filter(Boolean);
-    return this.weekly.email(Number(body?.projectId), String(body?.week || ''), to.length ? to : undefined, cleanSpan(body?.span));
+    return this.weekly.email(Number(body?.projectId), String(body?.week || ''), to.length ? to : undefined, spanOrUndefined(body?.span));
   }
 
   /** Named Daily Report templates -- shared by the whole team. */

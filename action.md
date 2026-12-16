@@ -428,3 +428,4 @@ Plan: My Mail drafts, templates, open tracking and email on contacts; sub line-i
 | R128 | Contract PDFs restyled with letterhead; style picker with preview in Settings → Branding (Modern default) | Done |
 | R129 | Preview PDF on a draft saves first (no lost draw schedule / attachments) | Done |
 | R130 | Nov 28 deck, slide 39 — project form: Close without saving; only I-1/I-2 rename a project (UI + PUT /projects/:id check) | Done |
+| R131 | Nov 28 deck, slide 25 — weekly report: Sun–Sat week (default); week kept per project (ProjectEntity.weekSpan), used by the Monday auto-save | Done |

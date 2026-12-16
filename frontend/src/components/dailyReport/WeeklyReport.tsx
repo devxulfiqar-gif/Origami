@@ -3,7 +3,7 @@ import { api, type WeeklyReport as Week } from '../../api';
 import { useApp } from '../../AppContext';
 import { AkPill, AkStats, akToday } from '../ActionKit';
 import { Skeleton } from '../Skeleton';
-import { WEEK_SPAN_LABEL, saveSpan, savedSpan, weekSpanDates, type WeekSpan } from '../../data/weekSpan';
+import { DEFAULT_WEEK_SPAN, WEEK_SPAN_LABEL, isWeekSpan, weekSpanDates, type WeekSpan } from '../../data/weekSpan';
 
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const plusDays = (day: string, n: number) => { const d = new Date(day + 'T12:00:00'); d.setDate(d.getDate() + n); return iso(d); };
@@ -39,9 +39,18 @@ export function WeeklyReport({ projects, initialProject }: { projects: { id: num
   const { toast } = useApp();
   const [projectId, setProjectId] = useState<number | ''>(initialProject || projects[0]?.id || '');
   const [week, setWeek] = useState(() => akToday()); // any day in the week shown
-  // Dec 4 sync: which week the crew keeps -- Mon–Sun, Mon–Fri or Sat–Fri (remembered on this computer).
-  const [span, setSpanState] = useState<WeekSpan>(savedSpan);
-  const setSpan = (v: WeekSpan) => { setSpanState(v); saveSpan(v); };
+  // Dec 4 sync: which week the crew keeps. Nov 28 deck: Sunday – Saturday by default, kept on each project.
+  const [span, setSpanState] = useState<WeekSpan>(DEFAULT_WEEK_SPAN);
+  useEffect(() => {
+    if (!projectId) return;
+    let live = true;
+    api.projects.get(String(projectId)).then((p: any) => { if (live) setSpanState(isWeekSpan(p?.weekSpan) ? p.weekSpan : DEFAULT_WEEK_SPAN); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [projectId]);
+  const setSpan = (v: WeekSpan) => {
+    setSpanState(v);
+    if (projectId) api.projects.update(projectId, { weekSpan: v }).then(() => toast(`This project’s week is now ${WEEK_SPAN_LABEL[v]}`)).catch((e: Error) => toast('⚠ Week not saved: ' + e.message));
+  };
   const days = weekSpanDates(week, span);
   const [data, setData] = useState<Week | null>(null);
   const [loading, setLoading] = useState(false);

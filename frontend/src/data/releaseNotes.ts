@@ -20,6 +20,7 @@ export const RELEASES: Release[] = [
     date: '2026-12-04',
     title: 'Dec 4 sync: CRM stages you can change yourselves',
     items: [
+      { area: 'Daily log', kind: 'improved', text: 'The weekly report has a Sunday – Saturday week, now the default. The week you pick is saved on the project, so everyone sees that project’s week (and the Monday auto-save uses it).' },
       { area: 'Projects', kind: 'improved', text: 'The project form has Close without saving, and only I-1 and I-2 can rename an existing project (others see the name locked, with a note).' },
       { area: 'Contracts', kind: 'fixed', text: 'Preview PDF on a draft contract now saves your changes first. Before, it showed the last saved version and threw away an unsaved draw schedule or attachments.' },
       { area: 'Contracts', kind: 'improved', text: 'Contracts look professional on paper: your letterhead, Modern type (Lora with Montserrat headings), the parties and project details in tidy tables, and each notice on its own page. Choose Modern, Classic or Clean, with a live preview, in Settings → Branding & Letterhead → Contract style.' },
