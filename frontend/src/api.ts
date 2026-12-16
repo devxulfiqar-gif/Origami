@@ -1301,6 +1301,13 @@ export const api = {
     layerAccess: (id: string) => request<import('./components/markup/LayerAccess').LayerRule[]>(`/file-room/files/${encodeURIComponent(id)}/layer-access`, { cache: 'no-store' } as any),
     setLayerAccess: (id: string, layerKey: string, r: { audience: string; people: unknown[] }) => request<{ layerKey: string; audience: 'everyone' | 'internal' | 'people'; people?: { type: 'user' | 'company'; id: string; name: string }[] }>(`/file-room/files/${encodeURIComponent(id)}/layer-access`, { method: 'PUT', body: JSON.stringify({ layerKey, ...r }) }),
     renameLayer: (id: string, from: string | null, to: string, authorId?: string | null) => request<{ layer: string; updated: number }>(`/file-room/files/${encodeURIComponent(id)}/layers`, { method: 'PUT', body: JSON.stringify({ from, to, authorId }) }),
+    /** Nov 28 deck: add to a markup's trail -- a dated note, or photos / files / a sketch. */
+    addMarkupTrail: (mid: string, body: { kind: 'note' | 'photo' | 'file' | 'sketch'; text?: string }, files?: File[] | FileList) => {
+      const form = files ? filesForm(files) : new FormData();
+      form.append('kind', body.kind);
+      if (body.text) form.append('text', body.text);
+      return requestForm<Markup>(`/file-room/markups/${encodeURIComponent(mid)}/trail`, form);
+    },
     addPinPhotos: (mid: string, files: File[] | FileList) => requestForm<Markup>(`/file-room/markups/${encodeURIComponent(mid)}/photos`, filesForm(files)),
     removePinPhoto: (mid: string, fileId: string) => request<Markup>(`/file-room/markups/${encodeURIComponent(mid)}/photos/${encodeURIComponent(fileId)}`, { method: 'DELETE' }),
     /** The PDF with markups drawn in (just these layers, by key, when given). */

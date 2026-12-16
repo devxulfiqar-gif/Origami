@@ -8,13 +8,14 @@ import { useApp } from '../../AppContext';
 import { CsiSelect } from '../CsiSelect';
 import { LayerAccessEditor, layerBadge, type LayerAudience, type LayerPerson, type LayerRule } from './LayerAccess';
 import {
-  KIND_LABEL, MARKUP_COLORS, TEXT_SIZES, draggedSize, sheetTextScale, arrowHead, capRenderScale, nextSize, textMatches, boundsOf, cloudPath, layerKey, layersOf, measureLabel, parseLength, scaleFrom,
+  KIND_LABEL, MARKUP_COLORS, sheetNumberOf, itemNumbers, itemNoLabel, markupName, MARKUP_NAME_MAX, type MarkupTrailEntry, TEXT_SIZES, draggedSize, sheetTextScale, arrowHead, capRenderScale, nextSize, textMatches, boundsOf, cloudPath, layerKey, layersOf, measureLabel, parseLength, scaleFrom,
   FILLABLE, MARKUP_LEADS, MIN_POINTS, MULTI_POINT, dedupePoints, simplifyStroke, SCALE_KINDS, linkLabel, markupLink, overlayPixels, pasteCopy, PHOTO_LONG_SIDE, isPhotoFile, sheetNameFrom, sheetNameFromLines, isDoubleTap, PHONE_RENDER_PIXELS, TOOL_GROUPS, groupOfTool, trianglePts, wrapLines, labelLayout, markupsBrief, pickCompareDefault, type CompareShow, type LinkTarget, type Revision, type MarkupLinkType, type Markup, type MarkupData, type MarkupKind, type MarkupSymbol, type Pt, type TextRun, sheetNameInAreas, sheetNameFromAreaText, type TitleAreas, type TitleBox } from '../../data/markup';
 import './PdfMarkupViewer.css';
 import { STAMPS, stampStrokes } from '../../data/stamps';
 import { FOR_RECORD_TOPICS } from '../../data/tasks';
 import { withDrawingCache } from '../../data/drawingCache';
 import { SheetPicker } from './SheetPicker';
+import { SketchPad } from './SketchPad';
 import { LiveLayer, type LiveApi } from './LiveLayer';
 import { DRAWING_TAB_CHIP, type DrawingTab } from '../../data/drawingTabs';
 
@@ -247,6 +248,8 @@ export function PdfMarkupViewer({ file, projectId, projectName, focusMarkupId, i
   const extraFiles = useRef<LinkableFile[]>([]);
   const extraFilesList = () => extraFiles.current;
   const [listAll, setListAll] = useState(false);
+  const [showNos, setShowNos] = useState(() => { try { return localStorage.getItem('origami.markupNos') !== 'off'; } catch { return true; } });
+  useEffect(() => { try { localStorage.setItem('origami.markupNos', showNos ? 'on' : 'off'); } catch { /* private mode */ } }, [showNos]);
   /** Markups picked to make one RFI or task from (Nov 10 sync); null when not picking. */
   const [picking, setPicking] = useState<Set<string> | null>(null);
   // The list starts open on a desk, closed on a phone (it would cover the drawing).
@@ -528,6 +531,7 @@ export function PdfMarkupViewer({ file, projectId, projectName, focusMarkupId, i
   const namedLayers = layers.filter((l) => l.named).map((l) => l.name);
   const shownMarks = marks.filter((m) => !hidden.has(layerKey(m)));
   const onPage = shownMarks.filter((m) => m.page === pageNo);
+  const itemNo = useMemo(() => itemNumbers(marks), [marks]);
   const pageScale = useMemo(() => {
     const s = marks.filter((m) => m.page === pageNo && m.kind === 'scale').pop();
     return s && size ? scaleFrom(s, size.w, size.h) : null;
@@ -1302,6 +1306,30 @@ export function PdfMarkupViewer({ file, projectId, projectName, focusMarkupId, i
     catch (e) { toast('⚠ ' + ((e as Error).message || 'Photo not added')); }
     finally { setBusy(false); }
   };
+  // Nov 28 deck (slide 27): a markup's trail -- dated notes, photos, files and sketches, in order.
+  const [trailNote, setTrailNote] = useState<string | null>(null);
+  const [sketching, setSketching] = useState(false);
+  const trailInput = useRef<HTMLInputElement>(null);
+  const trailKind = useRef<'photo' | 'file'>('photo');
+  const trailPick = (kind: 'photo' | 'file') => {
+    trailKind.current = kind;
+    const el = trailInput.current;
+    if (!el) return;
+    el.accept = kind === 'photo' ? 'image/*' : '';
+    el.value = '';
+    el.click();
+  };
+  const addTrail = async (m: Markup, kind: MarkupTrailEntry['kind'], text?: string, files?: File[] | FileList | null) => {
+    if (!text?.trim() && !files?.length) return;
+    setBusy(true);
+    try {
+      replace(await api.fileRoom.addMarkupTrail(m.id, { kind, text: text?.trim() || undefined }, files?.length ? files : undefined));
+      setTrailNote(null);
+      toast(kind === 'note' ? 'Note added' : kind === 'sketch' ? 'Sketch added' : files && files.length > 1 ? `${files.length} added` : `${kind === 'photo' ? 'Photo' : 'File'} added`);
+    } catch (e) { toast('⚠ ' + ((e as Error).message || 'Not added')); }
+    finally { setBusy(false); }
+  };
+  const askValue = (m: Markup) => markupName(m) || (m.data.text ? m.data.text.split('\n')[0].slice(0, 120) : '');
   const removePhoto = async (m: Markup, fileId: string) => {
     try { replace(await api.fileRoom.removePinPhoto(m.id, fileId)); } catch (e) { toast('⚠ ' + ((e as Error).message || 'Not removed')); }
   };
@@ -1643,6 +1671,9 @@ export function PdfMarkupViewer({ file, projectId, projectName, focusMarkupId, i
                 onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onPointerLeave={() => moveGhost(null)} onDragStart={(e) => e.preventDefault()}
                 onDoubleClick={(e) => { if (MULTI_POINT.includes(tool as MarkupKind)) { finishMulti(); return; } if (tool === 'select') { const m = hit(at(e)); if (m?.kind === 'link') follow(m); } }}>
                 {onPage.map((m) => <g key={m.id} data-markup={m.id} opacity={m.private ? 0.75 : 1}><MarkupShape m={m} w={size.w} h={size.h} scale={SCALE_KINDS.has(m.kind) ? scale : 1} sheets={sheets} symbol={m.kind === 'symbol' ? symbolMap[m.data.symbolId || ''] : undefined} /></g>)}
+                {/* Nov 28 deck (slide 30): each markup's item number beside it, to match the list and its notes. */}
+                {showNos && onPage.map((m) => { const b = boundsOf(m); const n = itemNo.get(m.id); if (!n) return null; const r = 9 / scale; const x = Math.max(r, b.x0 * size.w - r * 1.2), y = Math.max(r, b.y0 * size.h - r * 1.2);
+                  return <g key={'no-' + m.id} className="mk-no" pointerEvents="none"><circle cx={x} cy={y} r={r} fill="#fff" stroke={m.data.color} strokeWidth={1.5 / scale} /><text x={x} y={y} dy="0.35em" textAnchor="middle" fontSize={(n > 99 ? 7.5 : 9) / scale} fontWeight={700} fill="#1F2937" fontFamily="Helvetica, Arial, sans-serif">{n}</text></g>; })}
                 {search?.hits[search.at]?.page === pageNo && (() => { const b = search.hits[search.at].box; return <rect className="mk-hit" x={b.x0 * size.w - 2} y={b.y0 * size.h - 2} width={(b.x1 - b.x0) * size.w + 4} height={(b.y1 - b.y0) * size.h + 4} />; })()}
                 <image ref={symbolGhost} className="mk-symbol-ghost" style={{ display: 'none' }} opacity={0.55} pointerEvents="none" preserveAspectRatio="xMidYMid meet" aria-hidden />
                 <g ref={selG}>
@@ -1699,8 +1730,45 @@ export function PdfMarkupViewer({ file, projectId, projectName, focusMarkupId, i
 
             {selected && (
               <section className="mk-selected">
-                <h4>{KIND_LABEL[selected.kind]} · {pageName(selected.page)}</h4>
+                <h4><span className="mk-itemno">#{itemNoLabel(itemNo.get(selected.id))}</span> {KIND_LABEL[selected.kind]}{markupName(selected) ? ` — ${markupName(selected)}` : ''} · {pageName(selected.page)}</h4>
                 <p className="mk-muted">{selected.authorName} · {new Date(selected.createdAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}{selected.private ? ' · private draft' : ''}</p>
+                {/* Nov 28 deck (slide 26): the actions sit up top in two menus, like a task's More. */}
+                <div className="mk-sel-bar">
+                  <MkMenu label="More actions" items={[
+                    ...(canDraw && selected.kind !== 'scale' ? [
+                      { label: 'Copy', hint: 'Ctrl/⌘+C, then paste on any page', onClick: () => copyMarkup(selected) },
+                      { label: 'Duplicate', hint: 'Ctrl/⌘+D', onClick: () => { copyMarkup(selected, true); void pasteMarkup(); } },
+                    ] : []),
+                    ...(canDraw && !selected.linkType && selected.kind !== 'scale' ? [
+                      { label: 'Create RFI', disabled: busy || !projectId, hint: projectId ? undefined : 'Only for files in a project', onClick: () => setAsk({ kind: 'rfi', markups: [selected], value: askValue(selected) }) },
+                      { label: 'Create task', disabled: busy, onClick: () => setAsk({ kind: 'task', markups: [selected], value: askValue(selected) }) },
+                      { label: 'Create change order', disabled: busy || !projectId, onClick: () => setAsk({ kind: 'co', markups: [selected], value: askValue(selected) }) },
+                      { label: 'Add to FOR RECORD', disabled: busy, onClick: () => setAsk({ kind: 'record', topic: 'Observation', markups: [selected], value: askValue(selected) }) },
+                    ] : []),
+                    ...(() => {
+                      const k = layerKey(selected);
+                      const st = layerRules[k]?.state as LayerState | undefined;
+                      if (st && ['private', 'hold', 'rejected'].includes(st) && (mine(selected) || isAdmin)) return [{ label: 'Request to publish', hint: 'Routes its layer for approval', onClick: () => void layerAction(k, 'routed') }];
+                      if (mine(selected) && selected.private) return [{ label: 'Request to publish', hint: 'Shares it with the team', onClick: () => void editMarkup(selected, { private: false }) }];
+                      if (mine(selected) && !selected.private) return [{ label: 'Make private', onClick: () => void editMarkup(selected, { private: true }) }];
+                      return [];
+                    })(),
+                    ...(mine(selected) ? [{ label: 'Delete', danger: true, onClick: () => void removeMarkup(selected) }] : []),
+                  ]} />
+                  {canDraw && <MkMenu label="+ Add" items={[
+                    { label: 'Note', onClick: () => setTrailNote('') },
+                    { label: 'Photo', disabled: busy, onClick: () => trailPick('photo') },
+                    { label: 'File', disabled: busy, onClick: () => trailPick('file') },
+                    { label: 'Sketch', disabled: busy, onClick: () => setSketching(true) },
+                  ]} />}
+                </div>
+                {selected.private && <p className="mk-muted" style={{ fontSize: 11 }}>Private until published — only you{isAdmin ? '' : ' and the leads'} see it.</p>}
+                {mine(selected) ? (
+                  <label className="mk-move">Name <small className="mk-hint">(up to {MARKUP_NAME_MAX} characters)</small>
+                    <input key={selected.id + '-name'} defaultValue={selected.data.name || ''} maxLength={MARKUP_NAME_MAX} placeholder={markupName(selected) || 'e.g. Toilet change'} aria-label="Its name"
+                      onBlur={(e) => { const v = e.target.value.replace(/\s+/g, ' ').trim().slice(0, MARKUP_NAME_MAX); if (v !== (selected.data.name || '')) { const data: MarkupData = { ...selected.data, name: v }; if (!v) delete data.name; void editMarkup(selected, { data }); } }} />
+                  </label>
+                ) : null}
                 {selected.data.text && <p className="mk-quote">{selected.data.text}</p>}
                 {selected.kind === 'pin' && <PinPhotos markup={selected} canAdd={canDraw} busy={busy} onAdd={(f) => void addPhotos(selected, f)} onRemove={mine(selected) ? (id) => void removePhoto(selected, id) : undefined} onOpen={setPhotoView} />}
                 {mine(selected) && (
@@ -1718,8 +1786,8 @@ export function PdfMarkupViewer({ file, projectId, projectName, focusMarkupId, i
                   </label>
                 )}
                 {mine(selected) ? (
-                  <label className="mk-move">Note
-                    <textarea key={selected.id} defaultValue={selected.data.note || ''} maxLength={1000} rows={3} placeholder="Notes about this markup — kept here, not written on the drawing" aria-label="Note on this markup"
+                  <label className="mk-move">Description
+                    <textarea key={selected.id} defaultValue={selected.data.note || ''} maxLength={1000} rows={3} placeholder="Longer notes about this markup — kept here, not written on the drawing" aria-label="Description of this markup"
                       onBlur={(e) => { const v = e.target.value.trim(); if (v !== (selected.data.note || '')) { const data: MarkupData = { ...selected.data, note: v }; if (!v) delete data.note; void editMarkup(selected, { data }); } }} />
                   </label>
                 ) : selected.data.note ? <p className="mk-quote" style={{ whiteSpace: 'pre-wrap' }}>{selected.data.note}</p> : null}
@@ -1731,18 +1799,7 @@ export function PdfMarkupViewer({ file, projectId, projectName, focusMarkupId, i
                 )}
                 {selected.kind === 'link' && selected.data.target && <p><button type="button" className="mk-btn is-text is-dark" onClick={() => follow(selected)}>{selected.data.target.type === 'page' ? `Go to ${pageName(selected.data.target.page)}` : `Open ${selected.data.target.name}${selected.data.target.page ? `, p. ${selected.data.target.page}` : ''}`}</button></p>}
                 {(() => { const l = markupLink(selected.linkType, selected.linkId); return l && <p><a href={l.href}>Open the {l.label} made from it →</a></p>; })()}
-                <div className="mk-actions">
-                  {canDraw && selected.kind !== 'scale' && <>
-                    <button type="button" className="mk-btn is-text" title="Copy it (Ctrl/⌘+C), then paste on any page (Ctrl/⌘+V)" onClick={() => copyMarkup(selected)}>Copy</button>
-                    <button type="button" className="mk-btn is-text" title="A copy beside it (Ctrl/⌘+D)" onClick={() => { copyMarkup(selected, true); void pasteMarkup(); }}>Duplicate</button>
-                  </>}
-                  {canDraw && !selected.linkType && selected.kind !== 'scale' && <>
-                    <button type="button" className="mk-btn is-text" disabled={busy || !projectId} title={projectId ? '' : 'Only for files in a project'} onClick={() => setAsk({ kind: 'rfi', markups: [selected], value: selected.data.text ? selected.data.text.split('\n')[0].slice(0, 120) : '' })}>Create RFI</button>
-                    <button type="button" className="mk-btn is-text" disabled={busy} onClick={() => setAsk({ kind: 'task', markups: [selected], value: selected.data.text ? selected.data.text.split('\n')[0].slice(0, 120) : '' })}>Create task</button>
-                    <button type="button" className="mk-btn is-text" disabled={busy || !projectId} title={projectId ? 'A draft change order with a link back to this spot' : 'Only for files in a project'} onClick={() => setAsk({ kind: 'co', markups: [selected], value: selected.data.text ? selected.data.text.split('\n')[0].slice(0, 120) : '' })}>Create change order</button>
-                    <button type="button" className="mk-btn is-text" disabled={busy} onClick={() => setAsk({ kind: 'record', topic: 'Observation', markups: [selected], value: selected.data.text ? selected.data.text.split('\n')[0].slice(0, 120) : '' })}>Add to FOR RECORD</button>
-                  </>}
-                  {mine(selected) && <>
+                {mine(selected) && <div className="mk-actions">
                     {selected.kind === 'text' && <button type="button" className="mk-btn is-text" onClick={() => { const t = window.prompt('Edit the text', selected.data.text || ''); if (t !== null && t.trim()) void editMarkup(selected, { data: { ...selected.data, text: t.trim() } }); }}>Edit text</button>}
                     {selected.kind === 'text' && <span className="mk-size">
                       <button type="button" className="mk-btn" aria-label="Smaller text" title="Smaller" disabled={(selected.data.size || 12) <= TEXT_SIZES[0] * sk} onClick={() => void editMarkup(selected, { data: { ...selected.data, size: nextSize(selected.data.size || 12, -1, sk) } })}>A−</button>
@@ -1753,10 +1810,8 @@ export function PdfMarkupViewer({ file, projectId, projectName, focusMarkupId, i
                     {FILLABLE.includes(selected.kind) && <button type="button" className="mk-btn is-text" onClick={() => { const data: MarkupData = { ...selected.data, fill: !selected.data.fill }; if (!data.fill) delete data.fill; void editMarkup(selected, { data }); }}>{selected.data.fill ? 'Outline only' : 'Fill it'}</button>}
                     {selected.kind === 'text' && !selected.data.boxW && <button type="button" className="mk-btn is-text" title="Wrap the text in a box you can resize" onClick={() => void editMarkup(selected, { data: { ...selected.data, boxW: Math.min(TEXT_BOX_W, 1 - selected.data.points[0][0]) } })}>Wrap in a box</button>}
                     {selected.kind === 'pin' && <button type="button" className="mk-btn is-text" onClick={() => { const t = window.prompt('The pin’s note', selected.data.text || ''); if (t !== null) { const data: MarkupData = { ...selected.data, text: t.trim() }; if (!data.text) delete data.text; void editMarkup(selected, { data }); } }}>{selected.data.text ? 'Edit note' : 'Add note'}</button>}
-                    <button type="button" className="mk-btn is-text" onClick={() => void editMarkup(selected, { private: !selected.private })}>{selected.private ? 'Share with the team' : 'Make private'}</button>
-                    <button type="button" className="mk-btn is-text is-danger" onClick={() => void removeMarkup(selected)}>Delete</button>
-                  </>}
-                </div>
+                </div>}
+                <MarkupTrail markup={selected} adding={trailNote} onAdding={setTrailNote} onAddNote={(t) => void addTrail(selected, 'note', t)} onOpen={setPhotoView} onOpenFile={onOpenFile ? (id) => onOpenFile(id) : undefined} />
               </section>
             )}
 
@@ -1764,6 +1819,7 @@ export function PdfMarkupViewer({ file, projectId, projectName, focusMarkupId, i
               <h4>
                 Markups
                 {canDraw && listed.length > 1 && !picking && <button type="button" className="mk-btn is-text mk-pick-btn" title="Pick several markups (or a whole layer) to make one RFI or task" onClick={() => setPicking(new Set())}>Pick several</button>}
+                <label className="mk-nos-toggle" title="Show each markup's number on the sheet"><input type="checkbox" checked={showNos} onChange={(e) => setShowNos(e.target.checked)} /> #s</label>
                 <span className="mk-seg">
                   <button type="button" className={listAll ? '' : 'is-on'} onClick={() => setListAll(false)}>This page</button>
                   <button type="button" className={listAll ? 'is-on' : ''} onClick={() => setListAll(true)}>All</button>
@@ -1787,22 +1843,41 @@ export function PdfMarkupViewer({ file, projectId, projectName, focusMarkupId, i
                   })()}
                 </div>
               )}
-              <ul className="mk-list">
-                {listed.map((m) => (
-                  <li key={m.id} className={(m.id === selectedId ? 'is-on' : '') + (picking?.has(m.id) ? ' is-picked' : '')} onClick={() => {
-                    if (picking) { const n = new Set(picking); if (n.has(m.id)) n.delete(m.id); else n.add(m.id); setPicking(n); return; }
-                    setSelectedId(m.id); setPageNo(m.page); setTool('select');
-                  }}>
-                    {picking ? <input type="checkbox" readOnly checked={picking.has(m.id)} aria-label="Pick" tabIndex={-1} /> : <i style={{ background: m.data.color }} />}
-                    <span><b>{m.data.note || KIND_LABEL[m.kind]}</b>{m.data.note ? ` · ${KIND_LABEL[m.kind]}` : ''}{m.data.text ? ` — ${m.data.text.split('\n')[0]}` : m.data.label ? ` — ${m.data.label}` : m.kind === 'link' ? ` ${linkLabel(m.data.target, sheet)}` : ''}<small>{m.authorName}{listAll ? ` · ${pageName(m.page)}` : ''}{m.private ? ' · private' : ''}{markupLink(m.linkType, m.linkId) ? ` · ${markupLink(m.linkType, m.linkId)!.label}` : ''}</small></span>
-                  </li>
-                ))}
-              </ul>
+              {/* Nov 28 deck (slide 28): Item # · Type · Name · Plan location · Origin · Status · Page. */}
+              {listed.length > 0 && (
+                <div className="mk-table" role="table" aria-label="Markups">
+                  <div className="mk-tr mk-th" role="row">
+                    <span role="columnheader">#</span><span role="columnheader">Type</span><span role="columnheader">Name</span><span role="columnheader">Plan</span><span role="columnheader">Origin</span><span role="columnheader">Status</span><span role="columnheader">Page</span>
+                  </div>
+                  {listed.map((m) => {
+                    const made = markupLink(m.linkType, m.linkId);
+                    const st = layerRules[layerKey(m)]?.state as LayerState | undefined;
+                    const status = made ? made.label : st ? LAYER_STATE_LABEL[st] : m.private ? 'Private' : 'Shared';
+                    const plan = sheetNumberOf(sheet(m.page)) || '—';
+                    return (
+                      <div key={m.id} role="row" className={'mk-tr' + (m.id === selectedId ? ' is-on' : '') + (picking?.has(m.id) ? ' is-picked' : '')} onClick={() => {
+                        if (picking) { const n = new Set(picking); if (n.has(m.id)) n.delete(m.id); else n.add(m.id); setPicking(n); return; }
+                        setSelectedId(m.id); setPageNo(m.page); setTool('select');
+                      }} title={[m.data.text?.split('\n')[0], m.data.note].filter(Boolean).join(' — ') || undefined}>
+                        <span role="cell" className="mk-td-no">{picking ? <input type="checkbox" readOnly checked={picking.has(m.id)} aria-label="Pick" tabIndex={-1} /> : <i style={{ background: m.data.color }} />}{itemNoLabel(itemNo.get(m.id))}</span>
+                        <span role="cell">{KIND_LABEL[m.kind]}</span>
+                        <span role="cell" className="mk-td-name">{markupName(m) || (m.data.label ? m.data.label : m.kind === 'link' ? linkLabel(m.data.target, sheet) : '—')}{m.data.trail?.length ? <small> · {m.data.trail.length} in trail</small> : null}</span>
+                        <span role="cell">{plan}</span>
+                        <span role="cell">{m.authorName}</span>
+                        <span role="cell">{status}</span>
+                        <span role="cell">{m.page}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </section>
           </aside>
         )}
       </div>
 
+      <input ref={trailInput} type="file" multiple hidden aria-hidden tabIndex={-1} onChange={(e) => { if (selected && e.target.files?.length) void addTrail(selected, trailKind.current, undefined, Array.from(e.target.files)); }} />
+      {sketching && selected && <SketchPad onClose={() => setSketching(false)} onSave={(f, caption) => { setSketching(false); void addTrail(selected, 'sketch', caption, [f]); }} />}
       {photoView && (
         <div className="mk-photo-bg" onClick={() => setPhotoView(null)} role="dialog" aria-label={photoView.name}>
           <img src={photoView.url} alt={photoView.name} />
@@ -2071,6 +2146,85 @@ const MarkupShape = memo(function MarkupShape({ m, w, h, scale, sheets, symbol }
 });
 
 /** Nov 22 (Edward p5-8): what can be done with a review layer, for its owner or for i-1 / i-2. */
+/** A small drop-down of actions (Nov 28 deck: markup actions sit under More, like a task's). */
+function MkMenu({ label, items }: { label: string; items: { label: string; hint?: string; danger?: boolean; disabled?: boolean; onClick: () => void }[] }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const off = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('mousedown', off);
+    document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', off); document.removeEventListener('keydown', esc); };
+  }, [open]);
+  if (!items.length) return null;
+  return (
+    <div className="mk-menu" ref={box}>
+      <button type="button" className="mk-btn is-text" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{label} ▾</button>
+      {open && (
+        <div className="mk-menu-list" role="menu">
+          {items.map((it) => (
+            <button key={it.label} type="button" role="menuitem" disabled={it.disabled} title={it.hint} className={it.danger ? 'is-danger' : undefined} onClick={() => { setOpen(false); it.onClick(); }}>{it.label}</button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A markup's trail (Nov 28 deck, slide 27): dated notes, photos, files and sketches in the order they came in. */
+function MarkupTrail({ markup, adding, onAdding, onAddNote, onOpen, onOpenFile }: {
+  markup: Markup; adding: string | null; onAdding: (v: string | null) => void; onAddNote: (text: string) => void;
+  onOpen: (p: { url: string; name: string; fileId?: string }) => void; onOpenFile?: (fileId: string) => void;
+}) {
+  const trail = markup.data.trail || [];
+  const [urls, setUrls] = useState<Record<string, string>>({});
+  const pics = trail.filter((t) => t.fileId && (t.kind === 'photo' || t.kind === 'sketch'));
+  const ids = pics.map((p) => p.fileId).join(',');
+  useEffect(() => {
+    let live = true;
+    const made: string[] = [];
+    for (const p of pics) {
+      api.fileRoom.bytes(p.fileId!).then((b) => {
+        const u = URL.createObjectURL(new Blob([b]));
+        made.push(u);
+        if (live) setUrls((prev) => ({ ...prev, [p.fileId!]: u })); else URL.revokeObjectURL(u);
+      }).catch(() => undefined);
+    }
+    return () => { live = false; made.forEach((u) => URL.revokeObjectURL(u)); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ids]);
+  const when = (iso: string) => new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+  if (!trail.length && adding === null) return null;
+  return (
+    <div className="mk-trail">
+      <h5>Notes &amp; updates</h5>
+      <ol>
+        {trail.map((t) => (
+          <li key={t.id}>
+            <small>{when(t.at)}{t.by ? ` · ${t.by}` : ''}{t.kind !== 'note' ? ` · ${t.kind}` : ''}</small>
+            {t.text && <p>{t.text}</p>}
+            {t.fileId && (t.kind === 'photo' || t.kind === 'sketch') && (
+              <button type="button" className="mk-trail-pic" onClick={() => urls[t.fileId!] && onOpen({ url: urls[t.fileId!], name: t.name || t.kind, fileId: t.fileId })} aria-label={`Open ${t.name || t.kind} bigger`}>
+                {urls[t.fileId] ? <img src={urls[t.fileId]} alt={t.name || t.kind} /> : <span>…</span>}
+              </button>
+            )}
+            {t.fileId && t.kind === 'file' && (onOpenFile ? <button type="button" className="mk-btn is-text" onClick={() => onOpenFile(t.fileId!)}>📎 {t.name || 'File'}</button> : <span>📎 {t.name || 'File'}</span>)}
+          </li>
+        ))}
+      </ol>
+      {adding !== null && (
+        <div className="mk-trail-add">
+          <textarea autoFocus rows={3} value={adding} onChange={(e) => onAdding(e.target.value)} placeholder="What happened, what was decided — dated and signed for you" aria-label="New note"
+            onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && adding.trim()) onAddNote(adding); }} />
+          <div><button type="button" className="mk-btn is-text is-dark" disabled={!adding.trim()} onClick={() => onAddNote(adding)}>Add note</button><button type="button" className="mk-btn is-text" onClick={() => onAdding(null)}>Cancel</button></div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function LayerStateMenu({ state, lead, owner, onPick }: { state: LayerState; lead: boolean; owner: boolean; onPick: (act: string) => void }) {
   const opts: [string, string][] = [];
   if ((owner || lead) && ['private', 'hold', 'rejected'].includes(state)) opts.push(['routed', lead && !owner ? 'Route for approval (on their behalf)' : 'Request to publish (route)']);

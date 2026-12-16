@@ -39,7 +39,38 @@ export interface MarkupData {
   boxW?: number;
   /** symbol: which library symbol, drawn in the box its two points make; `label` keeps its name. */
   symbolId?: string;
+  /** Nov 28 deck (slide 27): a short name, at most 25 characters ("Toilet change"). */
+  name?: string;
+  /** Nov 28 deck (slide 30): its item number on this file, drawn beside it on the sheet. */
+  no?: number;
+  /** Nov 28 deck (slide 27): dated notes, photos, files and sketches, in the order they were added. */
+  trail?: TrailEntry[];
 }
+
+export type TrailKind = 'note' | 'photo' | 'file' | 'sketch';
+export interface TrailEntry { id: string; at: string; by?: string; kind: TrailKind; text?: string; fileId?: string; name?: string }
+export const MARKUP_NAME_MAX = 25;
+export const MAX_TRAIL = 300;
+
+/** A markup's short name: at most 25 characters, one line. */
+export const cleanMarkupName = (v: unknown) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, MARKUP_NAME_MAX) : '');
+
+/** Its trail as stored -- kept by the server, never taken from an edit. */
+export function cleanTrail(v: unknown): TrailEntry[] {
+  return (Array.isArray(v) ? v : []).filter((e: any) => e && typeof e.id === 'string' && ['note', 'photo', 'file', 'sketch'].includes(e.kind) && typeof e.at === 'string')
+    .slice(-MAX_TRAIL)
+    .map((e: any) => {
+      const out: TrailEntry = { id: String(e.id).slice(0, 60), at: String(e.at).slice(0, 40), kind: e.kind };
+      if (e.by) out.by = String(e.by).slice(0, 120);
+      if (typeof e.text === 'string' && e.text.trim()) out.text = e.text.trim().slice(0, 4000);
+      if (e.fileId) out.fileId = String(e.fileId).slice(0, 80);
+      if (e.name) out.name = String(e.name).slice(0, 200);
+      return out;
+    });
+}
+
+/** The next item number on a file: one past the highest so far. */
+export const nextMarkupNo = (rows: { data?: any }[]) => rows.reduce((n, r) => Math.max(n, Number(r?.data?.no) || 0), 0) + 1;
 
 /** A symbol image as stored: a PNG or JPEG data URL of at most ~300 KB. Throws otherwise. */
 export function cleanSymbolImage(v: unknown): string {
@@ -151,6 +182,11 @@ export function cleanMarkup(raw: any): { kind: MarkupKind; page: number; data: M
     if (typeof d.symbolId !== 'string' || !d.symbolId.trim()) throw new Error('Pick a symbol.');
     data.symbolId = d.symbolId.trim().slice(0, 80);
   }
+  const name = cleanMarkupName(d.name);
+  if (name) data.name = name;
+  if (Number.isInteger(Number(d.no)) && Number(d.no) > 0 && Number(d.no) < 1e6) data.no = Number(d.no);
+  const trail = cleanTrail(d.trail);
+  if (trail.length) data.trail = trail;
   if (kind === 'stamp') data.icon = STAMP_KEYS.includes(String(d.icon)) ? String(d.icon) : 'check';
   if (kind === 'link') {
     const target = cleanTarget(d.target);
