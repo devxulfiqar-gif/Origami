@@ -2040,7 +2040,7 @@ export class AssetEntity {
   /** Human-facing tag stuck on the item, e.g. AST-0007. */
   @Column() assetTag!: string;
   @Column() name!: string;
-  @Column() category!: string; // laptop | mobile | sim | tools | uniform | vehicle | access_card | tablet | other
+  @Column() category!: string; // laptop | mobile | sim | tools | equipment | uniform | vehicle | access_card | tablet | other
   @Column({ nullable: true }) serialNumber!: string;
   @Column({ default: 'available' }) status!: string; // available | issued | in_repair | lost | retired
   @Column({ default: 'good' }) condition!: string;   // new | good | fair | poor | damaged

@@ -1874,6 +1874,8 @@ export const api = {
     remove: (id: string) => request(`/csi-codes/${id}`, { method: 'DELETE' }),
   },
   dailyLogs: {
+    /** Nov 28 deck: machines to pick from -- company equipment plus what this project has logged. */
+    equipmentNames: (projectId: number) => request<{ name: string; source: 'company' | 'project' }[]>(`/daily-logs/equipment-names?projectId=${projectId}`),
     list: (opts?: { status?: string; projectId?: number }) => {
       const q = new URLSearchParams();
       if (opts?.status) q.set('status', opts.status);

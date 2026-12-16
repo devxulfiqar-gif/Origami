@@ -6,7 +6,7 @@ import { HR_MODULE, ManpowerAccess, type Actor } from './manpower-access.service
 import { round2 } from './payroll.calc';
 import { LEFT_STATUSES, lifecycleStatus, newId, todayISO } from './workforce.util';
 
-export const ASSET_CATEGORIES = ['laptop', 'mobile', 'sim', 'tools', 'uniform', 'vehicle', 'access_card', 'tablet', 'other'];
+export const ASSET_CATEGORIES = ['laptop', 'mobile', 'sim', 'tools', 'equipment', 'uniform', 'vehicle', 'access_card', 'tablet', 'other'];
 const CONDITIONS = ['new', 'good', 'fair', 'poor', 'damaged'];
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 

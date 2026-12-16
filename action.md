@@ -438,3 +438,4 @@ Plan: My Mail drafts, templates, open tracking and email on contacts; sub line-i
 | R138 | Nov 28 deck, slides 10–11 — side panels fill to the left menu on ≥1025px (.side-overlay/.side-panel + --nav-right; resizable panels default full) | Done |
 | R139 | Nov 28 deck, slide 6 — lead files: name-before-upload list, progress bar (XHR), rename (PUT /lead-files/:id/attachments/:attId), per-document groups from homework | Done |
 | R140 | Nov 28 deck, slide 4 — client reschedule: signed link in invites, /reschedule public page, LeadEntity.rescheduleRequest, lead banner, notice 'lead_reschedule' | Done |
+| R141 | Nov 28 deck, slide 25 — daily log equipment: picker (GET /daily-logs/equipment-names: assets equipment/vehicle/tools + project history), split combined rows, Assets category 'equipment' | Done |

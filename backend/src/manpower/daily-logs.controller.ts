@@ -37,6 +37,12 @@ export class DailyLogsController {
     return this.service.getForDay(Number(projectId), date, id || undefined);
   }
 
+  /** Nov 28 deck: the machines to pick from -- company equipment plus what this project has logged. */
+  @Get('equipment-names')
+  equipmentNames(@Query('projectId') projectId: string) {
+    return this.service.equipmentNames(Number(projectId));
+  }
+
   /** A project's week, rolled up from its daily reports. `week` is any day in it. */
   @Get('weekly')
   weeklyReport(@Query('projectId') projectId: string, @Query('week') week?: string, @Query('span') span?: string) {
