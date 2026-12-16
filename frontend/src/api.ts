@@ -804,6 +804,9 @@ export const api = {
     remove: (id: string) => request(`/pipeline/${id}`, { method: 'DELETE' }),
   },
   leads: {
+    /** Nov 28 deck: the private link an invite carries, where the client suggests other times. */
+    rescheduleLink: (id: string, kind: 'meeting' | 'site') => request<{ url: string }>(`/leads/${encodeURIComponent(id)}/reschedule-link?kind=${kind}`),
+    clearReschedule: (id: string) => request<{ ok: boolean }>(`/leads/${encodeURIComponent(id)}/reschedule/clear`, { method: 'POST' }),
     /** What each save of a lead changed, newest first (Full Details history). */
     history: (id: string) => request<{ id: number; at: string; by?: string; changes: Record<string, { from: unknown; to: unknown }> }[]>(`/leads/${encodeURIComponent(id)}/versions`, { cache: 'no-store' }),
     list: () => request('/leads'),
@@ -843,6 +846,11 @@ export const api = {
     link: (leadId: string, name: string, url: string, stage?: string, stageName?: string) =>
       request<any[]>(`/lead-files/${encodeURIComponent(leadId)}/attachments/link`, { method: 'POST', body: JSON.stringify({ name, url, stage, stageName }) }),
     remove: (leadId: string, attId: string) => request<any[]>(`/lead-files/${encodeURIComponent(leadId)}/attachments/${encodeURIComponent(attId)}`, { method: 'DELETE' }),
+  },
+  /** Nov 28 deck: the client suggests other times for their meeting -- no account, keyed by the invite link's token. */
+  reschedule: {
+    view: (token: string) => request<any>(`/reschedule?token=${encodeURIComponent(token)}`),
+    request: (token: string, body: { times: string[]; note?: string }) => request<any>(`/reschedule?token=${encodeURIComponent(token)}`, { method: 'POST', body: JSON.stringify(body) }),
   },
   /** The client's own upload page -- no account, keyed by the link's token. */
   clientUpload: {

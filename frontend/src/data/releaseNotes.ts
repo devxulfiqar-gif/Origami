@@ -20,6 +20,7 @@ export const RELEASES: Release[] = [
     date: '2026-12-04',
     title: 'Dec 4 sync: CRM stages you can change yourselves',
     items: [
+      { area: 'CRM', kind: 'new', text: 'Clients can ask for another time. Virtual meeting and site visit invites now include a private “Need a different time?” link where the client suggests up to three times and a note. The lead’s owner is told, the lead shows the request, and one click fills in the chosen time so you can update the same invite.' },
       { area: 'CRM', kind: 'improved', text: 'Adding files to a lead: pick as many as you like, name each one before it goes up (the original name is the starting point), and watch a progress bar. Click a file’s name to rename it later. The Files tab has a place for each document the client said they have, such as As-Builts, to add several files at once.' },
       { area: 'Everywhere', kind: 'improved', text: 'On a computer, side panels (projects, tasks, RFIs, files, people, contracts and the rest) now open across the whole screen up to the left menu, which stays visible. Task panels you have resized keep your width; double-click the edge to go back to full. Phones are unchanged.' },
       { area: 'CRM', kind: 'improved', text: 'The Project Programming tab is on every lead at every stage, not only at Project Programming, so you can start it early and look back at it later.' },

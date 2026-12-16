@@ -720,6 +720,8 @@ export class LeadEntity {
   // The real Calendar event id once one is created -- lets a re-save update
   // the same event instead of leaving duplicates on the calendar.
   @Column({ nullable: true }) meetingEventId!: string;
+  /** Nov 28 deck: the client asked for another time from their invite link (cleared when staff act on it). */
+  @Column({ type: 'simple-json', nullable: true }) rescheduleRequest!: { kind: 'meeting' | 'site'; times: string[]; note: string; at: string } | null;
   /** The site visit's Google Calendar event, so a reschedule updates it instead of sending a second invite. */
   @Column({ nullable: true }) siteVisitEventId!: string;
   @Column({ type: 'int', nullable: true }) fitScore!: number;

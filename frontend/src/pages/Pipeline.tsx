@@ -140,6 +140,7 @@ interface NewLead {
   meetingType?: string;
   meetingAgenda?: string;
   meetingEventId?: string;
+  rescheduleRequest?: { kind: 'meeting' | 'site'; times: string[]; note: string; at: string } | null;
   siteVisitEventId?: string;
   preferredContactMethodOfSecondContact: string; pronounsOfSecondContact: string;
   leadSourceReferrerName: string; leadSourceReferrerPhone: string; leadSourceEventDetail: string;
@@ -1012,10 +1013,12 @@ export function Pipeline() {
 
     setCreatingMeet(true);
     try {
+      // Nov 28 deck: the invite carries a private link where the client can suggest other times.
+      const moveLink = await api.leads.rescheduleLink(deal.id, 'meeting').then((r) => r.url).catch(() => '');
       const res: any = await api.scheduling.createEvent({
         eventId: existingEventId,
         summary: `${label} — ${deal.name}`,
-        description: [video ? 'Virtual meeting with Origami Design + Build.' : 'Phone consultation with Origami Design + Build.', meetingAgenda.trim() ? `Agenda: ${meetingAgenda.trim()}` : ''].filter(Boolean).join('\n\n'),
+        description: [video ? 'Virtual meeting with Origami Design + Build.' : 'Phone consultation with Origami Design + Build.', meetingAgenda.trim() ? `Agenda: ${meetingAgenda.trim()}` : '', moveLink ? `Need a different time? Suggest one here: ${moveLink}` : ''].filter(Boolean).join('\n\n'),
         start: start.toISOString(),
         end: end.toISOString(),
         attendees: deal.email ? [deal.email] : [],
@@ -1057,7 +1060,8 @@ export function Pipeline() {
     const addr = leadAddress(ld);
     const start = new Date(visitWhen);
     const end = new Date(start.getTime() + 60 * 60000);
-    const description = siteVisitText(deal);
+    const moveLink = await api.leads.rescheduleLink(deal.id, 'site').then((r) => r.url).catch(() => '');
+    const description = siteVisitText(deal) + (moveLink ? `\n\nNeed a different time? Suggest one here: ${moveLink}` : '');
     const existing = ld?.siteVisitEventId;
     const who = visitGuests.length ? ` with ${visitGuests.length} guest${visitGuests.length === 1 ? '' : 's'}` : '';
     const logged = (via: string, eventId?: string) => {
@@ -1811,6 +1815,33 @@ export function Pipeline() {
             </div>
           ) : detailTab === 'overview' ? (
             <>
+              {(() => {
+                // Nov 28 deck: the client suggested other times from their invite link.
+                const rq = leadDetails[selected.id]?.rescheduleRequest;
+                if (!rq?.times?.length) return null;
+                const isSite = rq.kind === 'site';
+                const local = (iso: string) => { const d = new Date(iso); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
+                const done = () => api.leads.clearReschedule(selected.id).then(() => setLeadDetails((p) => ({ ...p, [selected.id]: { ...(p[selected.id] || baseLead(selected)), rescheduleRequest: null } as NewLead }))).catch(() => toast('⚠ Could not clear the request'));
+                return (
+                  <div role="status" style={{ margin: '12px 20px 0', padding: '12px 14px', borderRadius: 10, background: 'var(--amber-light)', color: 'var(--c-8a6d12)', fontSize: 12.5, lineHeight: 1.5 }}>
+                    <b>The client asked to move the {isSite ? 'site visit' : 'virtual meeting'}.</b>{rq.note ? <> “{rq.note}”</> : null}
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8, alignItems: 'center' }}>
+                      {rq.times.map((t) => (
+                        <button key={t} type="button" className="ak-btn" style={{ height: 30 }}
+                          onClick={() => {
+                            if (isSite) setVisitWhen(local(t)); else setMeetWhen(local(t));
+                            setViewStageKey(isSite ? 'site_visit' : 'virtual_ff');
+                            void done();
+                            toast(`Time filled in — press “Save & ${isSite ? 'update invite' : 'update'}” to send the new invite`);
+                          }}>
+                          Use {new Date(t).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+                        </button>
+                      ))}
+                      <button type="button" onClick={() => void done()} style={{ border: 0, background: 'transparent', color: 'inherit', textDecoration: 'underline', cursor: 'pointer', fontSize: 12, fontFamily: 'inherit' }}>Handled another way</button>
+                    </div>
+                  </div>
+                );
+              })()}
               {viewingPast && (
                 <div role="status" style={{ margin: '12px 20px 0', padding: '10px 12px', borderRadius: 10, background: shownStage!.colorBg, color: shownStage!.color, fontSize: 12.5, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                   <span style={{ flex: '1 1 200px' }}>Showing what was collected at <b>{shownStage!.name}</b>. The lead stays in <b>{selectedStage?.name}</b>.</span>

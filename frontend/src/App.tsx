@@ -24,6 +24,7 @@ const Approvals = page(() => import('./pages/Approvals'), 'Approvals');
 const MyWork = page(() => import('./pages/MyWork'), 'MyWork');
 const MyTimesheet = page(() => import('./pages/MyTimesheet'), 'MyTimesheet');
 const ClientUpload = page(() => import('./pages/ClientUpload'), 'ClientUpload');
+const Reschedule = page(() => import('./pages/Reschedule'), 'Reschedule');
 const RfisPage = page(() => import('./pages/Rfis'), 'RfisPage');
 const DashboardRouter = page(() => import('./pages/DashboardRouter'), 'DashboardRouter');
 const Pipeline = page(() => import('./pages/Pipeline'), 'Pipeline');
@@ -139,6 +140,8 @@ export default function App() {
       <Route path="/guest" element={<GuestEntry />} />
       {/* Public on purpose — a client uploads their documents from the welcome email's private link. */}
       <Route path="/upload" element={<ClientUpload />} />
+      {/* Public on purpose — a client suggests other times from the link in their invite (Nov 28 deck). */}
+      <Route path="/reschedule" element={<Reschedule />} />
       <Route path="/portal/*" element={<RequireAuth><Portal /></RequireAuth>} />
       <Route element={<RequireAuth><NotPortal><AppShell /></NotPortal></RequireAuth>}>
         <Route path="/" element={<Navigate to="/dashboard" replace />} />
