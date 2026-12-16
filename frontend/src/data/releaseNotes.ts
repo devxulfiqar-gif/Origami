@@ -20,6 +20,7 @@ export const RELEASES: Release[] = [
     date: '2026-12-04',
     title: 'Dec 4 sync: CRM stages you can change yourselves',
     items: [
+      { area: 'Projects', kind: 'improved', text: 'The project form has Close without saving, and only I-1 and I-2 can rename an existing project (others see the name locked, with a note).' },
       { area: 'Contracts', kind: 'fixed', text: 'Preview PDF on a draft contract now saves your changes first. Before, it showed the last saved version and threw away an unsaved draw schedule or attachments.' },
       { area: 'Contracts', kind: 'improved', text: 'Contracts look professional on paper: your letterhead, Modern type (Lora with Montserrat headings), the parties and project details in tidy tables, and each notice on its own page. Choose Modern, Classic or Clean, with a live preview, in Settings → Branding & Letterhead → Contract style.' },
       { area: 'Contracts', kind: 'improved', text: 'A contract draft now lists the details it still needs as a small form with plain names (for example “Approximate completion date”, “Project county”). Type the value and press Fill in, and it goes in everywhere in that contract; dates are written out (“May 1, 2027”). Each field also links to where it comes from (the project, the client’s CRM card, or Settings → Branding), so fixing it there and pressing “Fill fields again” fills it on every future contract. A contract still can’t be sent until everything is filled.', where: 'Contracts → open a draft' },

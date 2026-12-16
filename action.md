@@ -427,3 +427,4 @@ Plan: My Mail drafts, templates, open tracking and email on contacts; sub line-i
 | R127 | Dec 10 contracts — fill-in form for unfilled merge fields (ContractFieldFill): labelled inputs, date picker, source links (project / CRM lead / Branding), Fill fields again; get() returns leadId; Settings ?tab=branding | — | ✅ built |
 | R128 | Contract PDFs restyled with letterhead; style picker with preview in Settings → Branding (Modern default) | Done |
 | R129 | Preview PDF on a draft saves first (no lost draw schedule / attachments) | Done |
+| R130 | Nov 28 deck, slide 39 — project form: Close without saving; only I-1/I-2 rename a project (UI + PUT /projects/:id check) | Done |
