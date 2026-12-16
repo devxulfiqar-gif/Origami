@@ -3036,7 +3036,7 @@ export interface EstimateColumn {
   band?: string;
 }
 export interface EstimatePayment { id: string; label: string; mode: 'pct' | 'amt'; value: number; trigger?: string }
-export interface EstimateAreas { demolish?: number; footprint?: number; built?: number; conditioned?: number; roof?: number; hardscape?: number; landscape?: number }
+export interface EstimateAreas { total?: number; /** Nov 28 deck: General Liability as $ per square foot. */ glPerSqft?: number; /** Nov 28 deck: the square-foot comparative estimate's $ per square foot. */ comparePerSf?: number; demolish?: number; footprint?: number; built?: number; conditioned?: number; roof?: number; hardscape?: number; landscape?: number }
 
 @Entity('estimates')
 @Index('IX_estimates_project', ['projectId'])
@@ -3172,6 +3172,8 @@ export class EstimateLineEntity {
   @Column({ ...TEXT, nullable: true }) subNotes!: string | null;
   @Column({ ...TEXT, nullable: true }) privateNotes!: string | null;
   @Column({ type: 'simple-json', nullable: true }) custom!: Record<string, unknown> | null;
+  /** Nov 28 deck: the line's Detail calculator (labor and material rows); when used, its total is the Sub cost. */
+  @Column({ type: 'simple-json', nullable: true }) detailCalc!: unknown | null;
 }
 
 @Entity('estimate_gr_lines')

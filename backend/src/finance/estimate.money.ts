@@ -46,13 +46,13 @@ const nul = <T extends object>(o: T, keys: string[]) => { for (const k of keys) 
 export function redactEstimate<R extends { estimate: any; lines: any[]; gr: any[]; result: EstimateResult }>(r: R, m: MoneyRights): R {
   if (m.full) return r;
   const e = { ...r.estimate };
-  if (!m.grTotal) nul(e, ['grPct', 'glPct']);
+  if (!m.grTotal) { nul(e, ['grPct', 'glPct']); if (e.areas?.glPerSqft != null) e.areas = { ...e.areas, glPerSqft: null }; }
   if (!m.profit) nul(e, ['profitPct']);
   if (!m.contingency) nul(e, ['contingencyPct']);
   if (!m.total) { nul(e, ['discount', 'designCost']); e.payments = (e.payments || []).map((p: any) => ({ ...p, value: null })); }
   const lines = r.lines.map((l) => {
     const x = { ...l };
-    if (!m.cost) nul(x, ['cost', 'unitCost']);
+    if (!m.cost) nul(x, ['cost', 'unitCost', 'detailCalc']);
     if (!m.markup) nul(x, ['markupAmt', 'markupPct']);
     return x;
   });
@@ -111,7 +111,7 @@ export function redactCompare<C extends CmpOut>(c: C, m: MoneyRights): C {
  * already exist stay as stored, new rows start at $0, so nothing hidden is
  * overwritten. (Their money cells are read-only in the sheet.)
  */
-export function keepStoredMoney<L extends { id: string; cost?: any; markupMode?: any; markupAmt?: any; markupPct?: any; pricing?: any; qty?: any; unitCost?: any }, G extends { id: string; base?: any; qty?: any; included?: any }>(
+export function keepStoredMoney<L extends { id: string; cost?: any; markupMode?: any; markupAmt?: any; markupPct?: any; pricing?: any; qty?: any; unitCost?: any; detailCalc?: any }, G extends { id: string; base?: any; qty?: any; included?: any }>(
   lines: L[], gr: G[], stored: { lines: L[]; gr: G[] }, m: MoneyRights,
 ) {
   if (m.full) return;
@@ -119,7 +119,7 @@ export function keepStoredMoney<L extends { id: string; cost?: any; markupMode?:
   for (const l of lines) {
     const s = sl.get(l.id);
     l.cost = s ? s.cost : 0; l.markupMode = s ? s.markupMode : 'amt'; l.markupAmt = s ? s.markupAmt : 0; l.markupPct = s ? s.markupPct : null;
-    l.qty = s ? s.qty ?? null : null; l.unitCost = s ? s.unitCost ?? null : null;
+    l.qty = s ? s.qty ?? null : null; l.unitCost = s ? s.unitCost ?? null : null; l.detailCalc = s ? s.detailCalc ?? null : null;
     if (s) l.pricing = s.pricing;
   }
   if (!m.grDetail || !m.grTotal) {

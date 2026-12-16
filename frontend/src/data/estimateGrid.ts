@@ -13,6 +13,8 @@ export interface EstLine {
   /** Quantity, unit and unit cost (Nov 13): both numbers filled -> Quantity × Unit cost is the sub cost (F21). */
   qty?: number | null; unit?: string | null; unitCost?: number | null;
   subNotes?: string | null; privateNotes?: string | null; statementId?: string | null; custom?: Record<string, unknown> | null;
+  /** Nov 28 deck: the Detail calculator (labor and material rows); when used, its total is the Sub cost. */
+  detailCalc?: import('./estimateDetail').DetailCalc | null;
 }
 export interface EstGr { id: string; title: string; included: boolean; base: number; unit: string; qty: number; notes?: string | null; custom?: Record<string, unknown> | null }
 export interface Sheet { scopes: EstScope[]; lines: EstLine[]; gr: EstGr[] }

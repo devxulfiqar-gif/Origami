@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useSearchParams } from 'react-router-dom';
 import { api } from '../../api';
 import { useApp } from '../../AppContext';
 import { useCsiCodes } from '../CsiSelect';
@@ -15,6 +16,8 @@ import {
   type Band, type ColumnDef, type EstGr, type EstLine, type EstScope, type GridCol, type Sheet,
 } from '../../data/estimateGrid';
 import { SourcePicker } from './SourcePicker';
+import { DetailCalculator } from './DetailCalculator';
+import { detailUsed } from '../../data/estimateDetail';
 import { StatementPicker } from './StatementPicker';
 import './EstimateGrid.css';
 
@@ -73,6 +76,9 @@ export function EstimateGrid({ projectId, estimateId, onChanged, controlRef }: {
   const [anchor, setAnchor] = useState<Sel | null>(null);
   const [editing, setEditing] = useState<{ sel: Sel; value: string } | null>(null);
   const [menu, setMenu] = useState<{ lineId?: string; scopeId?: string; x: number; y: number } | null>(null);
+  // Nov 28 deck: lines with their Detail calculator open under them.
+  const [detailOpen, setDetailOpen] = useState<Set<string>>(new Set());
+  const toggleDetail = (id: string) => setDetailOpen((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const [tip, setTip] = useState<Tip>(null);
   const [contractors, setContractors] = useState<{ id: string; companyName: string }[]>([]);
   const [picking, setPicking] = useState(false);
@@ -217,11 +223,41 @@ export function EstimateGrid({ projectId, estimateId, onChanged, controlRef }: {
     } catch (e: any) { toast(e?.message || 'Could not copy the scopes.'); }
   };
 
+  /**
+   * Nov 28 deck (slide 35): turn the square-foot comparative into a real estimate -- a copy of this one with
+   * every line, GR and markup scaled so its total project cost comes to $/SF × total square feet.
+   */
+  const [, setParams] = useSearchParams();
+  const convertFromSf = async () => {
+    const per = Number(head?.areas?.comparePerSf) || 0, sf = Number(head?.areas?.total) || 0;
+    const now = computed.totals.totalProject || 0;
+    if (!head || !per || !sf || !now) { toast('Enter the total square feet and a $ per square foot first.'); return; }
+    const k = (per * sf * 100) / now;
+    if (!window.confirm(`Make a new estimate from ${fmtMoney(Math.round(per * 100))}/sq ft × ${sf.toLocaleString('en-US')} sq ft = ${fmtMoney(Math.round(per * sf * 100))}? Every line, General Requirement and markup is scaled by ${k.toFixed(3)}; this estimate stays as it is.`)) return;
+    try {
+      if (timer.current) await saveSheetNow(); else await queue.current;
+      const made: any = await api.finance.createEstimate(projectId, { fromId: estimateId, title: `${head.title || 'Estimate'} — from $${per}/sq ft` });
+      const full: any = await api.finance.estimate(projectId, made.id || made.estimate?.id);
+      const sc = (v: number | null | undefined) => (v == null ? v : Math.round(Number(v) * k * 100) / 100);
+      const lines = (full.lines || []).map((l: EstLine) => (l.kind !== 'item' ? l : {
+        ...l, detailCalc: null,
+        // Quantity × unit cost lines scale their unit cost; the rest scale the Sub cost (a Detail calculator is dropped).
+        cost: l.qty != null && l.unitCost != null ? l.cost : sc(l.cost) ?? 0,
+        unitCost: l.qty != null && l.unitCost != null ? sc(l.unitCost) : l.unitCost,
+        markupAmt: l.markupMode === 'amt' ? sc(l.markupAmt) ?? 0 : l.markupAmt,
+      }));
+      const gr = (full.gr || []).map((g: EstGr) => ({ ...g, base: sc(g.base) ?? 0 }));
+      await api.finance.saveEstimateSheet(projectId, full.estimate.id, { version: full.estimate.version, scopes: full.scopes, lines, gr });
+      toast('New estimate made from the square-foot figure');
+      setParams((p) => { const n = new URLSearchParams(p); n.set('estimate', full.estimate.id); return n; });
+    } catch (e: any) { toast(e?.message || 'Could not make the estimate.'); }
+  };
+
   const undo = () => { const p = history.current.undo(sheetRef.current); if (p) commit(p, { history: false }); };
   const redo = () => { const p = history.current.redo(sheetRef.current); if (p) commit(p, { history: false }); };
 
   // ------------------------------------------------------------------ figures
-  const settings: EstSettings = head ? { grPct: head.grPct, profitPct: head.profitPct, contingencyPct: head.contingencyPct, discount: head.discount, designCost: head.designCost, glPct: head.glPct ?? null, sqft: head.areas?.total ?? null } : { grPct: 0, profitPct: 0, contingencyPct: 0 };
+  const settings: EstSettings = head ? { grPct: head.grPct, profitPct: head.profitPct, contingencyPct: head.contingencyPct, discount: head.discount, designCost: head.designCost, glPct: head.glPct ?? null, sqft: head.areas?.total ?? null, glPerSqft: head.areas?.glPerSqft ?? null } : { grPct: 0, profitPct: 0, contingencyPct: 0 };
   const computed = useMemo(() => computeEstimate({
     settings,
     scopes: sheet.scopes.map((s) => ({ id: s.id, factor: s.factor })),
@@ -229,7 +265,7 @@ export function EstimateGrid({ projectId, estimateId, onChanged, controlRef }: {
     gr: sheet.gr,
     payments: head?.payments || [],
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [sheet, head?.grPct, head?.profitPct, head?.contingencyPct, head?.discount, head?.designCost, head?.glPct, head?.payments, head?.areas?.total]);
+  }), [sheet, head?.grPct, head?.profitPct, head?.contingencyPct, head?.discount, head?.designCost, head?.glPct, head?.payments, head?.areas?.total, head?.areas?.glPerSqft]);
   // A role that can't see all the money gets the server's figures (with what it can't see left out), not the live sums.
   const result: EstimateResult = restricted && serverResult ? serverResult : computed;
   const lineOut = useMemo(() => new Map(result.lines.map((l) => [l.id, l])), [result]);
@@ -237,6 +273,8 @@ export function EstimateGrid({ projectId, estimateId, onChanged, controlRef }: {
   const nums = useMemo(() => lineNumbers(sheet), [sheet]);
 
   const explain = (id: FormulaId) => explainTotal(id, result, settings);
+  // Nov 28 deck: the square-foot comparative's scale -- $/sq ft × total sq ft over this estimate's total.
+  const sfK = head?.areas?.comparePerSf && head?.areas?.total && result.totals.totalProject ? (Number(head.areas.comparePerSf) * Number(head.areas.total) * 100) / result.totals.totalProject : null;
 
   // ------------------------------------------------------------------ columns and the rows on screen
   const allCols = useMemo(() => effectiveColumns(head?.columns), [head?.columns]);
@@ -648,18 +686,29 @@ export function EstimateGrid({ projectId, estimateId, onChanged, controlRef }: {
                       {!hidden.includes('precon') && (s.factor ?? 1) !== 1 && so?.high !== null && <span className="eg-scope-fig">Higher end <b>{money(so?.high ?? 0)}</b></span>}
                       {so?.total !== null && <span className="eg-scope-fig">Scope total <b>{money(so?.total ?? 0)}</b><Info text={`${FORMULAS.F5.label} = ${FORMULAS.F5.text}`} onTip={setTip} /></span>}
                       {so?.perSqft != null && <span className="eg-scope-fig"><b>{money(so.perSqft)}</b>/sq ft</span>}
+                      {sfK != null && so?.total != null && <span className="eg-scope-fig eg-sf-fig" title="Square-foot comparative: this scope’s share of $/sq ft × total square feet">SF comp <b>{money(Math.round(so.total * sfK))}</b></span>}
                       {editable && <button type="button" className="eg-btn" aria-label="Scope actions" onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setMenu({ scopeId: s.id, x: Math.min(r.left, window.innerWidth - 220), y: r.bottom + 4 }); }}>⋯</button>}
                     </div>
                   </td>
                 </tr>,
-                ...(s.collapsed ? [] : mine.map((l) => (
+                ...(s.collapsed ? [] : mine.map((l) => ([
                   <tr key={l.id} className={l.kind === 'item' ? '' : 'eg-note'}>
                     <td className="eg-sticky eg-num" title="Row actions" onClick={(e) => { e.stopPropagation(); setSel({ lineId: l.id, col: 0 }); setAnchor(null); if (!editable) return; const r = e.currentTarget.getBoundingClientRect(); setMenu({ lineId: l.id, x: r.right + 4, y: Math.min(r.top, window.innerHeight - 360) }); }}>
                       <span style={{ paddingLeft: (l.indent || 0) * 8 }}>{nums.get(l.id)}</span>
+                      {l.kind === 'item' && (detailUsed(l.detailCalc) || detailOpen.has(l.id)) && !restricted && <button type="button" className="eg-calc-toggle" aria-expanded={detailOpen.has(l.id)} title="Detail calculator" aria-label={`Detail calculator for line ${nums.get(l.id)}`} onClick={(e) => { e.stopPropagation(); toggleDetail(l.id); }}>{detailOpen.has(l.id) ? '▾' : '▸'}</button>}
                     </td>
                     {cols.map((c, ci) => cellBox(l, c, ci))}
-                  </tr>
-                ))),
+                  </tr>,
+                  ...(l.kind === 'item' && detailOpen.has(l.id) && !restricted ? [
+                    <tr key={`dc-${l.id}`} className="eg-detail-row">
+                      <td colSpan={cols.length + 1}>
+                        <DetailCalculator value={l.detailCalc} editable={editable}
+                          onChange={(next, total) => updateLines((ls) => ls.map((x) => (x.id === l.id ? { ...x, detailCalc: next, cost: total, unitCost: null } : x)))}
+                          onStop={() => { updateLines((ls) => ls.map((x) => (x.id === l.id ? { ...x, detailCalc: null } : x))); toggleDetail(l.id); }} />
+                      </td>
+                    </tr>,
+                  ] : []),
+                ])).flat()),
                 ...(s.collapsed || !editable ? [] : [
                   <tr key={`a-${s.id}`} className="eg-add">
                     <td colSpan={cols.length + 1}>
@@ -692,7 +741,7 @@ export function EstimateGrid({ projectId, estimateId, onChanged, controlRef }: {
         {editorFor()}
       </div>
 
-      <BelowTheLine head={head} sheet={sheet} result={result} editable={editable} see={moneyRights} explain={explain} onTip={setTip} saveHead={saveHead} updateGr={updateGr}
+      <BelowTheLine head={head} sheet={sheet} result={result} editable={editable} see={moneyRights} explain={explain} onTip={setTip} saveHead={saveHead} updateGr={updateGr} onConvert={isTemplate ? undefined : () => void convertFromSf()}
         addGr={() => commit({ ...sheetRef.current, gr: [...sheetRef.current.gr, newGr()] })}
         removeGr={(id) => commit({ ...sheetRef.current, gr: sheetRef.current.gr.filter((g) => g.id !== id) })} />
       </div>
@@ -706,6 +755,7 @@ export function EstimateGrid({ projectId, estimateId, onChanged, controlRef }: {
             <button type="button" onClick={() => { insertLine(menuLine.scopeId, 'item', menuLine.id); setMenu(null); }}>Insert line below</button>
             {Object.entries(NOTE_LABEL).map(([k, lbl]) => <button key={k} type="button" onClick={() => { insertLine(menuLine.scopeId, k, menuLine.id); setMenu(null); }}>Insert « {lbl} below</button>)}
             <hr />
+            {menuLine.kind === 'item' && !restricted && <button type="button" onClick={() => { toggleDetail(menuLine.id); setMenu(null); }}>{detailOpen.has(menuLine.id) ? 'Hide' : 'Open'} the Detail calculator</button>}
             <button type="button" onClick={() => { duplicateLine(menuLine.id); setMenu(null); }}>Duplicate</button>
             <button type="button" onClick={() => { updateLines((ls) => moveLine(ls, menuLine.id, -1)); setMenu(null); }}>Move up (Alt+↑)</button>
             <button type="button" onClick={() => { updateLines((ls) => moveLine(ls, menuLine.id, 1)); setMenu(null); }}>Move down (Alt+↓)</button>
@@ -791,7 +841,8 @@ export function EstimateGrid({ projectId, estimateId, onChanged, controlRef }: {
 }
 
 /** General Requirements, profit, contingency, discount, design cost and the payment rows -- every figure with its formula. */
-function BelowTheLine({ head, sheet, result, editable: canEditAll, see, explain, onTip, saveHead, updateGr, addGr, removeGr }: {
+function BelowTheLine({ head, sheet, result, editable: canEditAll, see, explain, onTip, saveHead, updateGr, addGr, removeGr, onConvert }: {
+  onConvert?: () => void;
   see: MoneyView | null;
   head: EstimateHeader; sheet: Sheet; result: ReturnType<typeof computeEstimate>; editable: boolean; explain: (id: FormulaId) => string; onTip: (t: Tip) => void;
   saveHead: (p: Partial<EstimateHeader>) => void; updateGr: (id: string, p: Partial<EstGr>) => void; addGr: () => void; removeGr: (id: string) => void;
@@ -873,6 +924,18 @@ function BelowTheLine({ head, sheet, result, editable: canEditAll, see, explain,
             <span />
           </div>
         </div>
+        {/* Nov 28 deck: General Liability worked out from the home's total square feet. */}
+        <div className="eg-totals">
+          <div className="eg-trow">
+            <span className="lbl">or as $ per sq ft{head.areas?.total ? ` × ${Number(head.areas.total).toLocaleString('en-US')} sq ft` : ' (enter the total square feet below)'}</span>
+            <span>
+              <input aria-label="General Liability $ per square foot" className="is-num" disabled={!editable} defaultValue={head.areas?.glPerSqft ?? ''} key={`glsf-${head.areas?.glPerSqft}`} inputMode="decimal" placeholder="$/sf"
+                onBlur={(e) => { const n = num(e.target.value); if (n != null && (!Number.isFinite(n) || n < 0 || n > 10000)) { e.target.value = String(head.areas?.glPerSqft ?? ''); return; } if ((n || null) !== (head.areas?.glPerSqft || null)) saveHead({ areas: { ...(head.areas || {}), glPerSqft: n || 0 } }); }} />
+            </span>
+            <span className="val">{head.areas?.glPerSqft && head.areas?.total ? money(t.gl) : ''}</span>
+          </div>
+          {!!head.areas?.glPerSqft && !!head.areas?.total && <div style={{ fontSize: 11.5, color: 'var(--muted)' }}>Per square foot is used instead of the rate while both are set.</div>}
+        </div>
         {sheet.gr.some((g) => /general liability/i.test(g.title) && g.included) && !!t.gl && <div className="eg-error" style={{ marginTop: 8 }}>A General Requirements line is also called General Liability — exclude it so GL isn’t counted twice.</div>}
       </div>
       )}
@@ -944,6 +1007,7 @@ function BelowTheLine({ head, sheet, result, editable: canEditAll, see, explain,
         {editable && <div className="eg-add-row" style={{ position: 'static', paddingLeft: 0 }}><button type="button" onClick={() => setPayments([...payments, { id: `p${Date.now().toString(36)}`, label: `Pmt ${payments.length + 1}`, mode: 'pct', value: 0 }])}>+ Payment</button></div>}
         </>}
       </div>
+      {v.full && <SfComparative head={head} sheet={sheet} result={result} editable={editable} saveHead={saveHead} onConvert={onConvert} />}
     </div>
   );
 }
@@ -1008,5 +1072,62 @@ function ColumnDialog({ edit, known, onClose, onSave }: {
     </div>
     </div>,
     document.body,
+  );
+}
+
+/**
+ * The square-foot comparative side (Nov 28 deck, slides 35-36): $ per sq ft × the total square feet,
+ * split with this estimate's own ratios (sub cost, markup, GR, GL, profit, contingency), with a
+ * button to make it a real estimate.
+ */
+function SfComparative({ head, sheet, result, editable, saveHead, onConvert }: {
+  head: EstimateHeader; sheet: Sheet; result: ReturnType<typeof computeEstimate>; editable: boolean;
+  saveHead: (p: Partial<EstimateHeader>) => void; onConvert?: () => void;
+}) {
+  const [open, setOpen] = useState(() => !!head.areas?.comparePerSf);
+  const t = result.totals;
+  const sf = Number(head.areas?.total) || 0;
+  const per = Number(head.areas?.comparePerSf) || 0;
+  const target = Math.round(per * sf * 100);
+  const k = t.totalProject ? target / t.totalProject : 0;
+  const part = (c?: number | null) => money(Math.round((c || 0) * k));
+  const scopes = sheet.scopes.map((s) => ({ s, out: result.scopes.find((x) => x.id === s.id) })).filter((x) => x.out && x.out.total);
+  return (
+    <div className="eg-card">
+      <h3 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        Square-foot comparative
+        <button type="button" className="eg-btn" aria-expanded={open} onClick={() => setOpen((o) => !o)} style={{ marginLeft: 'auto' }}>{open ? 'Hide' : 'Show'}</button>
+      </h3>
+      {open && <>
+        <div className="eg-totals">
+          <div className="eg-trow">
+            <span className="lbl">$ per sq ft{sf ? ` × ${sf.toLocaleString('en-US')} sq ft` : ' (enter the total square feet above)'}</span>
+            <span><input aria-label="Comparative $ per square foot" className="is-num" disabled={!editable} defaultValue={head.areas?.comparePerSf ?? ''} key={`cmp-${head.areas?.comparePerSf}`} inputMode="decimal" placeholder="$/sf"
+              onBlur={(e) => { const raw = e.target.value.trim(); const n = raw === '' ? null : Number(raw.replace(/[$,\s]/g, '')); if (n != null && (!Number.isFinite(n) || n < 0 || n > 100000)) { e.target.value = String(head.areas?.comparePerSf ?? ''); return; } if ((n || null) !== (head.areas?.comparePerSf || null)) saveHead({ areas: { ...(head.areas || {}), comparePerSf: n || 0 } }); }} /></span>
+            <span className="val">{target ? money(target) : '—'}</span>
+          </div>
+          {!!target && !!t.totalProject && <>
+            <div className="eg-trow"><span className="lbl">Against this estimate</span><span style={{ fontSize: 12, color: 'var(--muted)' }}>×{k.toFixed(3)}</span><span className="val">{money(t.totalProject)}</span></div>
+            <div className="eg-trow"><span className="lbl">Sub cost</span><span /><span className="val">{part(t.subcontracted)}</span></div>
+            <div className="eg-trow"><span className="lbl">Markup</span><span /><span className="val">{part(t.markup)}</span></div>
+            <div className="eg-trow"><span className="lbl">General Requirements</span><span /><span className="val">{part(t.grTotal)}</span></div>
+            <div className="eg-trow"><span className="lbl">General Liability</span><span /><span className="val">{part(t.gl)}</span></div>
+            <div className="eg-trow"><span className="lbl">Profit</span><span /><span className="val">{part(t.profit)}</span></div>
+            <div className="eg-trow"><span className="lbl">Contingency</span><span /><span className="val">{part(t.contingency)}</span></div>
+          </>}
+        </div>
+        {!!target && !!t.totalProject && scopes.length > 0 && (
+          <details style={{ marginTop: 8 }}>
+            <summary style={{ cursor: 'pointer', fontSize: 12.5, fontWeight: 600 }}>By scope, beside this estimate</summary>
+            <div className="eg-totals">
+              {scopes.map(({ s, out }) => (
+                <div key={s.id} className="eg-trow"><span className="lbl">{s.title || 'Scope'}</span><span style={{ fontSize: 12, color: 'var(--muted)' }}>{money(out!.total)}</span><span className="val">{part(out!.total)}</span></div>
+              ))}
+            </div>
+          </details>
+        )}
+        {onConvert && editable && <div style={{ marginTop: 10 }}><button type="button" className="eg-btn is-on" disabled={!target || !t.totalProject} onClick={onConvert}>Make an estimate from this</button><div style={{ fontSize: 11.5, color: 'var(--muted)', marginTop: 4 }}>A new estimate: this one’s lines, General Requirements and markups, scaled to the square-foot total. This estimate stays as it is.</div></div>}
+      </>}
+    </div>
   );
 }
