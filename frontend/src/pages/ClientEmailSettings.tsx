@@ -74,7 +74,11 @@ export function ClientEmailSettings() {
 
       {field('subject', 'Subject', 1)}
       {field('intro', 'Opening line', 2, 'After “Thank you for taking the time to walk us through your project.” A personal note written when sending replaces it.')}
-      {field('documentsHeading', 'Heading above the documents', 1)}
+      {field('documentsHeading', 'Heading above the documents they have', 1, 'The documents the client told us they have (ticked on the lead).')}
+      {field('haveIntro', 'Line under that heading', 2, 'Leave empty to leave it out.')}
+      {field('othersHeading', 'Heading above the other documents', 1, 'Every other document in the list below, in case they have it.')}
+      {field('othersIntro', 'Line under that heading', 2, 'Leave empty to leave it out.')}
+      {field('noneYet', 'Line when they have none yet', 2, 'Used instead when the client said they have none of the documents.')}
 
       <div style={label}>What each document is</div>
       <div style={{ ...hint, marginTop: 0, marginBottom: 8 }}>Shown next to each document the client is asked for. These documents can also be picked when sending, even if they weren’t ticked on the lead.</div>

@@ -433,3 +433,4 @@ Plan: My Mail drafts, templates, open tracking and email on contacts; sub line-i
 | R133 | Nov 28 deck, slide 19 — CRM lead: audit trail capped to 30vh (scrolls), email stays on Comms; '← Back to…' removed from More | Done |
 | R134 | Nov 28 deck, slides 4–5 — CRM meeting popup fallback: client-facing invite text, Meet tip shown to staff as a toast | Done |
 | R135 | Nov 28 deck, slide 6 — client upload page: send a link + note (POST /client-upload/link; kind 'link' with note, filed with client uploads) | Done |
+| R136 | Nov 28 deck, slide 3 — welcome email: two groups (have / others if you happen to have any) + none-yet line; 4 new editable template fields | Done |

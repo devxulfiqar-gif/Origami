@@ -30,6 +30,12 @@ export interface WelcomeEmailTemplate {
   subject: string;
   intro: string;
   documentsHeading: string;
+  /** Nov 28 deck: two groups -- what the client said they have, then the rest "if you happen to have any". */
+  haveIntro: string;
+  othersHeading: string;
+  othersIntro: string;
+  /** Used instead of othersIntro when the client said they have none of the documents. */
+  noneYet: string;
   definitions: Record<string, string>;
   moreDocuments: string;
   closing: string;
@@ -40,7 +46,11 @@ export interface WelcomeEmailTemplate {
 export const DEFAULT_WELCOME: WelcomeEmailTemplate = {
   subject: 'Thank you — next steps for {project}',
   intro: 'Here’s a summary of what you told us, and what would help us most next.',
-  documentsHeading: 'Documents that would help',
+  documentsHeading: 'Documents you have',
+  haveIntro: 'We understand you have the following. Please upload them at your convenience — they help us understand your vision.',
+  othersHeading: 'Other documents that would help',
+  othersIntro: 'If you happen to have any of these, please feel free to share them too. They help us understand your vision and the current condition of your property.',
+  noneYet: 'We understand you may not have any of these files at this time, but if you happen to find any, please share them with us.',
   definitions: {
     'As-Builts': 'Drawings of the property as it stands today — floor plans, elevations and sections. If you don’t have them, older plans, permit drawings or a real-estate floor plan help too.',
     'Survey': 'A land or boundary survey showing property lines, setbacks, easements and levels.',
@@ -140,6 +150,10 @@ export function cleanWelcome(v: unknown): WelcomeEmailTemplate {
     subject: text(o.subject, 150).replace(/\s+/g, ' '),
     intro: text(o.intro, 2000),
     documentsHeading: text(o.documentsHeading, 80),
+    haveIntro: text(o.haveIntro, 600),
+    othersHeading: text(o.othersHeading, 80),
+    othersIntro: text(o.othersIntro, 600),
+    noneYet: text(o.noneYet, 600),
     definitions: defs,
     moreDocuments: text(o.moreDocuments, 1000),
     privacy: text(o.privacy, 600),
@@ -153,6 +167,10 @@ export function readWelcome(raw: string | null | undefined): WelcomeEmailTemplat
   const pick = (k: Exclude<keyof WelcomeEmailTemplate, 'definitions'>) => (typeof saved[k] === 'string' && saved[k] ? saved[k] as string : DEFAULT_WELCOME[k]);
   return {
     subject: pick('subject'), intro: pick('intro'), documentsHeading: pick('documentsHeading'), closing: pick('closing'),
+    othersHeading: pick('othersHeading'), noneYet: pick('noneYet'),
+    // The two group intros can be switched off by clearing them.
+    haveIntro: typeof saved.haveIntro === 'string' ? saved.haveIntro : DEFAULT_WELCOME.haveIntro,
+    othersIntro: typeof saved.othersIntro === 'string' ? saved.othersIntro : DEFAULT_WELCOME.othersIntro,
     // The "anything else" line can be switched off by clearing it.
     moreDocuments: typeof saved.moreDocuments === 'string' ? saved.moreDocuments : DEFAULT_WELCOME.moreDocuments,
     privacy: typeof saved.privacy === 'string' ? saved.privacy : DEFAULT_WELCOME.privacy,

@@ -1,4 +1,5 @@
-import { ClientWelcomeService, intakeSummary } from './client-welcome.service';
+import { ClientWelcomeService, intakeSummary, welcomeBody } from './client-welcome.service';
+import { readWelcome } from '../pipeline/pipeline-config';
 
 function setup(template = '') {
   const fileRows: any[] = [];
@@ -62,6 +63,23 @@ describe('client welcome email + upload link (F11)', () => {
     expect(sent[0].html).toContain('<b>Survey</b></li>');
     expect(sent[0].html).toContain('Thanks! The link lasts 30 days.');
     expect(sent[0].html).not.toContain('Anything else you have');
+  });
+
+  it('two groups: what they have, then the others "if you happen to have any"; none yet says so (Nov 28 deck)', () => {
+    const tpl = readWelcome(null);
+    const vars = { project: 'X', days: 30 };
+    const have = welcomeBody({ tpl, vars, note: '', summary: [], items: ['As-Builts', 'Finish Selections'] });
+    expect(have).toContain('Documents you have');
+    expect(have).toContain('We understand you have the following');
+    expect(have).toContain('Other documents that would help');
+    expect(have).toContain('If you happen to have any of these');
+    expect(have.indexOf('<b>As-Builts</b>')).toBeLessThan(have.indexOf('Other documents that would help'));
+    expect(have.indexOf('<b>Survey</b>')).toBeGreaterThan(have.indexOf('Other documents that would help'));
+    expect(have.match(/<b>As-Builts<\/b>/g)).toHaveLength(1);
+    const none = welcomeBody({ tpl, vars, note: '', summary: [], items: [] });
+    expect(none).not.toContain('Documents you have');
+    expect(none).toContain('may not have any of these files at this time');
+    expect(none).toContain('<b>As-Builts</b>');
   });
 
   it('the page shows the project and what was asked for; uploads are filed under the item', async () => {

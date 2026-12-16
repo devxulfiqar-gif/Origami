@@ -54,7 +54,8 @@ const LABEL = 'font-size:10px;font-weight:700;text-transform:uppercase;letter-sp
 /**
  * The welcome email's body from the office's template (Settings → Client
  * emails): the intro (or this send's own note), what the client told us, the
- * documents with a line on what each one is, "anything else", the closing.
+ * documents they have, the other documents "if you happen to have any" (each with
+ * a line on what it is), "anything else", the closing.
  */
 export function welcomeBody({ tpl, vars, note, summary, items }: {
   tpl: import('../pipeline/pipeline-config').WelcomeEmailTemplate; vars: Record<string, string | number>; note: string; summary: [string, string][]; items: string[];
@@ -63,6 +64,14 @@ export function welcomeBody({ tpl, vars, note, summary, items }: {
     const hit = Object.entries(tpl.definitions || {}).find(([k]) => k.trim().toLowerCase() === i.trim().toLowerCase());
     return hit?.[1] ? fillTemplate(hit[1], vars) : '';
   };
+  // Nov 28 deck: what the client said they have, then every other document "if you happen to have any".
+  const asked = new Set(items.map((i) => i.trim().toLowerCase()));
+  const others = Object.keys(tpl.definitions || {}).filter((k) => k.trim() && !asked.has(k.trim().toLowerCase()));
+  const intro = (t: string) => `<p style="margin:0 0 8px;font-size:13px;line-height:1.6;color:#43514D;">${para(fillTemplate(t, vars))}</p>`;
+  const list = (names: string[]) => `<ul style="margin:0 0 16px;padding-left:18px;font-size:13px;line-height:1.6;color:#0B1A12;">${names.map((i) => {
+    const d = def(i);
+    return `<li style="margin-bottom:4px;"><b>${escapeHtml(i)}</b>${d ? `<span style="color:#43514D;"> — ${para(d)}</span>` : ''}</li>`;
+  }).join('')}</ul>`;
   return `
       <p style="margin:0 0 16px;font-size:13.5px;line-height:1.6;color:#43514D;">Thank you for taking the time to walk us through your project. ${note ? para(note) : para(fillTemplate(tpl.intro, vars))}</p>
       ${summary.length ? `<div style="${LABEL}">What you told us</div>
@@ -70,10 +79,11 @@ export function welcomeBody({ tpl, vars, note, summary, items }: {
         ${summary.map(([k, v]) => `<tr><td style="padding:3px 16px 3px 0;color:#7E9B93;vertical-align:top;white-space:nowrap;">${escapeHtml(k)}</td><td style="padding:3px 0;line-height:1.5;">${para(v)}</td></tr>`).join('')}
       </table>` : ''}
       ${items.length ? `<div style="${LABEL}">${escapeHtml(fillTemplate(tpl.documentsHeading, vars))}</div>
-      <ul style="margin:0 0 ${tpl.moreDocuments ? 8 : 16}px;padding-left:18px;font-size:13px;line-height:1.6;color:#0B1A12;">${items.map((i) => {
-        const d = def(i);
-        return `<li style="margin-bottom:4px;"><b>${escapeHtml(i)}</b>${d ? `<span style="color:#43514D;"> — ${para(d)}</span>` : ''}</li>`;
-      }).join('')}</ul>` : ''}
+      ${tpl.haveIntro ? intro(tpl.haveIntro) : ''}
+      ${list(items)}` : ''}
+      ${others.length ? `<div style="${LABEL}">${escapeHtml(fillTemplate(tpl.othersHeading, vars))}</div>
+      ${items.length ? (tpl.othersIntro ? intro(tpl.othersIntro) : '') : intro(tpl.noneYet)}
+      ${list(others)}` : ''}
       ${tpl.moreDocuments ? `<p style="margin:0 0 16px;font-size:13px;line-height:1.6;color:#43514D;">${para(fillTemplate(tpl.moreDocuments, vars))}</p>` : ''}
       <p style="margin:0;font-size:13px;line-height:1.6;color:#43514D;">${para(fillTemplate(tpl.closing, vars))}</p>
       ${tpl.privacy ? `<p style="margin:18px 0 0;padding-top:12px;border-top:1px solid #E3E8E5;font-size:11.5px;line-height:1.55;color:#7E9B93;">${para(fillTemplate(tpl.privacy, vars))}</p>` : ''}`;
