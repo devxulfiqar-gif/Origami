@@ -372,6 +372,7 @@ export function RfiDrawer({ rfi, canManage, onClose, onChanged, onDeleted }: {
   const [session, setSession] = useState(0);
   const [panel, setPanel] = useState<Panel>(null);
   const [note, setNote] = useState('');
+  const [sendNote, setSendNote] = useState('');
   const [sendBy, setSendBy] = useState<'email' | 'notify'>('email');
   const [busy, setBusy] = useState(false);
   const [storageReady, setStorageReady] = useState(false);
@@ -523,9 +524,9 @@ export function RfiDrawer({ rfi, canManage, onClose, onChanged, onDeleted }: {
                 <label><input type="radio" name="rfi-send-by" checked={sendBy === 'email'} onChange={() => setSendBy('email')} /> Email</label>
                 <label><input type="radio" name="rfi-send-by" checked={sendBy === 'notify'} onChange={() => setSendBy('notify')} /> Notification in Odin</label>
               </div>
-              <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="A short note above the question (optional)" style={{ ...input, resize: 'vertical' }} />
+              <div style={{ fontSize: 12, color: MUTED }}>{sendNote.trim() ? <>Your note goes above the question: “{sendNote.trim().length > 120 ? sendNote.trim().slice(0, 120) + '…' : sendNote.trim()}”</> : 'No note. You can add one under Routing.'}</div>
               <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-                <button type="button" disabled={busy || !draft.to?.email} onClick={() => act(() => api.rfis.send(rec.id, note, sendBy), sendBy === 'notify' ? `${rec.number} shared with ${draft.to?.name} in Odin` : `${rec.number} sent to ${draft.to?.name}`)} style={btn(true)}>{busy ? 'Sending…' : 'Send'}</button>
+                <button type="button" disabled={busy || !draft.to?.email} onClick={() => act(() => api.rfis.send(rec.id, sendNote, sendBy).then((r) => { setSendNote(''); return r; }), sendBy === 'notify' ? `${rec.number} shared with ${draft.to?.name} in Odin` : `${rec.number} sent to ${draft.to?.name}`)} style={btn(true)}>{busy ? 'Sending…' : 'Send'}</button>
                 <button type="button" onClick={() => setPanel(null)} style={btn()}>Cancel</button>
               </div>
             </div>
@@ -657,6 +658,10 @@ export function RfiDrawer({ rfi, canManage, onClose, onChanged, onDeleted }: {
               <div style={{ ...lbl, marginTop: 12 }}>Owner (chases the answer)</div>
               <AssigneePicker valueId={draft.ownerId} valueName={draft.ownerName} disabled={ro} onChange={(u) => set({ ownerId: u?.id ?? '', ownerName: u?.name ?? '' })} />
             </div>
+          </div>
+          <div style={{ marginTop: 12 }}>
+            <div style={lbl}>Note to send with the RFI</div>
+            <textarea readOnly={ro} value={sendNote} onChange={(e) => setSendNote(e.target.value)} rows={2} placeholder="A short note shown above the question when you send it (optional)" style={{ ...input, resize: 'vertical' }} />
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10, marginTop: 12 }}>
             <div><div style={lbl}>Answer needed by</div><input readOnly={ro} type="date" value={draft.dateDue || ''} onChange={(e) => { const r = linkPriorityDue({ priority: draft.priority as Priority, dueDate: draft.dateDue, auto: autoPD.current }, { dueDate: e.target.value }); autoPD.current = r.auto; set({ dateDue: r.dueDate, priority: r.priority }); }} style={input} />
