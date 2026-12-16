@@ -38,6 +38,14 @@ describe('lead files', () => {
     expect((await service.list('PL-7')).map((a) => a.name)).toEqual(['Zillow listing']);
   });
 
+  it('a file can be given a clearer name; a blank name is refused (Nov 28 deck)', async () => {
+    const { service } = setup();
+    const [f] = await service.addAttachments('PL-7', [{ originalname: 'IMG_4411.jpg' }], actor);
+    const out = await service.renameAttachment('PL-7', f.id, '  Kitchen – north wall  ');
+    expect(out.find((a) => a.id === f.id)?.name).toBe('Kitchen – north wall');
+    await expect(service.renameAttachment('PL-7', f.id, '  ')).rejects.toThrow('name');
+  });
+
   it('a lead with no files lists empty', async () => {
     expect(await setup().service.list('PL-none')).toEqual([]);
   });

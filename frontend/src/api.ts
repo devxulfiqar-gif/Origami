@@ -834,8 +834,12 @@ export const api = {
     sendWelcome: (leadId: string, d: { to?: string; note?: string; items?: string[] }) => request<any>(`/lead-files/${encodeURIComponent(leadId)}/welcome`, { method: 'POST', body: JSON.stringify(d) }),
     disableWelcome: (leadId: string) => request<any>(`/lead-files/${encodeURIComponent(leadId)}/welcome/disable`, { method: 'POST' }),
     /** `stage` tags the files with the pipeline stage they belong to. */
-    upload: (leadId: string, files: File[], stage?: string, stageName?: string) =>
-      requestForm<any[]>(`/lead-files/${encodeURIComponent(leadId)}/attachments${stage ? `?stage=${encodeURIComponent(stage)}&stageName=${encodeURIComponent(stageName || '')}` : ''}`, filesForm(files)),
+    upload: (leadId: string, files: File[], stage?: string, stageName?: string, onBytes?: (sent: number) => void) => {
+      const path = `/lead-files/${encodeURIComponent(leadId)}/attachments${stage ? `?stage=${encodeURIComponent(stage)}&stageName=${encodeURIComponent(stageName || '')}` : ''}`;
+      // Nov 28 deck: a progress bar while several files go up.
+      return onBytes ? sendFormWithProgress<any[]>(path, filesForm(files), onBytes) : requestForm<any[]>(path, filesForm(files));
+    },
+    rename: (leadId: string, attId: string, name: string) => request<any[]>(`/lead-files/${encodeURIComponent(leadId)}/attachments/${encodeURIComponent(attId)}`, { method: 'PUT', body: JSON.stringify({ name }) }),
     link: (leadId: string, name: string, url: string, stage?: string, stageName?: string) =>
       request<any[]>(`/lead-files/${encodeURIComponent(leadId)}/attachments/link`, { method: 'POST', body: JSON.stringify({ name, url, stage, stageName }) }),
     remove: (leadId: string, attId: string) => request<any[]>(`/lead-files/${encodeURIComponent(leadId)}/attachments/${encodeURIComponent(attId)}`, { method: 'DELETE' }),

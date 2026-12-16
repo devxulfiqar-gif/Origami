@@ -1684,7 +1684,7 @@ export function Pipeline() {
               <AllFiles leadId={selected.id} reloadKey={leadFiles.files.length} />
             </div>
             <div style={{ padding: '18px 20px 0', fontSize: 12.5, fontWeight: 700, color: 'var(--ink)' }}>Add files by stage</div>
-            <LeadFilesTab leadId={selected.id} files={leadFiles.files} onChange={leadFiles.setFiles} stages={STAGES.map((s) => ({ key: s.key, name: s.name }))} currentStage={selected.stage} />
+            <LeadFilesTab leadId={selected.id} files={leadFiles.files} onChange={leadFiles.setFiles} stages={STAGES.map((s) => ({ key: s.key, name: s.name }))} currentStage={selected.stage} homework={leadDetails[selected.id]?.homeworkCompleted || []} />
                         </>
           ) : detailTab === 'comms' ? (
             <div className="lead-comms">

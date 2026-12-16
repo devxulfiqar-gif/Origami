@@ -1,7 +1,7 @@
 import { FolderAccessService } from '../file-room/folder-access.service';
 import { Claims } from '../auth/guards/claims.decorator';
 import type { SessionClaims } from '../auth/crypto.util';
-import { Body, Controller, Delete, Get, Headers, Param, Post, Query, Res, UploadedFiles, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, Param, Post, Query, Res, UploadedFiles, UseInterceptors, Put } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
 import { Readable } from 'stream';
@@ -80,6 +80,12 @@ export class LeadFilesController {
   @Post(':leadId/attachments/link')
   async link(@Param('leadId') leadId: string, @Body() dto: AddLinkDto & { stage?: string; stageName?: string }, @Headers('authorization') a?: string) {
     return this.files.addLink(leadId, dto.name ?? '', dto.url, await this.auth.actor(a), dto.stage, dto.stageName);
+  }
+
+  /** Nov 28 deck: give a file a clearer name (the label shown in Origami; the Drive file keeps its own). */
+  @Put(':leadId/attachments/:attId')
+  rename(@Param('leadId') leadId: string, @Param('attId') attId: string, @Body() dto: { name?: string }) {
+    return this.files.renameAttachment(leadId, attId, String(dto?.name ?? ''));
   }
 
   @Delete(':leadId/attachments/:attId')

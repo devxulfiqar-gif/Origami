@@ -34,7 +34,9 @@ function StageFiles({ leadId, stage, stageName, files, onChange, canManage, stor
   return (
     <Attachments
       scope="lead-files" taskId={leadId} attachments={files} canManage={canManage} storageReady={storageReady} paste={paste} title={title}
-      onUpload={async (fs) => { onChange(await api.leadFiles.upload(leadId, fs, stage, stageName)); toast(fs.length === 1 ? 'File added' : `${fs.length} files added`); }}
+      nameBeforeUpload
+      onUpload={async (fs, onBytes) => { onChange(await api.leadFiles.upload(leadId, fs, stage, stageName, onBytes)); toast(fs.length === 1 ? 'File added' : `${fs.length} files added`); }}
+      onRename={async (att, name) => { onChange(await api.leadFiles.rename(leadId, att.id, name)); toast('Renamed'); }}
       onRemove={async (att) => { try { onChange(await api.leadFiles.remove(leadId, att.id)); } catch (e) { toast('⚠ ' + (e as Error).message); } }}
       onAddLink={async (name, url) => { onChange(await api.leadFiles.link(leadId, name, url, stage, stageName)); }}
     />
@@ -70,16 +72,21 @@ export function LeadStageFiles({ leadId, stage, stageName, files, onChange, onSh
  * in, in pipeline order. Each group takes new files for its own stage; the
  * current stage's group also takes pasted screenshots.
  */
-export function LeadFilesTab({ leadId, files, onChange, stages, currentStage }: {
+export function LeadFilesTab({ leadId, files, onChange, stages, currentStage, homework = [] }: {
   leadId: string; files: LeadFile[]; onChange: (all: LeadFile[]) => void;
   stages: { key: string; name: string }[]; currentStage: string;
+  /** Nov 28 deck: the documents the client said they have -- each gets its own place to add files. */
+  homework?: string[];
 }) {
   const { can } = useApp();
   const canManage = can('pipeline', 'manage');
   const storageReady = useStorageReady();
   const groups = stages.filter((s) => s.key === currentStage || files.some((f) => f.stage === s.key));
   const known = new Set([...stages.map((s) => s.key), 'client_upload']);
-  const fromClient = files.filter((f) => f.stage === 'client_upload');
+  const docs = [...new Set(homework.map((h) => h.trim()).filter(Boolean))];
+  const docTag = (d: string) => `Client: ${d}`;
+  const forDoc = (d: string) => files.filter((f) => f.stage === 'client_upload' && f.stageName === docTag(d));
+  const fromClient = files.filter((f) => f.stage === 'client_upload' && !docs.some((d) => f.stageName === docTag(d)));
   const loose = files.filter((f) => !f.stage || !known.has(f.stage));
   return (
     <div style={{ padding: '16px 20px 24px', display: 'grid', gap: 12 }}>
@@ -87,6 +94,19 @@ export function LeadFilesTab({ leadId, files, onChange, stages, currentStage }: 
         {files.length ? `${files.length} file${files.length === 1 ? '' : 's'} on this lead, by the stage they were added in.` : 'No files on this lead yet.'}
         {' '}Files are stored in the connected Google Drive, in a folder for this lead.
       </div>
+      {docs.length > 0 && (
+        <div style={{ padding: '12px 14px', background: 'var(--surface)', border: '1px solid rgba(var(--rgb-shade), 0.09)', borderRadius: 'var(--r-12)', display: 'grid', gap: 12 }}>
+          <div>
+            <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--ink)' }}>Documents the client has</div>
+            <div style={{ fontSize: 11.5, color: 'var(--muted)', marginTop: 2 }}>What they told us they have. Add their files here, several at a time, and name each one. Their own uploads for these land here too.</div>
+          </div>
+          {docs.map((d) => (
+            <div key={d} style={{ paddingTop: 10, borderTop: '1px solid rgba(var(--rgb-shade), 0.06)' }}>
+              <StageFiles leadId={leadId} stage="client_upload" stageName={docTag(d)} files={forDoc(d)} onChange={onChange} canManage={canManage} storageReady={storageReady} paste={false} title={d} />
+            </div>
+          ))}
+        </div>
+      )}
       {fromClient.length > 0 && (
         <div style={{ padding: '12px 14px', background: '#F4F8F4', border: '1px solid rgba(var(--rgb-success), 0.25)', borderRadius: 'var(--r-12)' }}>
           <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--ink)', marginBottom: 4 }}>Uploaded by the client</div>

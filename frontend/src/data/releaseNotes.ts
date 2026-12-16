@@ -20,6 +20,7 @@ export const RELEASES: Release[] = [
     date: '2026-12-04',
     title: 'Dec 4 sync: CRM stages you can change yourselves',
     items: [
+      { area: 'CRM', kind: 'improved', text: 'Adding files to a lead: pick as many as you like, name each one before it goes up (the original name is the starting point), and watch a progress bar. Click a file’s name to rename it later. The Files tab has a place for each document the client said they have, such as As-Builts, to add several files at once.' },
       { area: 'Everywhere', kind: 'improved', text: 'On a computer, side panels (projects, tasks, RFIs, files, people, contracts and the rest) now open across the whole screen up to the left menu, which stays visible. Task panels you have resized keep your width; double-click the edge to go back to full. Phones are unchanged.' },
       { area: 'CRM', kind: 'improved', text: 'The Project Programming tab is on every lead at every stage, not only at Project Programming, so you can start it early and look back at it later.' },
       { area: 'CRM', kind: 'improved', text: 'The client welcome email lists the documents in two groups: the ones they told us they have (please upload), then every other document in case they have it. If they have none yet, it says we understand and to share any they find. Each line can be changed in Settings → Client emails.' },

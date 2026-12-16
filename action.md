@@ -436,3 +436,4 @@ Plan: My Mail drafts, templates, open tracking and email on contacts; sub line-i
 | R136 | Nov 28 deck, slide 3 — welcome email: two groups (have / others if you happen to have any) + none-yet line; 4 new editable template fields | Done |
 | R137 | Nov 28 deck — CRM lead: Project Programming tab shown at every stage | Done |
 | R138 | Nov 28 deck, slides 10–11 — side panels fill to the left menu on ≥1025px (.side-overlay/.side-panel + --nav-right; resizable panels default full) | Done |
+| R139 | Nov 28 deck, slide 6 — lead files: name-before-upload list, progress bar (XHR), rename (PUT /lead-files/:id/attachments/:attId), per-document groups from homework | Done |

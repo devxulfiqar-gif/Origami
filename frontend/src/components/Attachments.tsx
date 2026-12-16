@@ -50,7 +50,12 @@ export interface AttachmentsProps {
   canManage: boolean;
   /** False when no Google account is connected — uploads are unavailable. */
   storageReady: boolean;
-  onUpload: (files: File[]) => Promise<void>;
+  /** `onBytes` (optional) reports how much has gone up, for the progress bar. */
+  onUpload: (files: File[], onBytes?: (sent: number) => void) => Promise<void>;
+  /** Nov 28 deck: name each file before it goes up (the original name is the default). */
+  nameBeforeUpload?: boolean;
+  /** Nov 28 deck: rename a file after it is up. */
+  onRename?: (att: Attachment, name: string) => Promise<void>;
   onRemove: (att: Attachment) => Promise<void>;
   onAddLink: (name: string, url: string) => Promise<void>;
   /** Take screenshots pasted anywhere on the page (default on). Turn off when several boxes share a page. */
@@ -75,6 +80,9 @@ export function Attachments(props: AttachmentsProps) {
   const [linkName, setLinkName] = useState('');
   const [linkUrl, setLinkUrl] = useState('');
   const [preview, setPreview] = useState<Attachment | null>(null);
+  const [staged, setStaged] = useState<{ file: File; name: string }[]>([]);
+  const [bytes, setBytes] = useState<{ sent: number; total: number } | null>(null);
+  const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
 
   const send = async (files: File[]) => {
     if (!files.length || !canManage) return;
@@ -84,13 +92,40 @@ export function Attachments(props: AttachmentsProps) {
     }
     setError('');
     setPending(files.map((f) => f.name));
+    const total = files.reduce((n, f) => n + f.size, 0);
+    setBytes({ sent: 0, total });
     try {
-      await props.onUpload(files);
+      await props.onUpload(files, (sent) => setBytes({ sent: Math.min(sent, total), total }));
     } catch (e) {
       setError((e as Error).message || 'Upload failed.');
     } finally {
       setPending([]);
+      setBytes(null);
     }
+  };
+  // Nov 28 deck: with naming on, picked files wait in a list where each gets its label first.
+  const take = (files: File[]) => {
+    if (!files.length || !canManage) return;
+    if (props.nameBeforeUpload) setStaged((cur) => [...cur, ...files.map((file) => ({ file, name: file.name.replace(/\.[^.]+$/, '') }))]);
+    else void send(files);
+  };
+  const sendStaged = () => {
+    const list = staged.map(({ file, name }) => {
+      const ext = /\.[^.]+$/.exec(file.name)?.[0] || '';
+      const label = name.trim().replace(/[\\/:*?"<>|]+/g, '-') || file.name.replace(/\.[^.]+$/, '');
+      const full = ext && !label.toLowerCase().endsWith(ext.toLowerCase()) ? label + ext : label;
+      return full === file.name ? file : new File([file], full, { type: file.type, lastModified: file.lastModified });
+    });
+    setStaged([]);
+    void send(list);
+  };
+  const saveRename = async () => {
+    if (!renaming || !props.onRename) return;
+    const att = attachments.find((a) => a.id === renaming.id);
+    const name = renaming.name.trim();
+    setRenaming(null);
+    if (!att || !name || name === att.name) return;
+    try { await props.onRename(att, name); } catch (e) { setError((e as Error).message || 'Not renamed.'); }
   };
 
   // Paste a screenshot straight onto the task — the fastest path there is.
@@ -123,7 +158,7 @@ export function Attachments(props: AttachmentsProps) {
         e.preventDefault();
         e.stopPropagation();
         setDragging(false);
-        send(Array.from(e.dataTransfer.files));
+        take(Array.from(e.dataTransfer.files));
       }}
       style={{
         borderRadius: 10,
@@ -180,9 +215,19 @@ export function Attachments(props: AttachmentsProps) {
                     </div>
                   )}
                 </div>
-                <div style={{ fontSize: 10, color: 'var(--muted)', marginTop: 3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {att.name}
-                </div>
+                {renaming?.id === att.id ? (
+                  <input autoFocus aria-label="File name" value={renaming.name} maxLength={200}
+                    onChange={(e) => setRenaming({ id: att.id, name: e.target.value })}
+                    onBlur={() => void saveRename()}
+                    onKeyDown={(e) => { if (e.key === 'Enter') void saveRename(); if (e.key === 'Escape') { e.stopPropagation(); setRenaming(null); } }}
+                    style={{ width: '100%', boxSizing: 'border-box', marginTop: 3, fontSize: 11, padding: '3px 5px', borderRadius: 6, border: '1px solid var(--forest)', fontFamily: 'inherit' }} />
+                ) : (
+                  <div title={canManage && props.onRename ? 'Click to rename' : att.name}
+                    onClick={canManage && props.onRename ? () => setRenaming({ id: att.id, name: att.name }) : undefined}
+                    style={{ fontSize: 10, color: 'var(--muted)', marginTop: 3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', cursor: canManage && props.onRename ? 'text' : undefined }}>
+                    {att.name}{canManage && props.onRename ? ' ✎' : ''}
+                  </div>
+                )}
                 {canManage && (
                   <div
                     onClick={() => props.onRemove(att)}
@@ -210,6 +255,37 @@ export function Attachments(props: AttachmentsProps) {
         </div>
       )}
 
+      {bytes && bytes.total > 0 && (
+        <div role="progressbar" aria-label="Upload progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((bytes.sent / bytes.total) * 100)} style={{ marginBottom: 10 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--muted)', marginBottom: 4 }}>
+            <span>Uploading {pending.length} file{pending.length === 1 ? '' : 's'}</span>
+            <span>{prettySize(bytes.sent)} of {prettySize(bytes.total)} · {Math.round((bytes.sent / bytes.total) * 100)}%</span>
+          </div>
+          <div style={{ height: 6, borderRadius: 99, background: 'rgba(var(--rgb-shade), 0.1)', overflow: 'hidden' }}>
+            <div style={{ width: `${(bytes.sent / bytes.total) * 100}%`, height: '100%', background: 'var(--forest)', transition: 'width 0.2s' }} />
+          </div>
+        </div>
+      )}
+
+      {staged.length > 0 && (
+        <div style={{ marginBottom: 10, padding: 10, borderRadius: 10, background: 'var(--panel)', display: 'grid', gap: 6 }}>
+          <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--ink)' }}>Name {staged.length === 1 ? 'the file' : `the ${staged.length} files`} before uploading</div>
+          {staged.map((st, i) => (
+            <div key={i} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+              <input aria-label={`Name for ${st.file.name}`} value={st.name} maxLength={180}
+                onChange={(e) => setStaged(staged.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))}
+                style={{ flex: 1, minWidth: 0, fontSize: 12.5, padding: '6px 8px', borderRadius: 7, border: '1px solid rgba(var(--rgb-shade), 0.16)', fontFamily: 'inherit', background: 'var(--surface)', color: 'var(--ink)' }} />
+              <span style={{ fontSize: 10.5, color: 'var(--muted)', whiteSpace: 'nowrap' }}>{/\.[^.]+$/.exec(st.file.name)?.[0] || ''} · {prettySize(st.file.size)}</span>
+              <button type="button" aria-label={`Leave out ${st.file.name}`} onClick={() => setStaged(staged.filter((_, j) => j !== i))} style={{ border: 0, background: 'transparent', color: 'var(--muted)', cursor: 'pointer', fontSize: 15 }}>×</button>
+            </div>
+          ))}
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button type="button" onClick={sendStaged} style={{ padding: '7px 14px', borderRadius: 999, border: 0, background: 'var(--forest)', color: 'white', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>Upload {staged.length}</button>
+            <button type="button" onClick={() => setStaged([])} style={{ padding: '7px 14px', borderRadius: 999, border: '1px solid rgba(var(--rgb-shade), 0.14)', background: 'transparent', fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', color: 'var(--body)' }}>Cancel</button>
+          </div>
+        </div>
+      )}
+
       {canManage && (
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
           <label
@@ -224,7 +300,7 @@ export function Attachments(props: AttachmentsProps) {
               multiple
               disabled={pending.length > 0}
               style={{ display: 'none' }}
-              onChange={(e) => { send(Array.from(e.target.files ?? [])); e.currentTarget.value = ''; }}
+              onChange={(e) => { take(Array.from(e.target.files ?? [])); e.currentTarget.value = ''; }}
             />
             {pending.length ? <Spinner size={11} /> : null}
             {pending.length ? `Uploading ${pending.length}…` : '+ Add file'}
