@@ -134,6 +134,16 @@ export interface ProjectTask extends ActionTrailFields {
   endDate?: string;
   durationDays?: number | null;
   dependsOn?: string[];
+  /** Nov 28 deck: typed links (End→Start, Start→Start, End→End) with lag days. */
+  deps?: { id: string; type: 'FS' | 'SS' | 'FF'; lag: number }[];
+  /** scheduled | unscheduled | progress | inspection (milestones). */
+  taskType?: string | null;
+  actualStart?: string | null;
+  actualEnd?: string | null;
+  actualPick?: { start?: string; end?: string } | null;
+  /** Off the Gantt, still in the list. */
+  deactivated?: boolean;
+  depsSaved?: { by: string; deps: { id: string; type: 'FS' | 'SS' | 'FF'; lag: number }[] } | null;
   /** Nov 27: repeats like a calendar invite. */
   repeat?: import('./taskRepeat').RepeatRule | null;
   /** The originator -- who confirms it once it's complete. */

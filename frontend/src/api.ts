@@ -1000,6 +1000,11 @@ export const api = {
     merge: (keepId: string, mergeIds: string[]) => request<import('./data/projectTasks').ProjectTask>('/project-tasks/merge', { method: 'POST', body: JSON.stringify({ keepId, mergeIds }) }),
     /** Save pressed in the task editor: send the emails held on the task and its subtasks. */
     notify: (id: string) => request<{ sent: number }>(`/project-tasks/${encodeURIComponent(id)}/notify`, { method: 'POST' }),
+    /** Nov 28 deck: off the Gantt; the tasks linked to it are re-linked (relink: taskId -> links). */
+    deactivate: (id: string, relink: Record<string, { id: string; type: string; lag: number }[]> = {}) =>
+      request<{ task: any; relinked: { id: string; deps: any[] }[] }>(`/project-tasks/${encodeURIComponent(id)}/deactivate`, { method: 'POST', body: JSON.stringify({ relink }) }),
+    /** Back on the Gantt; the re-linked tasks get their original links again. */
+    reactivate: (id: string) => request<{ task: any; restored: { id: string; deps: any[] }[] }>(`/project-tasks/${encodeURIComponent(id)}/reactivate`, { method: 'POST' }),
     /** projectId: a number scopes to that project; null scopes to the
      *  General Tasks board; omitted (list only) returns everything. */
     board: (projectId: number | null, opts?: { slim?: boolean }) => request(`/project-tasks/board?projectId=${projectId === null ? 'null' : projectId}${opts?.slim ? '&slim=1' : ''}`),

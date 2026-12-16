@@ -46,6 +46,12 @@ export class CreateProjectTaskDto {
   @IsString() @IsOptional() endDate?: string;
   @IsNumber() @IsOptional() durationDays?: number;
   @IsArray() @IsOptional() dependsOn?: string[];
+  /** Nov 28 deck: typed links { id, type: FS | SS | FF, lag }. */
+  @IsArray() @IsOptional() deps?: { id: string; type: string; lag: number }[];
+  @IsString() @IsOptional() taskType?: string | null;
+  @IsString() @IsOptional() actualStart?: string | null;
+  @IsString() @IsOptional() actualEnd?: string | null;
+  @IsOptional() @IsObject() actualPick?: { start?: string; end?: string } | null;
   /** Nov 27: repeats like a calendar invite ({ every: 'day' | 'weekdays' | 'week' | 'month', days?, until? }); null = doesn't. */
   @IsOptional() @IsObject() repeat?: Record<string, unknown> | null;
 }

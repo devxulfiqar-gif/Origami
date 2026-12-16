@@ -1,4 +1,5 @@
 import { ProjectTeam } from '../components/ProjectTeam';
+import { ScheduleGantt } from '../components/schedule/ScheduleGantt';
 import { unfilledLabel } from '../components/UnfilledRole';
 import { useEffect, useMemo, useState } from 'react';
 import { ProjectSubcontractors } from '../components/ProjectSubcontractors';
@@ -15,7 +16,7 @@ import { TaskLinkBadge } from '../components/TaskLinkBadge';
 import { PhaseTaskPanel } from '../components/PhaseTaskPanel';
 import { TEAM_COLORS } from '../data/projects';
 import { Skeleton } from '../components/Skeleton';
-import { localISO, todayISO } from '../data/localDate';
+import { todayISO } from '../data/localDate';
 
 const HEADING = 'var(--font-display)';
 
@@ -630,7 +631,7 @@ export function DesignProject() {
           )}
 
           {view === 'timeline' && (
-            <TimelineView stages={shownPhases} filtered={filtered} onOpen={setSelectedId} isDone={isDone} />
+            <TimelineView stages={shownPhases} filtered={filtered} onOpen={setSelectedId} isDone={isDone} allTasks={tasks} />
           )}
 
           {view === 'rfis' && project && (
@@ -809,103 +810,17 @@ function ListView({ groups, allTasks, hiddenCols, onOpen, isDone, isLate }: {
   );
 }
 
-const parseDate = (s?: string | null) => (s ? new Date(s + 'T00:00:00') : null);
-const fmtDay = (d: Date) => localISO(d);
 
-/** A read-only Gantt: rows grouped by phase, bars from Start Date to Due Date. */
-function TimelineView({ stages, filtered, onOpen, isDone }: {
+/** The Gantt: rows grouped by phase, with links, milestones, summary tasks and actual dates (Nov 28 deck). */
+function TimelineView({ stages, filtered, onOpen, isDone, allTasks }: {
   stages: any[];
   filtered: { task: ProjectTask; stage: any }[];
   onOpen: (id: string) => void;
   isDone: (t: ProjectTask) => boolean;
+  /** Every task on the project: subtasks under a summary task, and links. */
+  allTasks: ProjectTask[];
 }) {
-  const dayWidth = 28;
-  const rowHeight = 32;
-
-  const ranges = filtered.map(({ task, stage }) => {
-    const due = parseDate(task.dueDate);
-    const start = parseDate(task.startDate);
-    if (!due && !start) return { task, stage, start: null as Date | null, end: null as Date | null };
-    const s = start || due!;
-    const e = due || start!;
-    return { task, stage, start: s <= e ? s : e, end: e >= s ? e : s };
-  });
-  const dated = ranges.filter((r): r is { task: ProjectTask; stage: any; start: Date; end: Date } => !!r.start && !!r.end);
-  const undatedCount = ranges.length - dated.length;
-
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  let rangeStart = new Date(today); rangeStart.setDate(rangeStart.getDate() - 14);
-  let rangeEnd = new Date(today); rangeEnd.setDate(rangeEnd.getDate() + 28);
-  dated.forEach((r) => {
-    if (r.start < rangeStart) rangeStart = new Date(r.start);
-    if (r.end > rangeEnd) rangeEnd = new Date(r.end);
-  });
-  const days: Date[] = [];
-  for (let d = new Date(rangeStart); d <= rangeEnd; d.setDate(d.getDate() + 1)) days.push(new Date(d));
-  const dayIndex = (d: Date) => Math.round((d.getTime() - rangeStart.getTime()) / 86400000);
-  const todayX = dayIndex(today) * dayWidth;
-
-  const byStage = stages.map((s) => ({ stage: s, rows: dated.filter((r) => r.stage.key === s.key) }));
-
-  return (
-    <div style={{ padding: '18px 26px 28px', background: 'var(--surface)' }}>
-      {undatedCount > 0 && (
-        <div style={{ fontSize: 11.5, color: '#9c96a4', marginBottom: 10 }}>{undatedCount} task{undatedCount === 1 ? '' : 's'} with no dates aren't shown on the chart.</div>
-      )}
-      <div style={{ display: 'flex', border: '1px solid rgba(var(--rgb-shade), .09)', borderRadius: 'var(--r-14)', overflow: 'hidden' }}>
-        <div style={{ width: 200, flexShrink: 0, borderRight: '1px solid rgba(var(--rgb-shade), .08)' }}>
-          <div style={{ height: 36, borderBottom: '1px solid rgba(var(--rgb-shade), .08)', background: 'var(--c-f7f3ea)' }} />
-          {byStage.map(({ stage, rows }) => (
-            <div key={stage.key}>
-              <div style={{ height: 28, display: 'flex', alignItems: 'center', gap: 6, padding: '0 10px', background: 'var(--panel)', fontSize: 11, fontWeight: 700, color: INK }}>
-                <span style={{ width: 7, height: 7, borderRadius: 999, background: stage.colors?.dot || ACCENT }} />
-                {stage.name}
-              </div>
-              {rows.map((r) => (
-                <div key={r.task.id} onClick={() => onOpen(r.task.id)} style={{ height: rowHeight, display: 'flex', alignItems: 'center', padding: '0 10px', fontSize: 12, color: INK, cursor: 'pointer', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', borderTop: '1px solid rgba(var(--rgb-shade), .04)' }}>
-                  {r.task.title}
-                </div>
-              ))}
-            </div>
-          ))}
-        </div>
-        <div style={{ overflowX: 'auto', flex: 1 }}>
-          <div style={{ position: 'relative', width: days.length * dayWidth }}>
-            <div style={{ display: 'flex', height: 36, borderBottom: '1px solid rgba(var(--rgb-shade), .08)', background: 'var(--c-f7f3ea)' }}>
-              {days.map((d) => (
-                <div key={fmtDay(d)} style={{ width: dayWidth, flexShrink: 0, textAlign: 'center', fontSize: 9, color: '#9c96a4', paddingTop: 4, borderRight: '1px solid rgba(var(--rgb-shade), .04)' }}>
-                  {d.getDate() === 1 || d.getDay() === 0 ? d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : d.getDate()}
-                </div>
-              ))}
-            </div>
-            {byStage.map(({ stage, rows }) => (
-              <div key={stage.key}>
-                <div style={{ height: 28, background: 'var(--panel)', borderBottom: '1px solid rgba(var(--rgb-shade), .03)' }} />
-                {rows.map((r) => {
-                  const x = dayIndex(r.start) * dayWidth;
-                  const w = Math.max(dayWidth, (dayIndex(r.end) - dayIndex(r.start) + 1) * dayWidth);
-                  return (
-                    <div key={r.task.id} style={{ position: 'relative', height: rowHeight, borderTop: '1px solid rgba(var(--rgb-shade), .04)' }}>
-                      <div
-                        onClick={() => onOpen(r.task.id)}
-                        title={r.task.title}
-                        style={{
-                          position: 'absolute', left: x, width: w, top: 6, height: rowHeight - 12, borderRadius: 6, cursor: 'pointer',
-                          background: isDone(r.task) ? 'var(--c-16a34a)' : stage.colors?.dot || ACCENT, opacity: isDone(r.task) ? 0.85 : 1,
-                        }}
-                      />
-                    </div>
-                  );
-                })}
-              </div>
-            ))}
-            <div style={{ position: 'absolute', top: 0, bottom: 0, left: todayX + dayWidth / 2, width: 1, background: '#B4232A' }} />
-          </div>
-        </div>
-      </div>
-    </div>
-  );
+  return <ScheduleGantt stages={stages} filtered={filtered} onOpen={onOpen} isDone={isDone} allTasks={allTasks} />;
 }
 
 /** Stat tiles + section/status bar charts, same div-bar technique used across the app. */

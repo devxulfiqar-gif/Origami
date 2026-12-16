@@ -961,6 +961,19 @@ export class ProjectTaskEntity {
   @Column({ nullable: true }) endDate!: string;        // ISO; '' when open-ended
   @Column({ type: 'int', nullable: true }) durationDays!: number;
   @Column({ type: 'simple-json', nullable: true }) dependsOn!: string[]; // task ids
+  /** Nov 28 deck: typed links { id, type: FS | SS | FF, lag days }; dependsOn mirrors the ids. */
+  @Column({ type: 'simple-json', nullable: true }) deps!: { id: string; type: 'FS' | 'SS' | 'FF'; lag: number }[] | null;
+  /** scheduled | unscheduled | progress (milestone) | inspection (milestone); null = an ordinary task. */
+  @Column({ type: 'nvarchar', length: 20, nullable: true }) taskType!: string | null;
+  /** Actual dates from the internal team (the daily log's come from the logs themselves). */
+  @Column({ type: 'nvarchar', length: 10, nullable: true }) actualStart!: string | null;
+  @Column({ type: 'nvarchar', length: 10, nullable: true }) actualEnd!: string | null;
+  /** Which date was kept when the daily log and the team disagreed: { start?: 'internal|log' pair }. */
+  @Column({ type: 'simple-json', nullable: true }) actualPick!: { start?: string; end?: string } | null;
+  /** Off the Gantt but still in the list. */
+  @Column({ nullable: true, default: false }) deactivated!: boolean;
+  /** This task's links before a predecessor was deactivated, to put back when it returns. */
+  @Column({ type: 'simple-json', nullable: true }) depsSaved!: { by: string; deps: { id: string; type: 'FS' | 'SS' | 'FF'; lag: number }[] } | null;
   /** Nov 27: repeats like a calendar invite -- one task, its due date moving on each time it's done. */
   @Column({ type: 'simple-json', nullable: true }) repeat!: import('./task-repeat').RepeatRule | null;
   // --- Task buckets (To Do / Assigned / In progress / On hold / Complete / Confirmed) ---

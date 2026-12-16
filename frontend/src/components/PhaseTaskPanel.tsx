@@ -1,4 +1,5 @@
 import { PanelResizeHandle, usePanelWidth } from './PanelResize';
+import { ScheduleSection } from './schedule/ScheduleSection';
 import { TaskCloseBar } from './TaskCloseBar';
 import { UnfilledRole } from './UnfilledRole';
 import { CloseButton } from './CloseButton';
@@ -29,7 +30,9 @@ const input: React.CSSProperties = {
 };
 const PRIORITIES: Priority[] = PRIORITY_ORDER;
 /** Fields edited in the panel: they autosave together. Subtasks, files and comments act at once. */
-const FIELDS = ['title', 'description', 'assigneeId', 'assignee', 'collaborators', 'status', 'completed', 'dueDate', 'priority', 'team', 'checklist', 'labels', 'holdReason'];
+const FIELDS = ['title', 'description', 'assigneeId', 'assignee', 'collaborators', 'status', 'completed', 'dueDate', 'priority', 'team', 'checklist', 'labels', 'holdReason',
+  // Nov 28 deck: the schedule.
+  'startDate', 'endDate', 'deps', 'dependsOn', 'taskType', 'actualStart', 'actualEnd', 'actualPick', 'tags'];
 
 /**
  * A phase task, opened from whichever board you were looking at.
@@ -222,6 +225,8 @@ export function PhaseTaskPanel({
             </select>
           </div>
         </div>
+
+        {!draft.parentId && <ScheduleSection draft={draft} tasks={tasks} canManage={canManage} set={set} onReload={onReload} />}
 
         <div style={{ padding: '16px 22px', borderBottom: '1px solid rgba(var(--rgb-shade), 0.06)' }}>
           {label('Description')}
