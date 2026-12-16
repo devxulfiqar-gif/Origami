@@ -2970,7 +2970,7 @@ export class RfiEntity {
 }
 
 /** A file on a lead, tagged with the pipeline stage it was added in (Site Visit photos, the survey, the client's plans). */
-export type LeadAttachment = TaskAttachment & { stage?: string; stageName?: string };
+export type LeadAttachment = TaskAttachment & { stage?: string; stageName?: string; note?: string };
 
 /**
  * A lead's files -- kept apart from the lead row itself, so saving the lead

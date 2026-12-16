@@ -182,7 +182,7 @@ export class ClientWelcomeService {
       company: brand.companyName, accent: brand.accent,
       project: na(lead.leadName) || 'your project', firstName: na(lead.goByName) || na(lead.firstName) || '',
       items: r.uploadItems || [], expiresAt: r.uploadExpiresAt,
-      uploaded: mine.map((a) => ({ name: a.name, item: a.stageName === 'Uploaded by the client' ? '' : (a.stageName || '').replace(/^Client: /, ''), at: a.uploadedAt })),
+      uploaded: mine.map((a) => ({ name: a.name, ...(a.kind === 'link' ? { link: true } : {}), item: a.stageName === 'Uploaded by the client' ? '' : (a.stageName || '').replace(/^Client: /, ''), at: a.uploadedAt })),
     };
   }
 
@@ -198,6 +198,34 @@ export class ClientWelcomeService {
     fresh.updatedAt = new Date().toISOString();
     await this.files.save(fresh);
     void this.notify(fresh, lead, added.map((a) => a.name), label).catch((e) => this.log.warn('Upload notice not sent: ' + (e as Error).message));
+    return this.publicView(token);
+  }
+
+  /**
+   * Nov 28 deck: a link instead of a file (Dropbox, Google Drive, OneDrive, a website),
+   * with a note on what it is. Filed with the client's uploads.
+   */
+  async publicLink(token: string, body: { url?: string; note?: string; item?: string }) {
+    const { r, lead } = await this.resolve(token);
+    const raw = String(body?.url || '').trim();
+    let url: URL;
+    try { url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(raw) ? raw : `https://${raw}`); } catch { throw new BadRequestException('That doesn’t look like a web link — copy it from your browser and try again.'); }
+    if (!/^https?:$/.test(url.protocol) || !url.hostname.includes('.')) throw new BadRequestException('That doesn’t look like a web link — copy it from your browser and try again.');
+    if (url.href.length > 2000) throw new BadRequestException('That link is too long.');
+    const note = clean(body?.note, 500);
+    const label = clean(body?.item, 80);
+    const who = [na(lead.firstName), na(lead.lastName)].filter(Boolean).join(' ') || na(lead.leadName) || 'Client';
+    const host = url.hostname.replace(/^www\./, '');
+    const att: LeadAttachment = {
+      id: subId('att'), kind: 'link', url: url.href, name: (note ? `${host} — ${note}` : host).slice(0, 200), ...(note ? { note } : {}),
+      uploadedBy: `${who} (client)`, uploadedAt: new Date().toISOString(),
+      stage: CLIENT_UPLOAD_STAGE, stageName: label ? `Client: ${label}` : 'Uploaded by the client',
+    };
+    const fresh = (await this.files.findOneBy({ leadId: lead.id })) || r;
+    fresh.attachments = [...normalizeAttachments(fresh.attachments), att];
+    fresh.updatedAt = new Date().toISOString();
+    await this.files.save(fresh);
+    void this.notify(fresh, lead, [`${att.name} (link: ${url.href})`], label).catch((e) => this.log.warn('Upload notice not sent: ' + (e as Error).message));
     return this.publicView(token);
   }
 
@@ -258,7 +286,7 @@ export class ClientWelcomeService {
     const base = (await this.settings.baseUrl()) || '';
     await this.google.sendMail({
       to: user.email,
-      subject: `${na(lead.leadName) || 'A client'} uploaded ${names.length} file${names.length === 1 ? '' : 's'}`,
+      subject: /\(link: /.test(names[0] || '') ? `${na(lead.leadName) || 'A client'} sent a link` : `${na(lead.leadName) || 'A client'} uploaded ${names.length} file${names.length === 1 ? '' : 's'}`,
       html: emailShell({
         brand, eyebrow: 'Client upload', title: `${escapeHtml(na(lead.leadName) || 'A client')} sent documents`,
         body: `<p style="margin:0 0 10px;font-size:13.5px;color:#43514D;">${item ? `For <b>${escapeHtml(item)}</b>:` : 'New files:'}</p><ul style="margin:0;padding-left:18px;font-size:13px;line-height:1.7;">${names.map((n) => `<li>${escapeHtml(n)}</li>`).join('')}</ul>`,

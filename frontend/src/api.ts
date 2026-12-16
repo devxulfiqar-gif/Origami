@@ -843,6 +843,8 @@ export const api = {
   /** The client's own upload page -- no account, keyed by the link's token. */
   clientUpload: {
     view: (token: string) => request<any>(`/client-upload?token=${encodeURIComponent(token)}`),
+    /** Nov 28 deck: a link (cloud folder, website) with a note, instead of a file. */
+    link: (token: string, body: { url: string; note?: string; item?: string }) => request<any>(`/client-upload/link?token=${encodeURIComponent(token)}`, { method: 'POST', body: JSON.stringify(body) }),
     upload: (token: string, files: File[], item?: string) => { const f = filesForm(files); if (item) f.append('item', item); return requestForm<any>(`/client-upload/files?token=${encodeURIComponent(token)}`, f); },
     /** Dec 3: a big file (a full plan set, up to 2 GB) in 8 MB pieces, each retried if the connection blips. */
     uploadBig: async (token: string, file: File, item: string, onProgress?: (sent: number) => void) => {

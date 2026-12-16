@@ -74,6 +74,16 @@ describe('client welcome email + upload link (F11)', () => {
     expect(fileRows[0].attachments[0]).toMatchObject({ stage: 'client_upload', stageName: 'Client: Survey' });
   });
 
+  it('the client can send a link with a note instead of a file (Nov 28 deck)', async () => {
+    const { service, fileRows } = setup();
+    const { url } = await service.send('PL-7', {}, actor);
+    const after = await service.publicLink(tokenOf(url), { url: 'www.dropbox.com/s/abc/plans', note: 'Full plan set from 2019', item: 'As-Builts' });
+    expect(after.uploaded).toEqual([expect.objectContaining({ name: 'dropbox.com — Full plan set from 2019', item: 'As-Builts', link: true })]);
+    expect(fileRows[0].attachments[0]).toMatchObject({ kind: 'link', url: 'https://www.dropbox.com/s/abc/plans', note: 'Full plan set from 2019', stage: 'client_upload', stageName: 'Client: As-Builts' });
+    await expect(service.publicLink(tokenOf(url), { url: 'javascript:alert(1)' })).rejects.toThrow('web link');
+    await expect(service.publicLink(tokenOf(url), { url: 'not a link' })).rejects.toThrow('web link');
+  });
+
   it('a new email or turning the link off retires older links; a tampered token is refused', async () => {
     const { service } = setup();
     const first = await service.send('PL-7', {}, actor);
