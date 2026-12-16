@@ -430,3 +430,4 @@ Plan: My Mail drafts, templates, open tracking and email on contacts; sub line-i
 | R130 | Nov 28 deck, slide 39 — project form: Close without saving; only I-1/I-2 rename a project (UI + PUT /projects/:id check) | Done |
 | R131 | Nov 28 deck, slide 25 — weekly report: Sun–Sat week (default); week kept per project (ProjectEntity.weekSpan), used by the Monday auto-save | Done |
 | R132 | Nov 28 deck, slide 33 — RFI: send note moved under Routing, always visible (own state, not shared with void/close notes) | Done |
+| R133 | Nov 28 deck, slide 19 — CRM lead: audit trail capped to 30vh (scrolls), email stays on Comms; '← Back to…' removed from More | Done |

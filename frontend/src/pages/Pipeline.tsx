@@ -2345,11 +2345,12 @@ export function Pipeline() {
                 })()}
               </div>
 
-              {/* Audit trail (stage moves, archives, role changes, notes) */}
+              {/* Audit trail (stage moves, archives, role changes, notes). Nov 28 deck: under a third of
+                  the work area's height -- it scrolls inside; email lives on Comms. */}
               <div style={{ padding: '14px 20px' }}>
                 <div style={{ fontSize: 10, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--muted)', marginBottom: 4 }}>Audit Trail</div>
                 <div style={{ fontSize: 10.5, color: 'var(--c-9aa39d)', marginBottom: 12, lineHeight: 1.5 }}>Who did what, and when, newest first, in your local time. <b style={{ color: 'var(--muted)' }}>Automatic</b> entries were made by the app itself (or before sign-in was required).</div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 0, maxHeight: '30vh', overflowY: 'auto', paddingRight: 4 }}>
                   {(() => {
                     const noteList = notesByDeal[selected.id] || [];
                     // Timeline events and notes come from two separately-ordered
@@ -2535,7 +2536,6 @@ export function Pipeline() {
               <div style={{ flex: '1 1 100%', display: 'flex', justifyContent: 'flex-end' }}>
                 <ButtonBar
                   items={[
-                    { label: `← Back to ${prevStageFor(selected)?.name || ''}`, title: 'Move this lead back a stage', hidden: !(prevStageFor(selected) && selected.stage !== 'referred_monitoring'), onClick: () => moveBack(selected, prevStageFor(selected)) },
                     { label: selected.archived ? 'Restore from archive' : 'Archive', hidden: !(selectedStage.isHold || selectedStage.isClosed), onClick: () => archiveDeal(selected, !selected.archived) },
                     { label: 'Delete lead', danger: true, onClick: () => deleteLead(selected.id) },
                   ]} />
