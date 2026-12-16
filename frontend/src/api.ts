@@ -903,7 +903,7 @@ export const api = {
     create: (data: unknown) => request<any>('/rfis', { method: 'POST', body: JSON.stringify(data) }),
     update: (id: string, data: unknown) => request<any>(`/rfis/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(data) }),
     remove: (id: string) => request(`/rfis/${encodeURIComponent(id)}`, { method: 'DELETE' }),
-    send: (id: string, note?: string, by: 'email' | 'notify' = 'email') => request<any>(`/rfis/${encodeURIComponent(id)}/send`, { method: 'POST', body: JSON.stringify({ note, by }) }),
+    send: (id: string, note?: string, by: 'email' | 'notify' | 'publish' = 'email') => request<any>(`/rfis/${encodeURIComponent(id)}/send`, { method: 'POST', body: JSON.stringify({ note, by }) }),
     addNote: (id: string, text: string, attachmentIds: string[] = []) => request<any>(`/rfis/${encodeURIComponent(id)}/notes`, { method: 'POST', body: JSON.stringify({ text, attachmentIds }) }),
     markSent: (id: string) => request<any>(`/rfis/${encodeURIComponent(id)}/mark-sent`, { method: 'POST' }),
     requestPublish: (id: string) => request<any>(`/rfis/${encodeURIComponent(id)}/request-publish`, { method: 'POST' }),

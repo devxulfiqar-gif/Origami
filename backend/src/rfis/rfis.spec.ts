@@ -165,13 +165,18 @@ describe('RFI drawings on the document (Nov 19)', () => {
     expect(a.label).toBe('RFI-001 · Relocate the toilet…');
     const b = await service.update(r.id, { shortLabel: 'Toilet change' } as any, astrid);
     expect(b.label).toBe('RFI-001 · Toilet change');
-    // Send by notification: only to someone with a login; no email goes out.
+    // Publish to ODIN (Nov 28 deck): only to someone with a login; they get a link, no PDF.
     await service.update(r.id, { to: { name: 'Edward', email: 'edward@outside.test' } } as any, astrid);
-    await expect(service.send(r.id, { by: 'notify' }, astrid)).rejects.toThrow(/no Odin login/);
+    await expect(service.send(r.id, { by: 'publish' }, astrid)).rejects.toThrow(/no ODIN login/);
     await service.update(r.id, { to: { name: 'George Finau', email: 'george@origami.test' } } as any, astrid);
-    const c = await service.send(r.id, { by: 'notify' }, astrid);
+    const c = await service.send(r.id, { by: 'publish', note: 'Need this before Friday' }, astrid);
     expect(c.status).toBe('open');
-    expect(c.history.at(-1)?.action).toBe('shared with George Finau in Odin (notification)');
-    expect(sent).toHaveLength(0);
+    expect(c.history.at(-1)?.action).toBe('published to ODIN for George Finau (emailed a link)');
+    expect(sent).toHaveLength(1);
+    expect(sent[0].to).toBe('george@origami.test');
+    expect(sent[0].attachments).toBeUndefined();
+    expect(sent[0].html).toContain('https://app.test/rfis?rfi=' + encodeURIComponent(r.id));
+    expect(sent[0].html).toContain('View the RFI in ODIN');
+    expect(sent[0].html).toContain('Need this before Friday');
   });
 });

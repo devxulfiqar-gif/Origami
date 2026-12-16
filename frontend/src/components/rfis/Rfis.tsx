@@ -373,7 +373,7 @@ export function RfiDrawer({ rfi, canManage, onClose, onChanged, onDeleted }: {
   const [panel, setPanel] = useState<Panel>(null);
   const [note, setNote] = useState('');
   const [sendNote, setSendNote] = useState('');
-  const [sendBy, setSendBy] = useState<'email' | 'notify'>('email');
+  const [sendBy, setSendBy] = useState<'email' | 'publish'>('email');
   const [busy, setBusy] = useState(false);
   const [storageReady, setStorageReady] = useState(false);
   const [people, setPeople] = useState<{ id: number; name: string; company?: string; email?: string; role?: string; kind?: string }[]>([]);
@@ -512,8 +512,8 @@ export function RfiDrawer({ rfi, canManage, onClose, onChanged, onDeleted }: {
           {panel === 'send' && (
             <div style={{ marginTop: 12, padding: 14, background: 'var(--panel)', borderRadius: 'var(--r-12)' }}>
               <div style={{ fontSize: 12.5, color: 'var(--body)', marginBottom: 8, lineHeight: 1.5 }}>
-                {draft.to?.email && sendBy === 'notify'
-                  ? <>Notifies <b>{draft.to.name}</b> in Odin (bell and their inbox in the app) — no email. They need an Odin login; if they have none, send it by email.</>
+                {draft.to?.email && sendBy === 'publish'
+                  ? <>Emails <b>{draft.to.name}</b>{(draft.cc || []).length ? ` and anyone copied who has a login` : ''} a link to view and answer the RFI in ODIN, and it shows in their bell. No PDF goes out: the question, drawings and files stay in ODIN. They need an ODIN login; if they have none, send it by email.</>
                   : draft.to?.email
                   ? <>Emails <b>{draft.to.name}</b> ({draft.to.email}){(draft.cc || []).length ? `, copying ${(draft.cc || []).map((c) => c.name).join(', ')}` : ''} and you, with the RFI attached as a PDF. Replies come back to {draft.ownerName || 'the owner'}.
                     {!rec.dateDue && !draft.dateDue ? ' The answer is due in 7 working days unless you set a date below.' : ''}</>
@@ -521,12 +521,12 @@ export function RfiDrawer({ rfi, canManage, onClose, onChanged, onDeleted }: {
               </div>
               <div role="radiogroup" aria-label="Send by" style={{ display: 'flex', gap: 14, alignItems: 'center', fontSize: 12.5, marginBottom: 8, flexWrap: 'wrap' }}>
                 <b style={{ fontSize: 11, color: MUTED, textTransform: 'uppercase', letterSpacing: '0.08em' }}>Send by</b>
-                <label><input type="radio" name="rfi-send-by" checked={sendBy === 'email'} onChange={() => setSendBy('email')} /> Email</label>
-                <label><input type="radio" name="rfi-send-by" checked={sendBy === 'notify'} onChange={() => setSendBy('notify')} /> Notification in Odin</label>
+                <label><input type="radio" name="rfi-send-by" checked={sendBy === 'email'} onChange={() => setSendBy('email')} /> Email (PDF attached)</label>
+                <label><input type="radio" name="rfi-send-by" checked={sendBy === 'publish'} onChange={() => setSendBy('publish')} /> Publish to ODIN (a link)</label>
               </div>
               <div style={{ fontSize: 12, color: MUTED }}>{sendNote.trim() ? <>Your note goes above the question: “{sendNote.trim().length > 120 ? sendNote.trim().slice(0, 120) + '…' : sendNote.trim()}”</> : 'No note. You can add one under Routing.'}</div>
               <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-                <button type="button" disabled={busy || !draft.to?.email} onClick={() => act(() => api.rfis.send(rec.id, sendNote, sendBy).then((r) => { setSendNote(''); return r; }), sendBy === 'notify' ? `${rec.number} shared with ${draft.to?.name} in Odin` : `${rec.number} sent to ${draft.to?.name}`)} style={btn(true)}>{busy ? 'Sending…' : 'Send'}</button>
+                <button type="button" disabled={busy || !draft.to?.email} onClick={() => act(() => api.rfis.send(rec.id, sendNote, sendBy).then((r) => { setSendNote(''); return r; }), sendBy === 'publish' ? `${rec.number} published to ODIN for ${draft.to?.name}` : `${rec.number} sent to ${draft.to?.name}`)} style={btn(true)}>{busy ? 'Sending…' : sendBy === 'publish' ? 'Publish to ODIN' : 'Send by email'}</button>
                 <button type="button" onClick={() => setPanel(null)} style={btn()}>Cancel</button>
               </div>
             </div>

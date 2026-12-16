@@ -353,23 +353,51 @@ export class RfisService {
    * answer comes back to them) with the PDF attached. A draft becomes open
    * and gets a due date if it had none; an open one is simply re-sent.
    */
-  async send(id: string, dto: { note?: string; by?: 'email' | 'notify' }, actor: Actor) {
+  async send(id: string, dto: { note?: string; by?: 'email' | 'notify' | 'publish' }, actor: Actor) {
     await this.need(actor, 'manage');
     const r = await this.load(id, actor);
     if (r.status !== 'draft' && r.status !== 'open') throw new BadRequestException(`${r.number} is ${r.status} — only a draft or an open RFI can be sent.`);
     this.publishBeforeSending(r, actor);
-    // Nov 27 (Weekly Sync): "send by" email or by notification -- shared in Odin for someone with a login.
-    if (dto?.by === 'notify') {
+    // Nov 27 (Weekly Sync) + Nov 28 deck (slides 32-33): "Publish to ODIN" -- the recipient gets an
+    // email with a link to the RFI in ODIN (and the bell), no PDF: all the files stay in ODIN.
+    if (dto?.by === 'notify' || dto?.by === 'publish') {
       const who = await this.userByEmail(r.to?.email);
-      if (!who) throw new BadRequestException(`${r.to?.name || 'The recipient'} has no Odin login — send it by email instead.`);
+      if (!who) throw new BadRequestException(`${r.to?.name || 'The recipient'} has no ODIN login — send it by email instead.`);
       const whoName = r.to?.name || 'them';
       if (!r.question?.trim()) throw new BadRequestException('Write the question first.');
       const firstShare = r.status === 'draft';
       if (firstShare) { r.dateSent = today(); if (!r.dateDue) r.dateDue = addWorkingDays(r.dateSent, 7); r.status = 'open'; }
-      this.event(r, actor, `${firstShare ? 'shared' : 're-shared'} with ${whoName} in Odin (notification)`, cleanText(dto?.note, 500) || undefined);
+      const ccWithLogin = (await Promise.all((r.cc || []).map(async (c) => ({ c, id: await this.userByEmail(c.email) })))).filter((x) => x.id && x.c.email && x.c.email !== r.to?.email);
+      let emailed = false;
+      if (r.to?.email && (await this.google.isConnected())) {
+        try {
+          const project = await this.projects.findOneBy({ id: r.projectId });
+          const brand = await loadEmailBrand(this.settings);
+          const owner = r.ownerId ? await this.users.findOneBy({ id: r.ownerId }) : null;
+          const url = `${(await this.settings.baseUrl()) || ''}/rfis?rfi=${encodeURIComponent(r.id)}`;
+          const note = cleanText(dto?.note, 4000);
+          const esc = (t: string) => t.replace(/[<>&"]/g, (ch) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[ch]!));
+          await this.google.sendMail({
+            to: r.to.email,
+            cc: ccWithLogin.map((x) => x.c.email).join(', ') || undefined,
+            replyTo: owner?.email || undefined,
+            subject: `${r.number}: ${r.subject} — ${project?.name || ''}`.trim(),
+            html: emailShell({
+              brand, eyebrow: `Request for Information · ${r.number}`, title: `Hi ${esc((r.to.name || '').split(/\s+/)[0] || 'there')},`,
+              body: `${note ? `<p style="margin:0 0 12px;">${esc(note).replace(/\n/g, '<br>')}</p>` : ''}<p style="margin:0 0 8px;">${esc(r.number)}${r.subject ? ` — <b>${esc(r.subject)}</b>` : ''}${project?.name ? ` on ${esc(project.name)}` : ''} is waiting for your answer in ODIN${r.dateDue ? `, by <b>${esc(r.dateDue)}</b>` : ''}.</p><p style="margin:0;">The question, drawings and files are all there. Answer it in ODIN so everything stays in one place.</p>`,
+              cta: { label: 'View the RFI in ODIN', url },
+              footer: `Published by ${esc(owner?.name || actor.name)} at ${esc(brand.companyName)}.`,
+            }),
+          });
+          emailed = true;
+        } catch (err) {
+          this.log.warn(`${r.number} publish email not sent: ${(err as Error).message}`);
+        }
+      }
+      this.event(r, actor, `${firstShare ? 'published' : 're-published'} to ODIN for ${whoName}${emailed ? ' (emailed a link)' : ' (notification only)'}`, cleanText(dto?.note, 500) || undefined);
       r.updatedAt = now(); r.updatedBy = actor.name;
       await this.repo.save(r);
-      await this.tellAssigned(r, [who], actor, 'An RFI was shared with you');
+      await this.tellAssigned(r, [who, ...ccWithLogin.map((x) => x.id)], actor, 'An RFI was published to you');
       return this.get(id, actor);
     }
     if (!r.to?.email) throw new BadRequestException('Add who it goes to, with an email address.');

@@ -92,7 +92,7 @@ export class RfisController {
   }
 
   @Post(':id/send')
-  async send(@Param('id') id: string, @Body() dto: { note?: string; by?: 'email' | 'notify' }, @Headers('authorization') a?: string) {
+  async send(@Param('id') id: string, @Body() dto: { note?: string; by?: 'email' | 'notify' | 'publish' }, @Headers('authorization') a?: string) {
     return this.rfis.send(id, dto || {}, await this.actor(a));
   }
 
