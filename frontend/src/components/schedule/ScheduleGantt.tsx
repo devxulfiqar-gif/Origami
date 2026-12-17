@@ -43,6 +43,7 @@ export function ScheduleGantt({ stages, filtered, onOpen, isDone, allTasks }: {
   for (const stage of stages) {
     const mine = filtered.filter((r) => r.stage.key === stage.key && live(r.task));
     if (!mine.length) continue;
+    const headerAt = rows.length;
     rows.push({ kind: 'stage', y, stage }); y += STAGE_H;
     for (const { task } of mine) {
       const subs = subsOf(task.id);
@@ -55,6 +56,8 @@ export function ScheduleGantt({ stages, filtered, onOpen, isDone, allTasks }: {
         rows.push({ kind: 'task', y, task, stage, start: startOf(task), end: endOf(task) }); y += ROW_H;
       }
     }
+    // No dated task in this stage: drop its header so it doesn't show as an empty row.
+    if (rows.length === headerAt + 1) { rows.pop(); y -= STAGE_H; }
   }
   const height = y;
 
@@ -118,6 +121,9 @@ export function ScheduleGantt({ stages, filtered, onOpen, isDone, allTasks }: {
           {[undated > 0 && `${undated} task${undated === 1 ? '' : 's'} with no dates aren't shown`, off > 0 && `${off} deactivated task${off === 1 ? ' is' : 's are'} left off the chart`].filter(Boolean).join(' · ')}.
         </div>
       )}
+      {rows.length === 0 ? (
+        <div style={{ fontSize: 13, color: 'var(--muted)', padding: '18px 0' }}>Tasks show on the chart once they have dates.</div>
+      ) : (
       <div style={{ display: 'flex', border: '1px solid rgba(var(--rgb-shade), .09)', borderRadius: 'var(--r-14)', overflow: 'hidden' }}>
         <div style={{ width: SIDE_W, flexShrink: 0, borderRight: '1px solid rgba(var(--rgb-shade), .08)' }}>
           <div style={{ height: HEAD_H, borderBottom: '1px solid rgba(var(--rgb-shade), .08)', background: 'var(--c-f7f3ea)' }} />
@@ -186,6 +192,7 @@ export function ScheduleGantt({ stages, filtered, onOpen, isDone, allTasks }: {
           </div>
         </div>
       </div>
+      )}
     </div>
   );
 }

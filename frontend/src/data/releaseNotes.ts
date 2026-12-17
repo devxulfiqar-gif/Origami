@@ -20,6 +20,7 @@ export const RELEASES: Release[] = [
     date: '2026-12-04',
     title: 'Dec 4 sync: CRM stages you can change yourselves',
     items: [
+{ area: 'Schedule', kind: 'fixed', text: 'Timeline: a stage with no dated tasks no longer shows an empty header row; with nothing dated, the chart says tasks appear once they have dates.' },
 { area: 'Drawings', kind: 'fixed', text: 'Markups saved with a short colour code (like #e00) print in their colour, not black.' },
 { area: 'RFIs', kind: 'improved', text: 'The RFI Report on screen now shows each RFI\'s marked-up drawings, cropped and numbered with their notes, the same as the PDF — and they print with the report.' },
 { area: 'Drawings', kind: 'fixed', text: 'Markups on CAD drawings whose page doesn\'t start at the corner now land where they were drawn in downloaded PDFs and RFI reports, and the RFI report crops around the right spot.' },
