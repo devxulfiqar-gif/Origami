@@ -447,3 +447,4 @@ Plan: My Mail drafts, templates, open tracking and email on contacts; sub line-i
 | R147 | Estimating: Detail calculator per line (labor + material → Sub cost), GL $/sq ft, square-foot comparative side with Make an estimate (Nov 28 slides 35-38) | Done |
 | R148 | Cash flow model: invoicing terms (mobilization, line start, weekly/bi-weekly/monthly/four equal/start & complete, retainage) × lines × schedule; monthly chart, bills list, Use as the payment schedule (Nov 28 slides 40, 43) | Done |
 | R149 | Scheduler (Nov 28 deck, slides 42, 44-46): typed links with lag + arrows, milestones, summary tasks, projected vs actual with daily-log conflict choice, access tags in the phase task panel, deactivate/re-link/restore | Done |
+| R150 | Nov 19 loose end — People → Sub card (SubContractorSummary) lists licence classifications (tradeIds → code + name + CSI via csiOf) | Done |
