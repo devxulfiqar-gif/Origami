@@ -313,7 +313,9 @@ export function arrowHead(a: Pt, b: Pt, size: number): [Pt, Pt] {
 }
 
 const colorOf = (hex: string) => {
-  const n = parseInt(hex.slice(1), 16);
+  // #e00 is short for #ee0000.
+  const h = String(hex || '').replace('#', '');
+  const n = parseInt(/^[0-9a-f]{3}$/i.test(h) ? h.split('').map((c) => c + c).join('') : h, 16) || 0;
   return rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255);
 };
 /** Standard PDF fonts only know Latin-1: anything else becomes "?". */
