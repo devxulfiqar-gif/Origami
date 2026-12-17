@@ -60,6 +60,16 @@ export class RfisController {
     return this.rfis.get(id, await this.actor(a));
   }
 
+  /** The cropped drawing pages alone (the RFI Report draws them on screen). */
+  @Get(':id/drawings.pdf')
+  async drawingsPdf(@Param('id') id: string, @Res() res: Response, @Claims() claims: SessionClaims | null) {
+    if (!claims) throw new ForbiddenException('Sign in first.');
+    const buffer = await this.rfis.drawingsPdf(id, { id: claims.sub, name: claims.name, roleKey: claims.roleKey });
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Cache-Control', 'private, max-age=60');
+    res.send(buffer);
+  }
+
   @Get(':id/pdf')
   async pdf(@Param('id') id: string, @Query('download') download: string, @Res() res: Response, @Claims() claims: SessionClaims | null) {
     // Opened as a plain link, so the session comes from the cookie, not a bearer header.

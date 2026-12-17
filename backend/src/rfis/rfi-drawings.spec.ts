@@ -71,6 +71,14 @@ describe('RFI PDF with its drawings (Nov 19)', () => {
     expect(out.getPage(2).getRotation().angle).toBe(0);
   });
 
+  it('Dec 10: items only -- just the drawing pages, for the report on screen', async () => {
+    const sheet = await PDFDocument.create(); sheet.addPage([2592, 1728]);
+    const item = { n: 1, kind: 'Cloud', label: 'x', sheet: 's', origin: '', status: 'On the set', bytes: await sheet.save(), page: 1, mark: { page: 1, kind: 'cloud', data: { points: [[0.2, 0.2], [0.4, 0.3]], color: '#e00', width: 2 } as any } };
+    const empty = await (await PDFDocument.create()).save({ addDefaultPage: false });
+    const out = await PDFDocument.load(await appendReport(empty, { number: 'RFI-1', items: [item, { ...item, n: 2 }], itemsOnly: true }));
+    expect(out.getPageCount()).toBe(2);
+  });
+
   it('Dec 10: links are taken out of the question printed on the drawings', () => {
     expect(withoutLinks('From 2 markups:\n1. Cloud (p.2): https://x.com/planroom?file=a&markup=b\n2. Pen (p.3): https://x.com/y')).toBe('From 2 markups:\n1. Cloud (p.2)\n2. Pen (p.3)');
   });

@@ -1,3 +1,4 @@
+import { PDFDocument } from 'pdf-lib';
 import { LetterheadService } from '../settings/letterhead.service';
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { RFI_LABEL_MAX, rfiLabel } from './rfi-label';
@@ -91,7 +92,7 @@ export class RfisService {
    * of the RFI's callouts, one cropped page per callout with its number,
    * label and the question, then the photos added in notes.
    */
-  private async withDrawings(r: RfiEntity, form: Buffer): Promise<Buffer> {
+  private async withDrawings(r: RfiEntity, form: Buffer, itemsOnly = false): Promise<Buffer> {
     if (!this.markups || !this.files) return form;
     try {
       const linked = numberCallouts(await this.markups.find({ where: { linkType: 'rfi', linkId: r.id } as any }));
@@ -138,7 +139,7 @@ export class RfisService {
       }
       // Dec 10: symbols from the library drawn as themselves, not grey boxes.
       const symbols = Object.fromEntries(((await this.symbols?.find().catch(() => [])) || []).map((x) => [x.id, { name: x.name, image: x.image }]));
-      return Buffer.from(await appendReport(form, { number: r.number, question: r.question, items, photos, flatten: { symbols } }));
+      return Buffer.from(await appendReport(form, { number: r.number, question: r.question, items, photos, flatten: { symbols }, itemsOnly }));
     } catch (e) {
       this.log.warn(`${r.number} drawings not added to the PDF: ${(e as Error).message}`);
       return form;
@@ -337,6 +338,14 @@ export class RfisService {
     await this.repo.save(r);
     if (r.ownerId && r.ownerId !== ownerBefore) await this.tellAssigned(r, [r.ownerId], actor, 'You now own an RFI');
     return this.get(id, actor);
+  }
+
+  /** Dec 10 loose end: just the RFI's drawing pages (cropped, numbered), for the RFI Report on screen. No pages when it has none. */
+  async drawingsPdf(id: string, actor: Actor) {
+    await this.need(actor, 'view');
+    const r = await this.load(id, actor);
+    const empty = Buffer.from(await (await PDFDocument.create()).save({ addDefaultPage: false }));
+    return this.withDrawings(r, empty, true);
   }
 
   /** The RFI as a PDF (the same form the email attaches). */

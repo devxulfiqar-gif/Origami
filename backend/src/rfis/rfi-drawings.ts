@@ -133,8 +133,9 @@ function wrap(font: any, text: string, size: number, max: number, lines: number)
   return out;
 }
 
-export async function appendReport(main: Uint8Array, rep: { number: string; question?: string | null; items: ReportItem[]; photos?: ReportPhoto[]; flatten?: FlattenOpts }): Promise<Uint8Array> {
-  const items = rep.items; const photos = rep.photos || [];
+/** itemsOnly (Dec 10 loose end): just the cropped drawing pages, for the RFI Report on screen. */
+export async function appendReport(main: Uint8Array, rep: { number: string; question?: string | null; items: ReportItem[]; photos?: ReportPhoto[]; flatten?: FlattenOpts; itemsOnly?: boolean }): Promise<Uint8Array> {
+  const items = rep.items; const photos = rep.itemsOnly ? [] : rep.photos || [];
   if (!items.length && !photos.length) return main;
   const out = await PDFDocument.load(main, { ignoreEncryption: true });
   const bold = await out.embedFont(StandardFonts.HelveticaBold);
@@ -168,7 +169,7 @@ export async function appendReport(main: Uint8Array, rep: { number: string; ques
   // 1. Table of contents.
   const rows = tocRows(items.map((it, i) => ({ ...it, drawn: !!ready[i] })), out.getPageCount());
   const cols = [{ k: '#', w: 26 }, { k: 'Type', w: 64 }, { k: 'Named label', w: 132 }, { k: 'Plan location', w: 132 }, { k: 'Origin', w: 80 }, { k: 'Status', w: 70 }, { k: 'Page', w: 36 }];
-  for (let p = 0; p < tocPageCount(rows.length); p++) {
+  for (let p = 0; p < (rep.itemsOnly ? 0 : tocPageCount(rows.length)); p++) {
     const page = out.addPage([612, 792]);
     let y = 740;
     page.drawText(pdfSafe(`${rep.number} · Items on the drawings`), { x: 40, y, size: 16, font: bold, color: ink });
@@ -239,5 +240,5 @@ export async function appendReport(main: Uint8Array, rep: { number: string; ques
       } catch { /* not an image pdf-lib can read */ }
     }
   }
-  return out.save();
+  return out.save({ addDefaultPage: !rep.itemsOnly });
 }
