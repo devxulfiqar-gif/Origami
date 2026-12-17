@@ -1,5 +1,5 @@
 import { PDFDocument, StandardFonts, degrees, rgb, type PDFEmbeddedPage } from 'pdf-lib';
-import { flattenPdf, toPage, type MarkupData } from '../file-room/markups';
+import { flattenPdf, toPage, zeroOrigin, type MarkupData } from '../file-room/markups';
 
 /**
  * Nov 19 (Edward: "This looks good for RFIs, but can we include the relevant
@@ -34,6 +34,7 @@ export async function appendDrawings(main: Uint8Array, sheets: DrawingSheet[]): 
     const drawn = await PDFDocument.load(await flattenPdf(s.bytes, onPage), { ignoreEncryption: true });
     if (s.page < 1 || s.page > drawn.getPageCount()) continue;
     const [copy] = await out.copyPages(drawn, [s.page - 1]);
+    zeroOrigin(copy);
     const { width: w, height: h } = copy.getSize();
     const box = cropAround(onPage, w, h, copy.getRotation().angle);
     copy.setCropBox(box.x, box.y, box.width, box.height);
@@ -153,6 +154,7 @@ export async function appendReport(main: Uint8Array, rep: { number: string; ques
       const drawn = flattened.get(key);
       if (!drawn || it.page < 1 || it.page > drawn.getPageCount()) { ready.push(null); continue; }
       const src = drawn.getPage(it.page - 1);
+      zeroOrigin(src); // CAD sheets whose page box doesn't start at (0, 0)
       const { width: w, height: h } = src.getSize();
       const rot = src.getRotation().angle;
       const box = cropAround([it.mark], w, h, rot);

@@ -20,6 +20,7 @@ export const RELEASES: Release[] = [
     date: '2026-12-04',
     title: 'Dec 4 sync: CRM stages you can change yourselves',
     items: [
+{ area: 'Drawings', kind: 'fixed', text: 'Markups on CAD drawings whose page doesn\'t start at the corner now land where they were drawn in downloaded PDFs and RFI reports, and the RFI report crops around the right spot.' },
 { area: 'People', kind: 'improved', text: 'A subcontractor\'s card in People now lists its licence classifications (for example C-10 Electrical) with the CSI divisions each one covers.' },
 { area: 'Schedule', kind: 'new', text: 'The project Gantt links tasks End→Start, Start→Start or End→End with lag days, drawn as arrows, with a today line. Tasks can be milestones (progress or inspection) or unscheduled, a task with subtasks shows as a summary bar, and actual dates (from the team, or read from the daily logs) show under the planned bar. When the two disagree you choose which to keep. Deactivate takes a task off the Gantt and lets you re-link the tasks that waited on it; putting it back restores their links.' },
       { area: 'Estimating', kind: 'new', text: 'Cash flow & payment terms on each estimate: set Mobilization %, Line item start % (materials) and how the rest is billed (weekly, bi-weekly, monthly, four equal payments, or at start & completion), plus optional retainage. The lines are placed on the schedule by their start and duration, the bills show month by month, and Use as the payment schedule writes them into the payment schedule the contract terms use.' },
