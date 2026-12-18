@@ -1,0 +1,59 @@
+# Docs for the Azure Web Apps Deploy action: https://github.com/Azure/webapps-deploy
+# More GitHub Actions for Azure: https://github.com/Azure/actions
+
+name: Build and deploy Node.js app to Azure Web App - dev
+
+on:
+  push:
+    branches:
+      - 'main'
+  workflow_dispatch:
+
+# One deploy at a time: a second push waits for the running deploy instead of
+# colliding with it (Azure answers an overlapping deploy with 409 Conflict).
+concurrency:
+  group: azure-deploy-dev
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read #This is required for actions/checkout
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js version
+        uses: actions/setup-node@v3
+        with:
+          node-version: '22.x'
+
+      - name: npm install, build, and test
+        run: |
+          npm install
+          npm run build --if-present
+          npm run test --if-present
+
+      # Only what the server runs: drop the build/test tools (jest, typescript,
+      # the Nest CLI...) from backend/node_modules -- about half its files.
+      - name: Keep production packages only
+        run: npm --prefix backend prune --omit=dev --legacy-peer-deps
+
+      # The server runs backend/dist with backend/client (the built SPA, copied
+      # there by scripts/copy-client.mjs) and backend/node_modules. The
+      # frontend's own node_modules is never used at runtime. A smaller package
+      # makes the Azure deploy quicker, so it's less likely to be cut off midway.
+      # Dec 5: build and deploy run in one job -- no artifact upload, because
+      # the account's artifact storage filled up and stopped every deploy.
+      - name: Trim the package
+        run: rm -rf frontend/node_modules .git
+
+      - name: 'Deploy to Azure Web App'
+        id: deploy-to-webapp
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: 'dev'
+          slot-name: 'Production'
+          package: .
+          publish-profile: ${{ secrets.AZUREAPPSERVICE_PUBLISHPROFILE_3B9F279912434761A795B87934022B83 }}
