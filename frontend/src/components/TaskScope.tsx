@@ -41,6 +41,21 @@ export function mineByParts(
     || (parts.originated && raisedByUser(task, user));
 }
 
+/** Whether the list is narrowed to one person's work. */
+export function namesAPerson(scope: TaskScope, person: string): boolean {
+  return scope === 'mine' || scope === 'fromMe' || ((scope === 'assigned' || scope === 'from') && !!person);
+}
+
+/**
+ * The board nests subtasks under their parent, so a matching subtask whose
+ * parent doesn't match would vanish: keep its parent in the list with it.
+ */
+export function withParents<T extends { id: string; parentId?: string | null }>(matched: T[], pool: T[]): T[] {
+  const keep = new Set(matched.map((t) => t.id));
+  for (const t of matched) if (t.parentId) keep.add(t.parentId);
+  return pool.filter((t) => keep.has(t.id));
+}
+
 /** Whether a task belongs to this person — by id, falling back to the name. */
 export function isMine(
   task: { assigneeId?: string; assignee?: string; assignedToId?: string; assignedTo?: string; collaborators?: { id: string }[] },

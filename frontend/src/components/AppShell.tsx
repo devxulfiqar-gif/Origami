@@ -4,6 +4,7 @@ import { applyStageConfig } from '../data/pipeline';
 import { Suspense, useState, useEffect, useMemo, useRef } from 'react';
 import { BusyWhileMounted, PageSkeleton, TopProgress } from './Skeleton';
 import { releaseSeen } from '../data/releaseNotes';
+import { MY_TABS, MyTabs } from './MyTabs';
 import { Icon } from '../icons';
 import { Logo, LogoMark } from './Logo';
 import { Notifications } from './Notifications';
@@ -113,7 +114,14 @@ export function AppShell() {
   const firstMatch = nq ? shownGroups[0]?.items[0] : undefined;
   const isMac = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform || '');
 
-  const activeGroup = NAV_GROUPS.find((g) => g.items.some((it) => it.route === top || it.path === top))?.key;
+  // Calendar, timesheets and mail are tabs of My Work (Dec 18 sync) for whoever has it; a menu search still finds them.
+  const hasMyWork = visibleGroups.some((g) => g.items.some((it) => it.route === 'my-work'));
+  const menuGroups = !hasMyWork || nq ? shownGroups : shownGroups
+    .map((g) => ({ ...g, items: g.items.filter((it) => !it.under) }))
+    .filter((g) => g.items.length > 0);
+  const shownRoute = (hasMyWork && activeItem?.under) || top;
+
+  const activeGroup = NAV_GROUPS.find((g) => g.items.some((it) => it.route === shownRoute || it.path === shownRoute))?.key;
   const openByDefault = (key: string) => key === 'main' || key === activeGroup;
   const isOpen = (key: string) => (key in openGroups ? openGroups[key] : openByDefault(key));
   const toggleGroup = (key: string) => setOpenGroups((prev) => ({ ...prev, [key]: !(key in prev ? prev[key] : openByDefault(key)) }));
@@ -182,8 +190,8 @@ export function AppShell() {
 
         <nav className="nav om-nav-scroll">
           {nq && !shownGroups.length && <div className="nav-search-none">No menu item matches.</div>}
-          {shownGroups.map((group) => (
-            <div key={group.key} className={`nav-group${group.parent && shownGroups.some((x) => x.key === group.parent) ? ' is-sub' : ''}`}>
+          {menuGroups.map((group) => (
+            <div key={group.key} className={`nav-group${group.parent && menuGroups.some((x) => x.key === group.parent) ? ' is-sub' : ''}`}>
               <div className="nav-group-header" onClick={() => toggleGroup(group.key)} title={group.hint}>
                 <span className="nav-group-label">{group.label}</span>
                 <span
@@ -201,7 +209,7 @@ export function AppShell() {
                       to={`/${item.path || item.route}`}
                       title={item.desc}
                       onClick={() => { setNavQuery(''); setNavExpanded(false); }}
-                      className={({ isActive }) => `nav-item ${isActive ? 'active' : ''} ${firstMatch?.route === item.route ? 'is-first' : ''}`}
+                      className={({ isActive }) => `nav-item ${isActive || (!nq && item.route === shownRoute) ? 'active' : ''} ${firstMatch?.route === item.route ? 'is-first' : ''}`}
                     >
                       <Icon name={item.icon} size={16} style={{ flexShrink: 0, opacity: 0.8 }} />
                       <span className="nav-item-label">{item.label}</span>
@@ -271,6 +279,7 @@ export function AppShell() {
         {authUser?.viewedBy && <ViewAsBanner as={authUser.viewedBy.as} tier={authUser.tier} scope={authUser.projectScope} />}
         <main className="content">
           <div className="content-inner">
+            {hasMyWork && MY_TABS.some((t) => t.route === top) && <MyTabs routes={new Set(searchPages.map((p) => p.route))} />}
             {/* The sidebar stays put while a page's code downloads. */}
             <PageErrorBoundary key={location.pathname} onHome={() => navigate('/dashboard')}><Suspense fallback={<><BusyWhileMounted /><PageSkeleton label="Loading the page…" /></>}><Outlet /></Suspense></PageErrorBoundary>
           </div>

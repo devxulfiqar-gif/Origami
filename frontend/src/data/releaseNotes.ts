@@ -16,6 +16,16 @@ export interface Release { id: string; date: string; title: string; items: Relea
 
 export const RELEASES: Release[] = [
   {
+    id: '2026-12-18-sync',
+    date: '2026-12-18',
+    title: 'Dec 18 sync: My Work tabs, task filter and Full Details fixes',
+    items: [
+      { area: 'My Work', kind: 'improved', text: 'Calendar, timesheets and mail are now tabs under My Work, so the menu is shorter.', where: 'My Work' },
+      { area: 'Tasks', kind: 'fixed', text: 'Filtering the task board by a person now also shows their subtasks (under the parent task) and their phase tasks.', where: 'Task → Task Board' },
+      { area: 'CRM', kind: 'fixed', text: 'A lead with a note on one of its sections opens its details again, and the note is shown.', where: 'CRM → a lead → Client / Full Details' },
+    ],
+  },
+  {
     id: '2026-12-04-sync',
     date: '2026-12-04',
     title: 'Dec 4 sync: CRM stages you can change yourselves',

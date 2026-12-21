@@ -43,7 +43,7 @@ import { TagPicker } from './TagPicker';
 import { TagFilter, matchesTag } from './TagFilter';
 import { LeadSelect } from './LeadSelect';
 import { leadLabel } from '../data/linkTargets';
-import { useTaskScope, TaskScopeToggle, PersonFilter, TaskSearch, matchesQuery, isMine, type TaskScope as TaskScopeKind } from './TaskScope';
+import { useTaskScope, TaskScopeToggle, PersonFilter, TaskSearch, matchesQuery, isMine, namesAPerson, withParents, type TaskScope as TaskScopeKind } from './TaskScope';
 import { linkPriorityDue, PRIORITY_HINT, priorityOption } from '../data/priority';
 import { filesFromClipboard, nameClipboardFile } from './Attachments';
 import { Skeleton } from './Skeleton';
@@ -244,16 +244,21 @@ export function TaskBoard({ projectId, leadId, initialTaskId, board }: {
   useEffect(() => { api.google.status().then((s) => setStorageReady(!!s?.connected)).catch(() => setStorageReady(false)); }, []);
 
   const archivedCount = tasks.filter((t) => t.archivedAt && !t.parentId).length;
-  const inScopeOfBoard = (showPhaseTasks ? tasks : tasks.filter((t) => !t.phaseId)).filter((t) => (showArchived ? !!t.archivedAt : !t.archivedAt));
+  const current = tasks.filter((t) => (showArchived ? !!t.archivedAt : !t.archivedAt));
+  const inScopeOfBoard = showPhaseTasks ? current : current.filter((t) => !t.phaseId);
+  // One person's work includes their phase tasks, shown or not.
+  const narrowed = namesAPerson(scope, person);
+  const pool = narrowed ? current : inScopeOfBoard;
   // On a project's own board a finished card always shows in its Done column (not "In Review" or To Do).
   const doneColId = all ? undefined : sections.find((s) => /^(done|complete|completed)$/i.test(s.name.trim()))?.id;
   const inDoneCol = (id: string) => /^(done|complete|completed|confirmed)$/i.test(sections.find((s) => s.id === id)?.name.trim() || '');
   const placed = (t: ProjectTask): ProjectTask => (doneColId && !t.parentId && isFinished(t) && !inDoneCol(t.sectionId) ? { ...t, sectionId: doneColId } : t);
   // Search also finds the task's full number (NARV-T-2026-0007).
-  const visibleTasks = scopeFilter(inScopeOfBoard).filter((t) => matchesQuery(t, query) || (!!query.trim() && numberOf(t).toLowerCase().includes(query.trim().toLowerCase()))).filter((t) => matchesTag(t, tagFilter)).filter((t) => !epicFilter || (epicFilter === NO_EPIC ? !t.epicId : t.epicId === epicFilter)).map(placed);
+  const matched = scopeFilter(pool).filter((t) => matchesQuery(t, query) || (!!query.trim() && numberOf(t).toLowerCase().includes(query.trim().toLowerCase()))).filter((t) => matchesTag(t, tagFilter)).filter((t) => !epicFilter || (epicFilter === NO_EPIC ? !t.epicId : t.epicId === epicFilter));
+  const visibleTasks = (narrowed ? withParents(matched, pool) : matched).map(placed);
   const phaseTaskCount = tasks.filter((t) => t.phaseId && !t.parentId).length;
   // Counts are absolute, not relative to the active scope.
-  const mineCount = inScopeOfBoard.filter((t) => !t.parentId && isMine(t, currentUser)).length;
+  const mineCount = current.filter((t) => !t.parentId && isMine(t, currentUser)).length;
   const allCount = inScopeOfBoard.filter((t) => !t.parentId).length;
   // Nov 17: a parent shown only for context (an outside account is on one of its subtasks) doesn't open.
   const selected = tasks.find((t) => t.id === selectedId && !(t as any).contextOnly) || null;
@@ -1064,7 +1069,7 @@ export function TaskBoard({ projectId, leadId, initialTaskId, board }: {
           restricted={restricted}
           mineCount={mineCount}
           allCount={allCount}
-          counts={scopeCounts(inScopeOfBoard.filter((t) => !t.parentId))}
+          counts={{ ...scopeCounts(current.filter((t) => !t.parentId)), all: allCount }}
         />
         <PersonFilter person={person} setPerson={setPerson} users={allUsers} scope={scope} visible={!restricted && (scope === 'assigned' || scope === 'from')} />
         <TaskSearch value={query} onChange={setQuery} />
@@ -1079,7 +1084,7 @@ export function TaskBoard({ projectId, leadId, initialTaskId, board }: {
             {showArchived ? '← Back to the board' : `Archived ${archivedCount}`}
           </div>
         )}
-        {phaseTaskCount > 0 && (
+        {!narrowed && phaseTaskCount > 0 && (
           <div
             onClick={() => setShowPhaseTasks((v) => !v)}
             title="Tasks from the project's delivery programme, which has its own Phase Board"

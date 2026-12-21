@@ -1236,7 +1236,7 @@ export function Pipeline() {
                   title: s.title,
                   rows: [
                     ...s.rows.filter(([, val]) => val && String(val).trim()),
-                    ...(ld?.sectionNotes?.[s.key] ? [['Notes', ld.sectionNotes[s.key, 'sectionNotes']]] : []),
+                    ...(ld?.sectionNotes?.[s.key] ? [['Notes', ld.sectionNotes[s.key], 'sectionNotes']] : []),
                     ...(ld?.sectionCustomFields?.[s.key] || []).filter((f) => f.label || f.value).map((f) => [f.label || 'Custom field', f.value || '', 'sectionCustomFields']),
                   ] as [string, string, string?][],
                 })).filter((s) => s.rows.length > 0);

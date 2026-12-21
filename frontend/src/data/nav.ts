@@ -20,6 +20,8 @@ export interface NavItem {
   superintendent?: boolean;
   /** Not in the menu (opened from another page) but still a module with its own permission. */
   hidden?: boolean;
+  /** Dec 18 sync: reached from this page's tabs, so it isn't listed separately for whoever has that page. */
+  under?: 'my-work';
   /** Dec 10: not built yet (a "Planned" page) -- only admins see it in the menu, as a roadmap. */
   planned?: boolean;
   /** A page that brings several modules together: shown to anyone who can see one of them (not a module itself). */
@@ -44,15 +46,15 @@ export const permOf = (it: Pick<NavItem, 'route' | 'perm'>) => it.perm || it.rou
 export const NAV_GROUPS: NavGroup[] = [
   { key: 'main', label: 'Main', items: [
     { label: 'Dashboard', route: 'dashboard', icon: 'dash' },
-    { label: 'My Work', route: 'my-work', icon: 'check', personal: true, desc: 'Everything waiting on you, in one list: approve, answer, do, review' },
+    { label: 'My Work', route: 'my-work', icon: 'check', personal: true, desc: 'Everything waiting on you (approve, answer, do, review), plus your calendar, timesheets and mail' },
     { label: 'Projects', route: 'projects', icon: 'folder', desc: 'All project cards: CRM, design, construction and closed' },
     { label: 'People', route: 'people', icon: 'people', desc: 'Internal executive, internal staff, clients, consultants, subs, authorities and vendors' },
     { label: 'All Files', route: 'allfiles', icon: 'files', desc: 'Every file in the business Google Drive. Limited access' },
   ] },
-  { key: 'actions', label: 'Special Actions', parent: 'main', hint: 'Your calendar and timesheets, and everything that needs action: meetings, FOR RECORD (observations, FYI, decisions), RFI, tasks, change orders and approvals', items: [
-    { label: 'My Calendar', route: 'my-calendar', icon: 'cal', desc: 'Your calendar: meetings, due dates and Google Calendar' },
-    { label: 'My Timesheets', route: 'my-timesheet', icon: 'clip', personal: true, desc: 'Your own hours, week by week' },
-    { label: 'My Mail', route: 'mail', icon: 'q', personal: true, desc: 'Your own Gmail: read, reply and link mail to leads, projects and tasks' },
+  { key: 'actions', label: 'Special Actions', parent: 'main', hint: 'Everything that needs action: meetings, FOR RECORD (observations, FYI, decisions), RFI, tasks, change orders and approvals', items: [
+    { label: 'My Calendar', route: 'my-calendar', icon: 'cal', under: 'my-work', desc: 'Your calendar: meetings, due dates and Google Calendar' },
+    { label: 'My Timesheets', route: 'my-timesheet', icon: 'clip', personal: true, under: 'my-work', desc: 'Your own hours, week by week' },
+    { label: 'My Mail', route: 'mail', icon: 'q', personal: true, under: 'my-work', desc: 'Your own Gmail: read, reply and link mail to leads, projects and tasks' },
     { label: 'Meetings', route: 'meetings', icon: 'cal', desc: 'Manage, track and create meetings; generate the actions below from them' },
     { label: 'FOR RECORD', route: 'observations', icon: 'q', desc: 'Observations, FYIs and decisions on record; link them to tasks and change orders' },
     { label: 'RFI', route: 'rfis', icon: 'q', desc: 'Manage, track and create RFIs' },
