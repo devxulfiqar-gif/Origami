@@ -20,6 +20,7 @@ export const RELEASES: Release[] = [
     date: '2026-12-04',
     title: 'Dec 4 sync: CRM stages you can change yourselves',
     items: [
+{ area: 'Tasks', kind: 'fixed', text: 'Filtering the board to one person (Assigned to, From, My tasks) now finds all of their tasks: subtasks show under their parent card, and phase tasks are included without turning on Show phase tasks.' },
 { area: 'Schedule', kind: 'fixed', text: 'Timeline: a stage with no dated tasks no longer shows an empty header row; with nothing dated, the chart says tasks appear once they have dates.' },
 { area: 'Drawings', kind: 'fixed', text: 'Markups saved with a short colour code (like #e00) print in their colour, not black.' },
 { area: 'RFIs', kind: 'improved', text: 'The RFI Report on screen now shows each RFI\'s marked-up drawings, cropped and numbered with their notes, the same as the PDF — and they print with the report.' },

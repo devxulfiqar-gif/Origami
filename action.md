@@ -452,3 +452,4 @@ Plan: My Mail drafts, templates, open tracking and email on contacts; sub line-i
 | R152 | R89 loose end — RFI Report on screen shows the drawings: GET /rfis/:id/drawings.pdf (appendReport itemsOnly: item pages only, no TOC/photos, no default page), RfiDrawings renders them with pdf.js to images when the RFI scrolls into view | Done |
 | R153 | markups colorOf: 3-digit hex expanded (was read as near-black); missing colour → black instead of NaN | Done |
 | R154 | ScheduleGantt: drop stage header when none of its tasks has dates; empty-chart hint | Done |
+| R155 | Task board person filter: show parents of matching subtasks; include phase tasks when narrowed to a person (Dec 18, Jennifer) | Done |

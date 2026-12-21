@@ -162,6 +162,23 @@ export function useTaskScope() {
  * The person for "Assigned" or "From": type a name and pick from the
  * suggestions. Clearing it shows everyone again.
  */
+/** Whether the scope narrows the board to one person's work (mine, from me, or a chosen person). */
+export function narrowsToPerson(scope: TaskScope, person: string): boolean {
+  return scope === 'mine' || scope === 'fromMe' || ((scope === 'assigned' || scope === 'from') && !!person);
+}
+
+/**
+ * Boards show top-level cards only, so a subtask that matches a person filter
+ * would vanish when its parent belongs to someone else. Bring those parents
+ * back (from the pool the filter ran on) so the subtask shows under its card.
+ */
+export function withParents<T extends { id: string; parentId?: string | null }>(matched: T[], pool: T[]): T[] {
+  const have = new Set(matched.map((t) => t.id));
+  const need = new Set(matched.filter((t) => t.parentId && !have.has(t.parentId)).map((t) => t.parentId as string));
+  if (!need.size) return matched;
+  return [...matched, ...pool.filter((t) => need.has(t.id))];
+}
+
 export function PersonFilter({ person, setPerson, users, visible, scope = 'assigned' }: {
   person: string;
   setPerson: (id: string) => void;
