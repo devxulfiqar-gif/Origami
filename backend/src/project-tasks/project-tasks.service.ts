@@ -1,4 +1,5 @@
 import { isPhoto, photoPlace } from '../file-room/layout';
+import { RecentOnce, subtaskKey } from './recent-once';
 import { BadRequestException, Injectable, OnApplicationBootstrap, Logger, NotFoundException, Optional, ForbiddenException } from '@nestjs/common';
 import { activityPage } from '../common/activity-page';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -346,7 +347,14 @@ export class ProjectTasksService implements OnApplicationBootstrap {
     if (open.length) throw new BadRequestException(`Finish its ${open.length} open subtask${open.length === 1 ? '' : 's'} first.`);
   }
 
+  /** Dec 18: the same subtask added twice in a few seconds is saved once. */
+  private readonly subtaskOnce = new RecentOnce<any>();
   async create(dto: any, actor: UploadActor = { name: 'Unknown' }) {
+    if (dto?.parentId && String(dto.title || '').trim()) return this.subtaskOnce.run(subtaskKey(dto), () => this.createNow(dto, actor));
+    return this.createNow(dto, actor);
+  }
+
+  private async createNow(dto: any, actor: UploadActor) {
     if (dto.parentId) this.assertSubtaskFields(dto);
     // A subtask's emails wait until its parent is saved (as do any the editor asks to hold).
     const defer = !!dto.parentId || !!dto.deferNotify;
