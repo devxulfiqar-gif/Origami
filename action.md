@@ -456,3 +456,4 @@ Plan: My Mail drafts, templates, open tracking and email on contacts; sub line-i
 | R156 | Lead Full Details crash: section note row read sectionNotes['sectionNotes'] (comma typo) → undefined value; LeadFullDetails coerces non-text values | Done |
 | R157 | Drawing sets base uploaders by role (role:<key>), not person; earlier person picks listed for removal (Dec 18, Edward) | Done |
 | R158 | Digest SMS: per-kind summary with first items, ≤600 chars (digest-text.ts) instead of a bare count (Dec 18, Astrid) | Done |
+| R159 | Usage & credits (Quo/Twilio): 'left of loaded' wording, over-use message, swap check on save (Dec 18 '8,000 out of 100') | Done |

@@ -20,6 +20,7 @@ export const RELEASES: Release[] = [
     date: '2026-12-04',
     title: 'Dec 4 sync: CRM stages you can change yourselves',
     items: [
+{ area: 'Texts', kind: 'fixed', text: 'Usage & credits reads the right way round: “4,200 of 5,000 segments left”. When more was used than the credit entered, it says so and asks you to update it, and saving a credit whose dollars and segments look swapped offers to swap them.' },
 { area: 'Notifications', kind: 'improved', text: 'The daily and weekly digest text now says what the updates are (a line per kind with the first items) instead of only how many, with a link to the full list.' },
 { area: 'Drawings', kind: 'improved', text: 'Drawing sets → Set up now picks which roles may upload base drawings (with how many people hold each), not individual people. Anyone picked by name before still counts until you take them off.' },
 { area: 'CRM', kind: 'fixed', text: 'Full Details on a lead opens again: a lead with a note on one of its sections used to make the tab fail to show.' },
