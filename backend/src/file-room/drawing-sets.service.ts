@@ -64,7 +64,7 @@ export class DrawingSetsService {
   /** Base drawings (the build set, "Base sets") are put in only by those allowed. */
   async assertBaseUpload(claims: SessionClaims | null, projectId: number, folderPath: string[]) {
     if (!(await this.isBase(projectId, folderPath))) return;
-    if (!canUploadBase(claims, await this.uploaders())) throw new ForbiddenException('Only the people who keep the drawing sets can upload base drawings here (an admin or principal can add you). Upload markups and other files elsewhere.');
+    if (!canUploadBase(claims, await this.uploaders())) throw new ForbiddenException('Only the people who keep the drawing sets can upload base drawings here (an admin or principal can add your role). Upload markups and other files elsewhere.');
   }
 
   private async group(f: FileRoomFileEntity) {

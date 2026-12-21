@@ -18,6 +18,10 @@ describe('drawing sets', () => {
     expect(canUploadBase({ sub: 'U-3', roleKey: 'pm' }, [])).toBe(false);
     expect(canUploadBase({ sub: 'U-3', roleKey: 'pm' }, ['U-3'])).toBe(true);
     expect(canUploadBase(null, ['U-3'])).toBe(false);
+    // Dec 18: picked by role
+    expect(canUploadBase({ sub: 'U-4', roleKey: 'architect' }, ['role:architect'])).toBe(true);
+    expect(canUploadBase({ sub: 'U-4', roleKey: 'pm' }, ['role:architect'])).toBe(false);
+    expect(canUploadBase({ sub: 'U-4', roleKey: null }, ['role:'])).toBe(false);
   });
 
   it('numbers revisions: the original is Rev 0, the architect’s before the decimal, ours after it, up to .05 (Nov 22)', () => {
