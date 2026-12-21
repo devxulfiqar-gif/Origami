@@ -455,3 +455,4 @@ Plan: My Mail drafts, templates, open tracking and email on contacts; sub line-i
 | R155 | Task board person filter: show parents of matching subtasks; include phase tasks when narrowed to a person (Dec 18, Jennifer) | Done |
 | R156 | Lead Full Details crash: section note row read sectionNotes['sectionNotes'] (comma typo) → undefined value; LeadFullDetails coerces non-text values | Done |
 | R157 | Drawing sets base uploaders by role (role:<key>), not person; earlier person picks listed for removal (Dec 18, Edward) | Done |
+| R158 | Digest SMS: per-kind summary with first items, ≤600 chars (digest-text.ts) instead of a bare count (Dec 18, Astrid) | Done |
