@@ -87,7 +87,9 @@ export function LeadFullDetails({ leadId, stamp, sections, onEdit }: { leadId: s
         {onEdit && <button type="button" className="ak-btn" style={{ height: 30 }} onClick={() => onEdit(current.key)} aria-label={`Edit ${current.title.replace(/^\d+\.\s*/, '')}`}>✎ Edit</button>}
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '10px 14px' }}>
-        {current.rows.map(([label, value, field], i) => {
+        {current.rows.map(([label, raw, field], i) => {
+          // Dec 18: a value that isn't text (a number, a list, a missing note) used to take the whole view down.
+          const value = typeof raw === 'string' ? raw : show(raw);
           const ch = field ? lastChange.get(field) : undefined;
           const fresh = isNewChange(ch, seen[current.key], authUser?.name);
           const long = value.length > 60 || value.includes('\n');
