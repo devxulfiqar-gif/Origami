@@ -1,3 +1,4 @@
+import { isLiveCost } from './sub-invoice-flow';
 import { personOnProject } from '../people/person-projects';
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -70,7 +71,7 @@ export class ProjectSubsService {
         });
       }
       const totalC = sumCents(lines.filter((l) => l.commitmentId === c.id).map((l) => toCents(l.amount)));
-      const billedC = sumCents(entries.filter((e) => e.commitmentId === c.id && e.status !== 'void').map((e) => toCents(e.amount)));
+      const billedC = sumCents(entries.filter((e) => e.commitmentId === c.id && isLiveCost(e.status)).map((e) => toCents(e.amount)));
       rows.get(k)!.subcontracts.push({
         id: c.id, number: c.number, type: c.type, title: c.title, status: c.status,
         ...(money ? { total: fromCents(totalC), billed: fromCents(billedC), remaining: fromCents(c.status === 'approved' ? Math.max(totalC - billedC, 0) : 0) } : {}),

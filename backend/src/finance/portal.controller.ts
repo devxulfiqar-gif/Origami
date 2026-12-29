@@ -12,6 +12,15 @@ import { ManpowerAccess } from '../manpower/manpower-access.service';
 import { FinancialsService, type FinRights } from './financials.service';
 import { FinanceFilesBase } from './finance.controller';
 import { PortalService } from './portal.service';
+import { SubInvoiceBookService } from './sub-invoice-book.service';
+
+/** Send a file inline (PDF or image) with a safe name. */
+export const sendBytes = (res: Response, data: Buffer, mime: string, name: string) => {
+  res.setHeader('Content-Type', mime);
+  res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(name)}"`);
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.end(data);
+};
 
 const stream = async (attachments: AttachmentsService, att: TaskAttachment, thumb: boolean, res: Response) => {
   const file = await attachments.download(att, thumb);
@@ -30,7 +39,27 @@ const stream = async (attachments: AttachmentsService, att: TaskAttachment, thum
 @PortalRoute()
 @Controller('portal')
 export class PortalController {
-  constructor(private readonly portal: PortalService, private readonly attachments: AttachmentsService) {}
+  constructor(private readonly portal: PortalService, private readonly attachments: AttachmentsService, private readonly book: SubInvoiceBookService) {}
+
+  // Dec 29: one invoice per bill -- the sub writes, sends, answers changes and confirms payment.
+  @Get('bills') async bills(@Claims() c: SessionClaims | null) { return this.book.forContractor((await this.portal.contractorFor(c)).contractor); }
+  @Get('bills/new/:subcontractId') async newBill(@Param('subcontractId') id: string, @Claims() c: SessionClaims | null) { return this.book.newInvoiceFor((await this.portal.contractorFor(c)).contractor, id); }
+  @Post('bills') async createBill(@Body() dto: any, @Claims() c: SessionClaims | null) { return this.book.createDraft(await this.portal.contractorFor(c), dto || {}); }
+  @Get('bills/:id') async bill(@Param('id') id: string, @Claims() c: SessionClaims | null) { return this.book.one(id, await this.portal.contractorFor(c)); }
+  @Post('bills/:id') async updateBill(@Param('id') id: string, @Body() dto: any, @Claims() c: SessionClaims | null) { return this.book.updateDraft(await this.portal.contractorFor(c), id, dto || {}); }
+  @Post('bills/:id/delete') async deleteBill(@Param('id') id: string, @Claims() c: SessionClaims | null) { return this.book.remove(await this.portal.contractorFor(c), id); }
+  @Post('bills/:id/send') async sendBill(@Param('id') id: string, @Body() dto: any, @Claims() c: SessionClaims | null) { return this.book.send(await this.portal.contractorFor(c), id, dto?.comment); }
+  @Post('bills/:id/accept') async acceptBill(@Param('id') id: string, @Body() dto: any, @Claims() c: SessionClaims | null) { return this.book.acceptSuggestion(await this.portal.contractorFor(c), id, String(dto?.lineId || 'all')); }
+  @Post('bills/:id/lines/:lineId/comment') async commentBill(@Param('id') id: string, @Param('lineId') lineId: string, @Body() dto: any, @Claims() c: SessionClaims | null) { return this.book.lineComment(await this.portal.contractorFor(c), id, lineId, dto?.text); }
+  @Post('bills/:id/confirm-paid') async confirmBill(@Param('id') id: string, @Claims() c: SessionClaims | null) { return this.book.confirmPaid(await this.portal.contractorFor(c), id); }
+  @Get('bills/:id/pdf') async billPdf(@Param('id') id: string, @Claims() c: SessionClaims | null, @Res() res: Response) {
+    const { pdf, filename } = await this.book.pdf(id, await this.portal.contractorFor(c));
+    sendBytes(res, pdf, 'application/pdf', filename);
+  }
+  @Get('bills/:id/proof') async billProof(@Param('id') id: string, @Claims() c: SessionClaims | null, @Res() res: Response) {
+    const f = await this.book.proof(id, await this.portal.contractorFor(c));
+    sendBytes(res, f.data, f.mimeType, f.name);
+  }
 
   @Get('overview') overview(@Claims() c: SessionClaims | null) { return this.portal.overview(c); }
   @Get('subcontracts/:id') subcontract(@Param('id') id: string, @Claims() c: SessionClaims | null) { return this.portal.subcontract(c, id); }

@@ -1,7 +1,9 @@
 import { FundingService } from './funding.service';
 import { SubInvoicesService } from './sub-invoices.service';
-import { BadRequestException, Body, ForbiddenException, Controller, Delete, Get, Headers, Param, Post, Put, Query, Res, UploadedFiles, UseInterceptors } from '@nestjs/common';
-import { FilesInterceptor } from '@nestjs/platform-express';
+import { BadRequestException, Body, ForbiddenException, Controller, Delete, Get, Headers, Param, Post, Put, Query, Res, UploadedFile, UploadedFiles, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor, FilesInterceptor } from '@nestjs/platform-express';
+import { SubInvoiceBookService } from './sub-invoice-book.service';
+import { sendBytes } from './portal.controller';
 import type { Response } from 'express';
 import { Readable } from 'stream';
 import { Tiers } from '../auth/guards/roles.decorator';
@@ -64,6 +66,7 @@ export class FinanceController {
     private readonly subInvoices: SubInvoicesService,
     private readonly attachmentsSvc: AttachmentsService,
     private readonly funding: FundingService,
+    private readonly book: SubInvoiceBookService,
   ) {}
 
   /** Which projects the caller may read, for copying an estimate from another project. */
@@ -185,6 +188,12 @@ export class FinanceController {
   @Delete('budget-lines/:id') async removeBudgetLine(@Param('id') id: string, @Headers('authorization') a?: string) { return this.costs.removeBudgetLine(id, await this.actor(a)); }
   @Put('projects/:id/forecasts') async forecast(@Param('id') id: string, @Body() dto: any, @Headers('authorization') a?: string) { return this.costs.setForecast(Number(id), dto, await this.actor(a)); }
   @Post('projects/:id/commitments') async commitment(@Param('id') id: string, @Body() dto: any, @Headers('authorization') a?: string) { return this.costs.saveCommitment(Number(id), dto, await this.actor(a)); }
+  // Fixed routes under commitments/:id must come before commitments/:id/:action, or that one catches them.
+  @Post('commitments/:id/release-retention') async releaseRetention(@Param('id') id: string, @Body() dto: any, @Headers('authorization') a?: string) { return this.subInvoices.releaseRetention(id, dto || {}, await this.actor(a)); }
+  @Post('commitments/:id/approver') async setApprover(@Param('id') id: string, @Body() dto: any, @Headers('authorization') a?: string) { return this.book.setApprover(id, dto || {}, await this.actor(a)); }
+  @Get('commitments/:id/sub-bills-migration') async migrationPreview(@Param('id') id: string, @Headers('authorization') a?: string) { return this.book.migrationPreview(id, await this.actor(a)); }
+  @Post('commitments/:id/sub-bills-migration') async migrationApply(@Param('id') id: string, @Headers('authorization') a?: string) { return this.book.migrationApply(id, await this.actor(a)); }
+  @Post('commitments/:id/sub-bills-migration/undo') async migrationUndo(@Param('id') id: string, @Query('dryRun') dry: string, @Headers('authorization') a?: string) { return this.book.migrationUndo(id, await this.actor(a), dry === '1'); }
   @Post('commitments/:id/:action') async commitmentStep(@Param('id') id: string, @Param('action') action: string, @Body() dto: any, @Headers('authorization') a?: string) { return this.costs.commitmentStep(id, action, dto || {}, await this.actor(a)); }
   @Post('projects/:id/cost-entries') async costEntry(@Param('id') id: string, @Body() dto: any, @Headers('authorization') a?: string) { return this.costs.saveEntry(Number(id), dto, await this.actor(a)); }
   // Funding sources (Batch 6).
@@ -206,7 +215,26 @@ export class FinanceController {
     Readable.fromWeb(file.body as any).pipe(res);
   }
   @Post('sub-invoices/:id/retention') async subInvoiceRetention(@Param('id') id: string, @Body() dto: any, @Headers('authorization') a?: string) { return this.subInvoices.setRetention(id, Number(dto?.pct), await this.actor(a)); }
-  @Post('commitments/:id/release-retention') async releaseRetention(@Param('id') id: string, @Body() dto: any, @Headers('authorization') a?: string) { return this.subInvoices.releaseRetention(id, dto || {}, await this.actor(a)); }
+
+  // Dec 29: one invoice per sub bill -- the project's list, staff acting as the client, and moving older records.
+  @Get('projects/:id/sub-bills') async subBills(@Param('id') id: string, @Headers('authorization') a?: string) { return this.book.forProject(Number(id), await this.actor(a)); }
+  @Get('sub-bills/:id') async subBill(@Param('id') id: string, @Headers('authorization') a?: string) { return this.book.one(id, { party: 'staff', actor: await this.actor(a) }); }
+  @Post('sub-bills/:id/approve') async subBillApprove(@Param('id') id: string, @Body() dto: any, @Headers('authorization') a?: string) { return this.book.approve({ party: 'staff', actor: await this.actor(a) }, id, dto?.comment); }
+  @Post('sub-bills/:id/return') async subBillReturn(@Param('id') id: string, @Body() dto: any, @Headers('authorization') a?: string) { return this.book.returnForChanges({ party: 'staff', actor: await this.actor(a) }, id, dto || {}); }
+  @Post('sub-bills/:id/lines/:lineId/comment') async subBillComment(@Param('id') id: string, @Param('lineId') lineId: string, @Body() dto: any, @Headers('authorization') a?: string) { return this.book.lineComment({ party: 'staff', actor: await this.actor(a) }, id, lineId, dto?.text); }
+  @Post('sub-bills/:id/payment')
+  @UseInterceptors(FileInterceptor('proof', { limits: { fileSize: 10 * 1024 * 1024 } }))
+  async subBillPay(@Param('id') id: string, @Body() dto: any, @UploadedFile() file: any, @Headers('authorization') a?: string) { return this.book.recordPayment({ party: 'staff', actor: await this.actor(a) }, id, dto || {}, file); }
+  @Post('sub-bills/:id/link') async subBillLink(@Param('id') id: string, @Headers('authorization') a?: string) { return this.book.resendLink(id, await this.actor(a)); }
+  @Get('sub-bills/:id/pdf') async subBillPdf(@Param('id') id: string, @Res() res: Response, @Headers('authorization') a?: string) {
+    const { pdf, filename } = await this.book.pdf(id, { party: 'staff', actor: await this.actor(a) });
+    sendBytes(res, pdf, 'application/pdf', filename);
+  }
+  @Get('sub-bills/:id/proof') async subBillProof(@Param('id') id: string, @Res() res: Response, @Headers('authorization') a?: string) {
+    const f = await this.book.proof(id, { party: 'staff', actor: await this.actor(a) });
+    sendBytes(res, f.data, f.mimeType, f.name);
+  }
+  @Get('projects/:id/sub-bills-migration') async migrationList(@Param('id') id: string, @Headers('authorization') a?: string) { return this.book.migrationCandidates(Number(id), await this.actor(a)); }
 
   @Post('cost-entries/:id/:action') async costEntryStep(@Param('id') id: string, @Param('action') action: string, @Body() dto: any, @Headers('authorization') a?: string) { return this.costs.entryStep(id, action, dto || {}, await this.actor(a)); }
 

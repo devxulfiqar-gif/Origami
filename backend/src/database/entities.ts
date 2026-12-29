@@ -2733,6 +2733,9 @@ export class CommitmentEntity extends FinanceStamped {
   /** When the retention held was paid out, and the payment reference. */
   @Column({ type: 'nvarchar', length: 20, nullable: true }) retentionPaidDate!: string | null;
   @Column({ type: 'nvarchar', length: 200, nullable: true }) retentionPaymentRef!: string | null;
+  /** Dec 29: who approves and pays the sub's invoices (the client's link goes here). Set by staff, never by the sub. */
+  @Column({ type: 'nvarchar', length: 200, nullable: true }) approverName!: string | null;
+  @Column({ type: 'nvarchar', length: 200, nullable: true }) approverEmail!: string | null;
   @Column() number!: string;
   /** subcontract | purchase_order | service */
   @Column({ default: 'subcontract' }) type!: string;
@@ -2888,6 +2891,8 @@ export class CostEntryEntity extends FinanceStamped {
   @Column({ nullable: true }) source!: string;
   /** Lines submitted together as one invoice share a batch. */
   @Column({ nullable: true }) batchId!: string;
+  /** Dec 29: the subcontract line (milestone / sub-milestone) an invoice line bills against. */
+  @Column({ type: 'nvarchar', length: 64, nullable: true }) commitmentLineId!: string | null;
   @Column({ nullable: true }) submittedByUserId!: string;
 }
 
@@ -3296,6 +3301,42 @@ export class SubInvoiceEntity {
   @Column({ type: 'decimal', precision: 7, scale: 4, transformer: { to: (v: unknown) => v, from: (v: unknown) => Number(v) } }) retentionPct!: number;
   @Column({ type: 'nvarchar', length: 40 }) createdAt!: string;
   @Column({ type: 'nvarchar', length: 40, nullable: true }) updatedAt!: string | null;
+  // Dec 29: one invoice per sub bill. status empty = an older portal batch (its state read off its lines).
+  /** draft | sent | changes_requested | approved | payment_sent | paid */
+  @Column({ type: 'nvarchar', length: 30, nullable: true }) status!: string | null;
+  @Column({ type: 'nvarchar', length: 20, nullable: true }) issueDate!: string | null;
+  @Column({ type: 'nvarchar', length: 20, nullable: true }) dueDate!: string | null;
+  @Column({ type: 'nvarchar', length: 'MAX', nullable: true }) notes!: string | null;
+  /** The general comment of the latest "Return for changes". */
+  @Column({ type: 'nvarchar', length: 'MAX', nullable: true }) returnComment!: string | null;
+  @Column({ type: 'nvarchar', length: 20, nullable: true }) paymentDate!: string | null;
+  @Column({ type: 'nvarchar', length: 40, nullable: true }) paymentMethod!: string | null;
+  @Column({ type: 'nvarchar', length: 200, nullable: true }) paymentRef!: string | null;
+  /** sub_invoice_files id of the proof of payment. */
+  @Column({ type: 'nvarchar', length: 64, nullable: true }) proofFileId!: string | null;
+  /** Changes on each send, so links sent before stop working. */
+  @Column({ type: 'nvarchar', length: 64, nullable: true }) linkNonce!: string | null;
+  @Column({ type: 'nvarchar', length: 40, nullable: true }) linkSentAt!: string | null;
+  @Column({ type: 'nvarchar', length: 40, nullable: true }) lockedAt!: string | null;
+  @Column({ type: 'simple-json', nullable: true }) history!: { at: string; by: string; party: string; action: string; comment?: string | null; amountC?: number | null }[] | null;
+  /** Comments and suggested amounts per line (cost entry id). */
+  @Column({ type: 'simple-json', nullable: true }) lineNotes!: Record<string, { at: string; by: string; party: string; text: string; suggestedC?: number | null }[]> | null;
+  /** Set when made by moving older loose cost records: what they were, so it can be undone. */
+  @Column({ type: 'simple-json', nullable: true }) migratedFrom!: { at: string; by: string; lines: { id: string; status: string; batchId: string | null; source: string | null; commitmentLineId?: string | null }[] } | null;
+}
+
+/** Proof of payment and other files on a sub invoice (Dec 29), kept in the database so the client's link works without Drive. */
+@Entity('sub_invoice_files')
+export class SubInvoiceFileEntity {
+  @PrimaryColumn({ type: 'nvarchar', length: 64 }) id!: string;
+  @Column({ type: 'nvarchar', length: 64 }) invoiceId!: string;
+  @Column({ type: 'nvarchar', length: 30 }) kind!: string;
+  @Column({ type: 'nvarchar', length: 260 }) name!: string;
+  @Column({ type: 'nvarchar', length: 120 }) mimeType!: string;
+  @Column('int') size!: number;
+  @Column({ type: 'varbinary', length: 'MAX', select: false }) data!: Buffer;
+  @Column({ type: 'nvarchar', length: 200, nullable: true }) uploadedBy!: string | null;
+  @Column({ type: 'nvarchar', length: 40 }) uploadedAt!: string;
 }
 
 /** A lien release the sub uploaded (Batch 6); the bookkeeper marks its kind. invoiceId empty = a final release on the subcontract. */

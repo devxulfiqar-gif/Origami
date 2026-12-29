@@ -1,3 +1,5 @@
+import { isLiveCost } from './sub-invoice-flow';
+import { SubInvoiceBookService } from './sub-invoice-book.service';
 import { SubInvoicesService } from './sub-invoices.service';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -51,6 +53,7 @@ export class PortalService {
     private readonly google?: GoogleService,
     private readonly attachments?: AttachmentsService,
     @Optional() private readonly subInvoices?: SubInvoicesService,
+    @Optional() private readonly book?: SubInvoiceBookService,
   ) {}
 
   // ------------------------------------------------------------------ who is asking
@@ -78,12 +81,12 @@ export class PortalService {
   /** One subcontract's figures as the sub sees them: agreed, billed, approved, paid, and what's left per milestone. */
   private figures(c: CommitmentEntity, ls: CommitmentLineEntity[], es: CostEntryEntity[]) {
     const lines = ls.filter((l) => l.commitmentId === c.id).sort((a, b) => a.lineOrder - b.lineOrder);
-    const bills = es.filter((e) => e.commitmentId === c.id && e.status !== 'void');
+    const bills = es.filter((e) => e.commitmentId === c.id && isLiveCost(e.status));
     const sum = (xs: CostEntryEntity[]) => sumCents(xs.map((e) => toCents(e.amount)));
     const committedC = sumCents(lines.map((l) => toCents(l.amount)));
     const billedC = sum(bills);
     const byLine = lines.map((l) => {
-      const mine = bills.filter((e) => (l.taskId ? e.taskId === l.taskId : l.phaseId ? e.phaseId === l.phaseId : false));
+      const mine = bills.filter((e) => (e.commitmentLineId ? e.commitmentLineId === l.id : l.taskId ? e.taskId === l.taskId : l.phaseId ? e.phaseId === l.phaseId : false));
       const amountC = toCents(l.amount);
       const lineBilledC = sum(mine);
       return {
@@ -111,7 +114,7 @@ export class PortalService {
         toBePaid: fromCents(f.toBePaidC), remaining: fromCents(f.remainingC), milestones: f.lines.length, sharedFiles: normalizeAttachments(c.sharedAttachments).length,
       };
     }).sort((a, b) => a.projectName.localeCompare(b.projectName));
-    const invoices = this.groupInvoices(es, cms, projectName);
+    const invoices = this.groupInvoices(await this.legacyOnly(es), cms, projectName);
     return {
       vendor: { name: k.companyName, contactPerson: k.contactPerson, email: k.email },
       subcontracts,
@@ -146,14 +149,14 @@ export class PortalService {
         };
       }),
       files: normalizeAttachments(c.sharedAttachments).map((a) => ({ id: a.id, name: a.name, kind: a.kind, url: a.kind === 'link' ? a.url : undefined, uploadedAt: a.uploadedAt })),
-      invoices: this.groupInvoices(es.filter((e) => e.commitmentId === c.id), [c], projectName),
+      invoices: this.groupInvoices(await this.legacyOnly(es.filter((e) => e.commitmentId === c.id)), [c], projectName),
     };
   }
 
   async invoices(claims: SessionClaims | null) {
     const k = await this.me(claims);
     const { cms, es, projectName } = await this.mine(k.id);
-    const rows = this.groupInvoices(es, cms, projectName);
+    const rows = this.groupInvoices(await this.legacyOnly(es), cms, projectName);
     // Retention and lien releases on each invoice (Batch 6).
     const extra = this.subInvoices ? (await this.subInvoices.forCommitments(cms)).invoices : [];
     return rows.map((r) => {
@@ -175,6 +178,19 @@ export class PortalService {
     if (!this.subInvoices) throw new BadRequestException('Lien releases aren’t set up.');
     await this.subInvoices.uploadRelease(k, where, files, kind, { name: `${k.companyName} (portal)`, id: claims!.sub });
     return where.invoiceId ? this.invoices(claims) : this.retention(claims);
+  }
+
+  /** Dec 29: lines of one-number invoices show as those invoices, not here. */
+  private async legacyOnly(es: CostEntryEntity[]) {
+    if (!this.book) return es;
+    const flow = await this.book.headersFor(es.map((e) => e.batchId).filter(Boolean) as string[]);
+    return es.filter((e) => !e.batchId || !flow.has(e.batchId));
+  }
+
+  /** The signed-in sub, for the one-number invoice endpoints. */
+  async contractorFor(claims: SessionClaims | null) {
+    const k = await this.me(claims);
+    return { party: 'contractor' as const, contractor: k, userId: claims!.sub, name: `${k.companyName} (portal)` };
   }
 
   /** Bills grouped the way the sub sent them: one invoice per batch (portal) or per invoice number. */
