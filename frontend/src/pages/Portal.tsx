@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Link, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Link, Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom';
+import { BillEditor, PortalBillPage, PortalBills } from './PortalBills';
 import { RELEASE_KINDS, api, type LienRelease, type PortalRetention } from '../api';
 import { useApp } from '../AppContext';
 import { Logo } from '../components/Logo';
-import { ACCENT, ACCENT_BG, BG, DANGER, INK, LINE, MUTED, Badge, Label, btn, card, fmtDate, input, todayISO } from '../components/manpowerUi';
+import { ACCENT, ACCENT_BG, BG, DANGER, INK, LINE, MUTED, Badge, Label, btn, card, fmtDate, input } from '../components/manpowerUi';
 import { Skeleton } from '../components/Skeleton';
 
 // ------------------------------------------------------------------ shapes
@@ -88,8 +89,12 @@ export function Portal() {
           <Routes>
             <Route index element={<Home ov={ov} />} />
             <Route path="subcontracts/:id" element={<SubcontractPage />} />
-            <Route path="invoices" element={<InvoicesPage />} />
-            <Route path="invoices/new" element={<NewInvoice ov={ov} onSent={reload} />} />
+            <Route path="invoices" element={<><PortalBills subcontracts={ov.subcontracts} /><InvoicesPage /></>} />
+            {/* Dec 29: one invoice per bill; the older line-by-line form now opens the new one. */}
+            <Route path="invoices/new" element={<Navigate to="/portal/invoices/write" replace />} />
+            <Route path="invoices/write" element={<BillEditor subcontracts={ov.subcontracts} />} />
+            <Route path="invoices/bill/:id" element={<PortalBillPage />} />
+            <Route path="invoices/bill/:id/edit" element={<BillEditor subcontracts={ov.subcontracts} />} />
             <Route path="*" element={<Home ov={ov} />} />
           </Routes>
         )}
@@ -160,7 +165,7 @@ function Home({ ov }: { ov: Overview }) {
           <h1 style={{ fontFamily: BG, fontSize: 28, fontWeight: 700, margin: '4px 0 2px', textWrap: 'balance' as any }}>{first ? `Hello, ${first}.` : 'Your work with us'}</h1>
           <div style={{ fontSize: 13, color: MUTED }}>Your subcontracts, what you’ve invoiced, and where each payment stands.</div>
         </div>
-        {open.length > 0 && <button type="button" onClick={() => navigate('/portal/invoices/new')} style={btn(true)}>+ Send an invoice</button>}
+        {open.length > 0 && <button type="button" onClick={() => navigate('/portal/invoices/write')} style={btn(true)}>+ Send an invoice</button>}
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10, marginTop: 18 }}>
@@ -222,7 +227,7 @@ function SubcontractPage() {
           <div style={{ fontSize: 12, color: MUTED, fontWeight: 600 }}>{d.projectName}{d.dateIssued ? ` · issued ${fmtDate(d.dateIssued)}` : ''}</div>
           <h1 style={{ fontFamily: BG, fontSize: 26, fontWeight: 700, margin: '4px 0 0' }}>{d.number} · {d.title}</h1>
         </div>
-        {d.status === 'approved' ? <button type="button" onClick={() => navigate(`/portal/invoices/new?sc=${d.id}`)} style={btn(true)}>+ Invoice this subcontract</button> : <Badge tone="grey">Closed — no new invoices</Badge>}
+        {d.status === 'approved' ? <button type="button" onClick={() => navigate(`/portal/invoices/write?sc=${d.id}`)} style={btn(true)}>+ Invoice this subcontract</button> : <Badge tone="grey">Closed — no new invoices</Badge>}
       </div>
       {d.scope && <div style={{ ...card, padding: '12px 16px', marginTop: 14, fontSize: 13, lineHeight: 1.6, whiteSpace: 'pre-wrap' }}><Label text="Scope of work" />{d.scope}</div>}
 
@@ -306,19 +311,16 @@ function SubcontractPage() {
 // ------------------------------------------------------------------ invoices
 
 function InvoicesPage() {
-  const navigate = useNavigate();
   const [rows, setRows] = useState<Invoice[] | null>(null);
   const [filter, setFilter] = useState<'all' | Invoice['status']>('all');
   useEffect(() => { api.portal.invoices().then((r: any) => setRows(Array.isArray(r) ? r : [])).catch(() => setRows([])); }, []);
   const shown = (rows || []).filter((r) => filter === 'all' || r.status === filter);
+  if (rows && !rows.length) return <div style={{ marginTop: 18 }}><RetentionHeld /></div>;
   return (
-    <div>
-      <div style={{ display: 'flex', alignItems: 'flex-end', gap: 12, flexWrap: 'wrap' }}>
-        <div style={{ flex: 1, minWidth: 220 }}>
-          <h1 style={{ fontFamily: BG, fontSize: 26, fontWeight: 700, margin: 0 }}>Invoices</h1>
-          <div style={{ fontSize: 13, color: MUTED, marginTop: 2 }}>Everything you’ve sent us, and where each one stands.</div>
-        </div>
-        <button type="button" onClick={() => navigate('/portal/invoices/new')} style={btn(true)}>+ Send an invoice</button>
+    <div style={{ marginTop: 22 }}>
+      <div>
+        <h2 style={{ fontFamily: BG, fontSize: 18, fontWeight: 700, margin: 0 }}>Earlier invoices</h2>
+        <div style={{ fontSize: 12.5, color: MUTED, marginTop: 2 }}>Sent line by line before invoices had one number for all their lines.</div>
       </div>
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', margin: '16px 0 10px' }}>
         {(['all', 'submitted', 'approved', 'paid', 'returned'] as const).map((k) => {
@@ -486,124 +488,6 @@ function RetentionHeld() {
             </div>
           );
         })}
-      </div>
-    </div>
-  );
-}
-
-// ------------------------------------------------------------------ sending an invoice
-
-function NewInvoice({ ov, onSent }: { ov: Overview; onSent: () => void }) {
-  const { toast } = useApp();
-  const navigate = useNavigate();
-  const [params] = useSearchParams();
-  const open = ov.subcontracts.filter((s) => s.status === 'approved');
-  const [scId, setScId] = useState(params.get('sc') && open.some((s) => s.id === params.get('sc')) ? params.get('sc')! : open[0]?.id || '');
-  const [d, setD] = useState<Detail | null>(null);
-  const [f, setF] = useState({ reference: '', date: todayISO(), note: '' });
-  const [amounts, setAmounts] = useState<Record<string, string>>({});
-  const [files, setFiles] = useState<File[]>([]);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
-  const fileRef = useRef<HTMLInputElement>(null);
-  useEffect(() => { setD(null); setAmounts({}); if (scId) api.portal.subcontract(scId).then((r: any) => setD(r)).catch(() => {}); }, [scId]);
-  const total = useMemo(() => Object.values(amounts).reduce((a, v) => a + (Number(v) || 0), 0), [amounts]);
-  const over = (d?.milestones || []).find((m) => (Number(amounts[m.id]) || 0) > m.remaining + 0.001);
-
-  if (!open.length) return <div style={{ ...card, padding: 20, fontSize: 13, color: MUTED }}>You have no open subcontracts to invoice. <Link to="/portal" style={{ color: ACCENT, fontWeight: 700 }}>Back</Link></div>;
-
-  const send = async () => {
-    setErr('');
-    if (!f.reference.trim()) { setErr('Enter your invoice number.'); return; }
-    if (!total) { setErr('Enter an amount against at least one milestone.'); return; }
-    if (over) { setErr(`${over.description}: only ${usd(over.remaining)} is left to invoice.`); return; }
-    setBusy(true);
-    try {
-      const r: any = await api.portal.submit({
-        subcontractId: scId, reference: f.reference.trim(), date: f.date, note: f.note,
-        lines: Object.entries(amounts).filter(([, v]) => Number(v) > 0).map(([milestoneId, amount]) => ({ milestoneId, amount: Number(amount) })),
-      });
-      if (files.length) {
-        try { await api.portal.attach(r.batchId, files); }
-        catch (e: any) { toast('⚠ Invoice sent, but the file didn’t upload: ' + (e.message || 'try again from the invoice')); }
-      }
-      toast(`Invoice ${f.reference.trim()} sent`);
-      onSent();
-      navigate('/portal/invoices');
-    } catch (e: any) { setErr(e.message || 'Could not send the invoice'); }
-    finally { setBusy(false); }
-  };
-
-  return (
-    <div style={{ maxWidth: 820 }}>
-      <Link to="/portal" style={{ fontSize: 13, fontWeight: 700, color: ACCENT, textDecoration: 'none' }}>← Overview</Link>
-      <h1 style={{ fontFamily: BG, fontSize: 26, fontWeight: 700, margin: '10px 0 2px' }}>Send an invoice</h1>
-      <div style={{ fontSize: 13, color: MUTED, marginBottom: 16 }}>Bill against the milestones on your subcontract. We’ll review it, and you’ll get an email when it’s approved and when it’s paid.</div>
-
-      <div style={{ ...card, padding: '18px 20px', display: 'grid', gap: 14 }}>
-        <div>
-          <Label text="Subcontract" />
-          <select value={scId} onChange={(e) => setScId(e.target.value)} style={input}>
-            {open.map((s) => <option key={s.id} value={s.id}>{s.number} · {s.title} — {s.projectName}</option>)}
-          </select>
-        </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
-          <div><Label text="Your invoice number *" /><input value={f.reference} onChange={(e) => setF({ ...f, reference: e.target.value })} placeholder="e.g. 1042" style={input} /></div>
-          <div><Label text="Invoice date" /><input type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} style={input} /></div>
-        </div>
-
-        <div>
-          <Label text="What you’re billing" />
-          {!d ? <Skeleton label="Loading milestones…" /> : (
-            <div style={{ border: '1px solid ' + LINE, borderRadius: 10, overflow: 'hidden' }}>
-              {d.milestones.map((m, i) => {
-                const v = amounts[m.id] || '';
-                const bad = (Number(v) || 0) > m.remaining + 0.001;
-                return (
-                  <div key={m.id} style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '10px 12px', borderTop: i ? '1px solid rgba(var(--rgb-shade), .05)' : 'none', flexWrap: 'wrap', opacity: m.remaining > 0 ? 1 : 0.55 }}>
-                    <div style={{ flex: '1 1 220px', minWidth: 0 }}>
-                      <div style={{ fontSize: 13, fontWeight: 600 }}>{m.description}</div>
-                      <div style={{ fontSize: 11.5, color: MUTED, fontVariantNumeric: 'tabular-nums' }}>
-                        {usd(m.amount)} value · {usd(m.billed)} invoiced · <b style={{ color: INK }}>{usd(m.remaining)} left</b>
-                        {m.progress ? ` · ${m.progress.done}/${m.progress.total} tasks done` : ''}
-                      </div>
-                    </div>
-                    {m.remaining > 0 ? (
-                      <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                        <span onClick={() => setAmounts({ ...amounts, [m.id]: String(m.remaining) })} style={{ fontSize: 11.5, fontWeight: 700, color: ACCENT, cursor: 'pointer', whiteSpace: 'nowrap' }}>Bill the rest</span>
-                        <div style={{ position: 'relative', width: 140 }}>
-                          <span style={{ position: 'absolute', left: 10, top: 8, fontSize: 13, color: MUTED }}>$</span>
-                          <input inputMode="decimal" value={v} onChange={(e) => setAmounts({ ...amounts, [m.id]: e.target.value.replace(/[^0-9.]/g, '') })} placeholder="0.00"
-                            style={{ ...input, paddingLeft: 20, textAlign: 'right', borderColor: bad ? DANGER : 'rgba(var(--rgb-shade), 0.13)', fontVariantNumeric: 'tabular-nums' }} />
-                        </div>
-                      </div>
-                    ) : <span style={{ fontSize: 11.5, color: MUTED }}>Fully invoiced</span>}
-                  </div>
-                );
-              })}
-              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '11px 12px', background: PAPER, fontSize: 13.5 }}>
-                <b>Invoice total</b><b style={{ fontVariantNumeric: 'tabular-nums' }}>{usd(total)}</b>
-              </div>
-            </div>
-          )}
-        </div>
-
-        <div>
-          <Label text="Your invoice (PDF or photo)" />
-          <input ref={fileRef} type="file" multiple accept=".pdf,image/*,.xlsx,.xls,.doc,.docx" onChange={(e) => setFiles(Array.from(e.target.files || []))} style={{ display: 'none' }} />
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-            <button type="button" onClick={() => fileRef.current?.click()} style={btn()}>Choose file…</button>
-            <span style={{ fontSize: 12, color: files.length ? INK : MUTED }}>{files.length ? files.map((x) => x.name).join(', ') : 'Attach the invoice itself and any backup (lien waiver, photos).'}</span>
-          </div>
-        </div>
-
-        <div><Label text="Note to us (optional)" /><textarea value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} rows={3} style={{ ...input, resize: 'vertical' }} /></div>
-
-        {err && <div style={{ fontSize: 12.5, color: DANGER, fontWeight: 600 }}>{err}</div>}
-        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-          <button type="button" onClick={() => navigate(-1)} style={btn()}>Cancel</button>
-          <button type="button" onClick={busy ? undefined : send} style={btn(true, busy || !total || !f.reference.trim())}>{busy ? 'Sending…' : `Send invoice${total ? ' · ' + usd(total) : ''}`}</button>
-        </div>
       </div>
     </div>
   );

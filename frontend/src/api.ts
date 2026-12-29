@@ -233,6 +233,41 @@ const viewAsHeader = (path: string): Record<string, string> => {
   return v && !/^\/auth\/(refresh|logout|2fa)/.test(path) ? { 'X-View-As': v } : {};
 };
 
+
+/** Dec 29: one invoice per sub bill. */
+export type SubBillStatus = 'draft' | 'sent' | 'changes_requested' | 'approved' | 'payment_sent' | 'paid';
+export interface SubBillNote { at: string; by: string; party: 'contractor' | 'client' | 'staff'; text: string; suggested?: number | null }
+export interface SubBillLine {
+  id: string; commitmentLineId: string | null; milestone: string; subMilestone: string; description: string; amount: number;
+  budget: number | null; previouslyBilled: number | null; remaining: number | null; suggested: number | null; notes: SubBillNote[];
+}
+export interface SubBillMilestone { id: string; milestone: string; subMilestone: string; description: string; budget: number; previouslyBilled: number; remaining: number }
+export interface SubBill {
+  id: string; number: string; status: SubBillStatus; statusLabel: string; locked: boolean;
+  projectId: number; projectName: string; commitmentId: string; commitmentNumber: string; commitmentTitle: string; approverName: string | null; approverEmail: string | null;
+  contractorId: string; vendorName: string; issueDate: string | null; dueDate: string | null; notes: string | null; returnComment: string | null;
+  lines: SubBillLine[]; total: number; retentionPct: number; retention: number; net: number;
+  contract: { committed: number; billedBefore: number; remainingAfter: number };
+  milestones: SubBillMilestone[];
+  payment: { date: string; method: string | null; reference: string | null; proof: { id: string; name: string; mimeType: string; size: number } | null } | null;
+  releases: { id: string; kind: string | null; label: string; name?: string; checked: boolean }[];
+  payBlock: string | null; waitingUnconditional: boolean;
+  history: { at: string; by: string; party: string; action: string; comment?: string | null; amountC?: number | null }[];
+  migrated: boolean; linkExpiresAt: string | null; clientLink?: string | null; viewer?: string;
+  can: { edit: boolean; send: boolean; approve: boolean; return: boolean; recordPayment: boolean; confirmPaid: boolean };
+}
+export interface SubBillDraft { commitmentId?: string; number?: string; issueDate?: string; dueDate?: string; notes?: string; lines?: { id?: string; commitmentLineId: string; description?: string; amount: string }[] }
+export interface SubBillReturn { comment: string; lines: { lineId: string; text?: string; suggestedAmount?: string }[] }
+export interface SubBillPayment { date: string; method: string; reference: string; proof: File }
+export interface SubBillMigration {
+  commitmentId: string; commitmentNumber: string; vendorName: string;
+  invoices: { number: string; lines: number; total: number; status: SubBillStatus; statusLabel: string; issueDate: string; dueDate: string | null; paidDate: string | null; paymentRef: string | null; numberTaken: boolean }[];
+  skipped: { id: string; why: string; description: string }[];
+  totals: { committed: number; invoiced: number; paid: number; draft: number; notYetInvoiced: number; alreadyInvoices: number };
+  undoable: number;
+}
+const payForm = (d: SubBillPayment) => { const f = new FormData(); f.append('date', d.date); f.append('method', d.method); f.append('reference', d.reference); f.append('proof', d.proof, d.proof.name); return f; };
+
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   if (!cacheableRead(path, options)) {
     try { return await send<T>(path, options); }
@@ -1437,6 +1472,18 @@ export const api = {
     saveFunding: (projectId: number, d: { id?: string; kind: string; name: string; approvedAmount: number; notes?: string }) => request<FundingView>(`/finance/projects/${projectId}/funding`, { method: 'POST', body: JSON.stringify(d) }),
     removeFunding: (id: string) => request<FundingView>(`/finance/funding/${encodeURIComponent(id)}`, { method: 'DELETE' }),
     assignFunding: (projectId: number, d: { invoiceId?: string; changeOrderId?: string; fundingSourceId: string | null }) => request<FundingView>(`/finance/projects/${projectId}/funding/assign`, { method: 'POST', body: JSON.stringify(d) }),
+    subBills: (projectId: number) => request<{ invoices: SubBill[]; canApprove: boolean; canMigrate: boolean }>(`/finance/projects/${projectId}/sub-bills`),
+    subBillApprove: (id: string, comment?: string) => request<SubBill>(`/finance/sub-bills/${encodeURIComponent(id)}/approve`, { method: 'POST', body: JSON.stringify({ comment }) }),
+    subBillReturn: (id: string, d: SubBillReturn) => request<SubBill>(`/finance/sub-bills/${encodeURIComponent(id)}/return`, { method: 'POST', body: JSON.stringify(d) }),
+    subBillPay: (id: string, d: SubBillPayment) => requestForm<SubBill>(`/finance/sub-bills/${encodeURIComponent(id)}/payment`, payForm(d)),
+    subBillLink: (id: string) => request<{ link: string; sentTo: string | null }>(`/finance/sub-bills/${encodeURIComponent(id)}/link`, { method: 'POST' }),
+    subBillPdf: (id: string) => requestBytes(`/finance/sub-bills/${encodeURIComponent(id)}/pdf`),
+    subBillProof: (id: string) => requestBytes(`/finance/sub-bills/${encodeURIComponent(id)}/proof`),
+    setApprover: (commitmentId: string, d: { name: string; email: string }) => request<{ approverName: string | null; approverEmail: string | null }>(`/finance/commitments/${encodeURIComponent(commitmentId)}/approver`, { method: 'POST', body: JSON.stringify(d) }),
+    subBillMigrationList: (projectId: number) => request<{ commitmentId: string; number: string; vendorName: string; toMove: number; undoable: number }[]>(`/finance/projects/${projectId}/sub-bills-migration`),
+    subBillMigrationPreview: (commitmentId: string) => request<SubBillMigration>(`/finance/commitments/${encodeURIComponent(commitmentId)}/sub-bills-migration`),
+    subBillMigrationApply: (commitmentId: string) => request<{ made: number; preview: SubBillMigration }>(`/finance/commitments/${encodeURIComponent(commitmentId)}/sub-bills-migration`, { method: 'POST' }),
+    subBillMigrationUndo: (commitmentId: string, dryRun = false) => request<any>(`/finance/commitments/${encodeURIComponent(commitmentId)}/sub-bills-migration/undo${dryRun ? '?dryRun=1' : ''}`, { method: 'POST' }),
     subInvoices: (projectId: number) => request<{ invoices: SubInvoice[]; retention: PortalRetention[] }>(`/finance/projects/${projectId}/sub-invoices`),
     markRelease: (id: string, d: { kind: ReleaseKind; amount?: number | null; throughDate?: string | null }) => request(`/finance/lien-releases/${encodeURIComponent(id)}`, { method: 'POST', body: JSON.stringify(d) }),
     releaseFile: (id: string) => requestBytes(`/finance/lien-releases/${encodeURIComponent(id)}/file`),
@@ -1471,6 +1518,14 @@ export const api = {
     updateBidPackage: (projectId: number, packageId: string, d: Record<string, unknown>) => request<any>(`/finance/projects/${projectId}/bid-packages/${encodeURIComponent(packageId)}`, { method: 'PUT', body: JSON.stringify(d) }),
     suggestBidSubs: (projectId: number, packageId: string) => request<{ contractorId: string; companyName: string; matches: string[]; trades?: string[]; prequalBlock: string | null; turnedDown: boolean }[]>(`/finance/projects/${projectId}/bid-packages/${encodeURIComponent(packageId)}/suggest`),
     answerBidQuestion: (projectId: number, packageId: string, inviteId: string, questionId: string, answer: string) => request<{ answered: boolean; emailed: boolean }>(`/finance/projects/${projectId}/bid-packages/${encodeURIComponent(packageId)}/invites/${encodeURIComponent(inviteId)}/questions/${encodeURIComponent(questionId)}/answer`, { method: 'POST', body: JSON.stringify({ answer }) }),
+    subBillPublic: {
+      get: (token: string) => request<SubBill>(`/sub-invoice-link?token=${encodeURIComponent(token)}`),
+      approve: (token: string, comment?: string) => request<SubBill>(`/sub-invoice-link/approve?token=${encodeURIComponent(token)}`, { method: 'POST', body: JSON.stringify({ comment }) }),
+      giveBack: (token: string, d: SubBillReturn) => request<SubBill>(`/sub-invoice-link/return?token=${encodeURIComponent(token)}`, { method: 'POST', body: JSON.stringify(d) }),
+      pay: (token: string, d: SubBillPayment) => requestForm<SubBill>(`/sub-invoice-link/payment?token=${encodeURIComponent(token)}`, payForm(d)),
+      pdfUrl: (token: string) => `${API_BASE}/sub-invoice-link/pdf?token=${encodeURIComponent(token)}`,
+      proofUrl: (token: string) => `${API_BASE}/sub-invoice-link/proof?token=${encodeURIComponent(token)}`,
+    },
     bidPublic: {
       get: (token: string) => request<any>(`/bid-public?token=${encodeURIComponent(token)}`),
       ask: (token: string, text: string) => request<{ asked: boolean }>('/bid-public/question', { method: 'POST', body: JSON.stringify({ token, text }) }),
@@ -1631,6 +1686,18 @@ export const api = {
     invoiceRelease: (batchId: string, file: File, kind?: string) => { const fd = filesForm([file]); if (kind) fd.append('kind', kind); return requestForm(`/portal/invoices/${encodeURIComponent(batchId)}/releases`, fd); },
     finalRelease: (subcontractId: string, file: File, kind?: string) => { const fd = filesForm([file]); if (kind) fd.append('kind', kind); return requestForm(`/portal/subcontracts/${encodeURIComponent(subcontractId)}/releases`, fd); },
     retention: () => request<PortalRetention[]>('/portal/retention'),
+    bills: () => request<SubBill[]>('/portal/bills'),
+    billNew: (subcontractId: string) => request<{ commitmentId: string; commitmentNumber: string; commitmentTitle: string; approverName: string | null; milestones: SubBillMilestone[] }>(`/portal/bills/new/${encodeURIComponent(subcontractId)}`),
+    bill: (id: string) => request<SubBill>(`/portal/bills/${encodeURIComponent(id)}`),
+    billCreate: (d: SubBillDraft) => request<SubBill>('/portal/bills', { method: 'POST', body: JSON.stringify(d) }),
+    billSave: (id: string, d: SubBillDraft) => request<SubBill>(`/portal/bills/${encodeURIComponent(id)}`, { method: 'POST', body: JSON.stringify(d) }),
+    billDelete: (id: string) => request(`/portal/bills/${encodeURIComponent(id)}/delete`, { method: 'POST' }),
+    billSend: (id: string, comment?: string) => request<SubBill>(`/portal/bills/${encodeURIComponent(id)}/send`, { method: 'POST', body: JSON.stringify({ comment }) }),
+    billAccept: (id: string, lineId: string | 'all') => request<SubBill>(`/portal/bills/${encodeURIComponent(id)}/accept`, { method: 'POST', body: JSON.stringify({ lineId }) }),
+    billComment: (id: string, lineId: string, text: string) => request<SubBill>(`/portal/bills/${encodeURIComponent(id)}/lines/${encodeURIComponent(lineId)}/comment`, { method: 'POST', body: JSON.stringify({ text }) }),
+    billConfirmPaid: (id: string) => request<SubBill>(`/portal/bills/${encodeURIComponent(id)}/confirm-paid`, { method: 'POST' }),
+    billPdf: (id: string) => requestBytes(`/portal/bills/${encodeURIComponent(id)}/pdf`),
+    billProof: (id: string) => requestBytes(`/portal/bills/${encodeURIComponent(id)}/proof`),
     billFileUrl: (entryId: string, attId: string) => `${API_BASE}/portal/bills/${encodeURIComponent(entryId)}/files/${encodeURIComponent(attId)}`,
     sharedFileUrl: (subcontractId: string, attId: string) => `${API_BASE}/portal/subcontracts/${encodeURIComponent(subcontractId)}/files/${encodeURIComponent(attId)}`,
   },

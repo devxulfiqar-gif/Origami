@@ -20,6 +20,7 @@ export const RELEASES: Release[] = [
     date: '2026-12-04',
     title: 'Dec 4 sync: CRM stages you can change yourselves',
     items: [
+{ area: 'Sub invoices', kind: 'improved', text: 'A sub invoice is now one invoice with one number and all its lines. The sub writes it in their portal (amount per milestone, with budget, billed before and what’s left; billing past what’s left is blocked) and sends it. The client approves it or returns it for changes from a 14-day emailed link, commenting and suggesting amounts per line; the sub accepts or revises and resends. Payment needs a date, method, reference and proof, then the sub confirms it arrived. Lines lock once approved, every step is in the history, and one click gives a PDF with the remaining contract balance. Older cost records can be moved into invoices (preview first, undo until one moves on).' },
 { area: 'Tasks', kind: 'fixed', text: 'Adding a subtask no longer makes it twice: the form saves once (the button says Saving… until it’s done), and the same subtask sent again within a few seconds is kept as one.' },
 { area: 'Texts', kind: 'fixed', text: 'Usage & credits reads the right way round: “4,200 of 5,000 segments left”. When more was used than the credit entered, it says so and asks you to update it, and saving a credit whose dollars and segments look swapped offers to swap them.' },
 { area: 'Notifications', kind: 'improved', text: 'The daily and weekly digest text now says what the updates are (a line per kind with the first items) instead of only how many, with a link to the full list.' },

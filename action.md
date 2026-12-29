@@ -458,3 +458,4 @@ Plan: My Mail drafts, templates, open tracking and email on contacts; sub line-i
 | R158 | Digest SMS: per-kind summary with first items, ≤600 chars (digest-text.ts) instead of a bare count (Dec 18, Astrid) | Done |
 | R159 | Usage & credits (Quo/Twilio): 'left of loaded' wording, over-use message, swap check on save (Dec 18 '8,000 out of 100') | Done |
 | R160 | Duplicate subtasks: SubtaskForm in-flight guard (no repeat Enter/click), server RecentOnce dedupe by parent+title+assignee for 10s (Dec 18, Astrid) | Done |
+| R161 | Dec 29 | Sub invoices: one number, all lines; Send for approval / Return for changes (with suggested amounts) / Approve / Record payment with proof / Confirm received; PDF; move SC-001-style records with preview and undo | improved |

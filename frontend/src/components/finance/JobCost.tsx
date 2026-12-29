@@ -6,6 +6,7 @@ import { Attachments } from '../Attachments';
 import { ACCENT, BG, DANGER, INK, LINE, MUTED, Drawer, Label, btn, card, fmtDate, headRow, input, todayISO } from '../manpowerUi';
 import { COMMITMENT_TYPES, COST_TYPES, CostBadge, ReasonBox, downloadCsv, failed, label, usd, usd0, type Overview } from './financeUi';
 import { Skeleton } from '../Skeleton';
+import { SubBillBook } from './SubBillBook';
 
 // ------------------------------------------------------------------ shapes
 
@@ -17,12 +18,14 @@ interface CostRow {
 interface Line { id?: string; description: string; csiCodeId?: string | null; phaseId?: string | null; taskId?: string | null; amount: number | string }
 interface Commitment {
   id: string; number: string; type: string; contractorId?: string; vendorName: string; title: string; scope?: string; status: string; dateIssued?: string;
-  approvedBy?: string; approvedAt?: string; closedReason?: string; notes?: string; attachments: any[]; sharedAttachments?: any[]; lines: Line[]; total: number; billed: number; remaining: number; version: number;
+  approvedBy?: string; approvedAt?: string; closedReason?: string; notes?: string; attachments: any[]; approverName?: string | null; approverEmail?: string | null; sharedAttachments?: any[]; lines: Line[]; total: number; billed: number; remaining: number; version: number;
 }
 interface CostEntry {
   id: string; date: string; dueDate?: string; type: string; contractorId?: string; vendorName?: string; reference?: string; commitmentId?: string; csiCodeId?: string;
   phaseId?: string; taskId?: string; description: string; amount: number; status: string; approvedBy?: string; paidDate?: string; paymentRef?: string; voidReason?: string;
   notes?: string; attachments: any[]; version: number; createdBy?: string; source?: string;
+  /** Dec 29: a line of a one-number sub invoice -- it moves only with the invoice. */
+  invoice?: { id: string; number: string | null; status: string } | null;
 }
 interface CostsView {
   rights: { manageCosts: boolean; approveCosts: boolean; viewProfitability: boolean };
@@ -155,7 +158,11 @@ export function JobCostPanel({ projectId, overview, initialSub }: { projectId: n
       {sub === 'budget' && <Budget v={v} projectId={projectId} pick={pick} onChanged={setV} />}
       {sub === 'commitments' && <Commitments v={v} projectId={projectId} pick={pick} onChanged={setV} />}
       {sub === 'costs' && <Costs v={v} projectId={projectId} pick={pick} onChanged={setV} />}
-      {sub === 'subinv' && <SubInvoices projectId={projectId} onPaid={load} />}
+      {sub === 'subinv' && <>
+        <SubBillBook projectId={projectId} subcontracts={v.commitments} onChanged={load} />
+        <h3 style={{ fontFamily: BG, fontSize: 16, margin: '10px 0 0' }}>Lien releases and retention</h3>
+        <SubInvoices projectId={projectId} onPaid={load} />
+      </>}
       {sub === 'labor' && <Labor v={v} />}
     </div>
   );
@@ -448,7 +455,7 @@ function Costs({ v, projectId, pick, onChanged }: { v: CostsView; projectId: num
             {shown.map((e) => (
               <div key={e.id} onClick={() => setOpen(e.id)} style={{ display: 'grid', gridTemplateColumns: cols, gap: 10, alignItems: 'center', padding: '9px 14px', borderTop: '1px solid rgba(var(--rgb-shade), .05)', fontSize: 12.5, cursor: 'pointer', opacity: e.status === 'void' ? 0.5 : 1 }}>
                 <span>{fmtDate(e.date)}</span><span style={{ color: MUTED }}>{label(COST_TYPES, e.type)}</span><span>{e.vendorName || '—'}</span>
-                <span>{e.reference ? <b>{e.reference} · </b> : null}{e.description}{e.commitmentId ? <span style={{ color: MUTED }}> · {v.commitments.find((c) => c.id === e.commitmentId)?.number}</span> : null}{e.source === 'portal' && <span title="Sent by the subcontractor through their portal" style={{ marginLeft: 6, padding: '1px 7px', borderRadius: 999, background: '#D8E2F0', color: '#3C5C8A', fontSize: 10, fontWeight: 700, whiteSpace: 'nowrap' }}>From portal</span>}</span>
+                <span>{e.reference ? <b>{e.reference} · </b> : null}{e.description}{e.commitmentId ? <span style={{ color: MUTED }}> · {v.commitments.find((c) => c.id === e.commitmentId)?.number}</span> : null}{e.invoice && <span title="One line of this invoice — it moves with the whole invoice under Sub invoices" style={{ marginLeft: 6, padding: '1px 7px', borderRadius: 999, background: 'var(--mint)', color: 'var(--forest)', fontSize: 10, fontWeight: 700, whiteSpace: 'nowrap' }}>Invoice {e.invoice.number}</span>}{!e.invoice && e.source === 'portal' && <span title="Sent by the subcontractor through their portal" style={{ marginLeft: 6, padding: '1px 7px', borderRadius: 999, background: '#D8E2F0', color: '#3C5C8A', fontSize: 10, fontWeight: 700, whiteSpace: 'nowrap' }}>From portal</span>}</span>
                 <span style={{ color: MUTED }}>{codeName(e.csiCodeId)}</span><b style={{ textAlign: 'right' }}>{usd(e.amount)}</b><span><CostBadge s={e.status} /></span>
               </div>
             ))}
@@ -472,7 +479,8 @@ function CostDrawer({ e, v, projectId, pick, onClose, onChanged }: {
   const [step, setStep] = useState<null | 'over' | 'void' | 'pay'>(null);
   const [storageReady, setStorageReady] = useState(false);
   useEffect(() => { api.google.status().then((g: any) => setStorageReady(!!g?.connected)).catch(() => {}); }, []);
-  const editable = !e || (e.status === 'recorded' ? v.rights.manageCosts : e.status !== 'void' && v.rights.approveCosts);
+  const onInvoice = !!e?.invoice;
+  const editable = !onInvoice && (!e || (e.status === 'recorded' ? v.rights.manageCosts : e.status !== 'void' && v.rights.approveCosts));
   const set = (k: keyof typeof f) => (ev: any) => setF({ ...f, [k]: ev.target.value });
   const approvedCommitments = v.commitments.filter((c) => c.status === 'approved' || c.id === f.commitmentId);
 
@@ -521,12 +529,13 @@ function CostDrawer({ e, v, projectId, pick, onClose, onChanged }: {
           <ButtonBar
             primary={<>
               {editable && <div role="button" onClick={() => save()} style={btn(!e)}>{e ? 'Save' : 'Record cost'}</div>}
-              {e?.status === 'recorded' && v.rights.approveCosts && <div role="button" onClick={() => act('approve')} style={btn(true)}>Approve</div>}
-              {e?.status === 'approved' && v.rights.approveCosts && <div role="button" onClick={() => setStep('pay')} style={btn(true)}>Mark paid</div>}
+              {onInvoice && <span style={{ fontSize: 12, color: MUTED, alignSelf: 'center' }}>A line of invoice {e!.invoice!.number} — approve, return or pay the whole invoice under Sub invoices.</span>}
+              {!onInvoice && e?.status === 'recorded' && v.rights.approveCosts && <div role="button" onClick={() => act('approve')} style={btn(true)}>Approve</div>}
+              {!onInvoice && e?.status === 'approved' && v.rights.approveCosts && <div role="button" onClick={() => setStep('pay')} style={btn(true)}>Mark paid</div>}
             </>}
             items={[
-              { label: 'Void…', danger: true, hidden: !(e && e.status !== 'void' && v.rights.approveCosts), onClick: () => setStep('void') },
-              { label: 'Delete', danger: true, hidden: !(e?.status === 'recorded' && v.rights.manageCosts), onClick: () => { if (window.confirm('Delete this cost?')) act('delete'); } },
+              { label: 'Void…', danger: true, hidden: onInvoice || !(e && e.status !== 'void' && v.rights.approveCosts), onClick: () => setStep('void') },
+              { label: 'Delete', danger: true, hidden: onInvoice || !(e?.status === 'recorded' && v.rights.manageCosts), onClick: () => { if (window.confirm('Delete this cost?')) act('delete'); } },
             ]} />
         </div>
         {e && <Attachments scope="finance-costs" taskId={e.id} attachments={e.attachments || []} canManage={v.rights.manageCosts} storageReady={storageReady}
@@ -593,7 +602,7 @@ function SubInvoices({ projectId, onPaid }: { projectId: number; onPaid: () => v
   const chips: [typeof filter, string][] = [['all', `All · ${counts.all}`], ['blocked', `Waiting for a conditional release · ${counts.blocked}`], ['waiting', `Paid, unconditional to come · ${counts.waiting}`], ['submitted', 'Submitted'], ['approved', 'Approved'], ['paid', 'Paid']];
   return (
     <div style={{ display: 'grid', gap: 12 }} aria-label="Sub invoices">
-      <div style={{ fontSize: 11.5, color: MUTED }}>Invoices subs sent through the portal. Approve and pay each line on the Costs tab; a line can’t be marked paid until a conditional lien release is checked here.</div>
+      <div style={{ fontSize: 11.5, color: MUTED }}>The lien releases subs uploaded for each invoice — mark each one’s type here. An invoice can’t be paid until a conditional release is checked.</div>
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
         {chips.map(([k, l]) => <div key={k} onClick={() => setFilter(k)} style={{ padding: '5px 11px', borderRadius: 999, fontSize: 11.5, fontWeight: 700, cursor: 'pointer', background: filter === k ? ACCENT : 'var(--surface)', color: filter === k ? '#fff' : ACCENT, border: '1px solid ' + (filter === k ? ACCENT : LINE) }}>{l}</div>)}
       </div>
