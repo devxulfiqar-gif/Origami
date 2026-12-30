@@ -54,7 +54,7 @@ describe('NotifyHub', () => {
     expect(await hub.sendDigests('daily')).toBeGreaterThan(0);
     const edMail = mails.find((m) => m.to === 'ed@x.com');
     expect(edMail.subject).toBe('Your daily digest — 2 updates');
-    expect(texts).toEqual([{ to: '(415) 555 0100', body: 'Your daily digest: 2 updates — https://app.test/notifications?digest=daily' }]);
+    expect(texts).toEqual([{ to: '(415) 555 0100', body: 'Your daily digest — 2 updates:\n• Lead status changes (2): Smith moved to Proposal; Jones archived\nSee all: https://app.test/notifications?digest=daily' }]);
     mails.length = 0; texts.length = 0;
     expect(await hub.sendDigests('daily')).toBe(0);
   });

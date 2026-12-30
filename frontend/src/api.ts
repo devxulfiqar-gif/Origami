@@ -233,6 +233,41 @@ const viewAsHeader = (path: string): Record<string, string> => {
   return v && !/^\/auth\/(refresh|logout|2fa)/.test(path) ? { 'X-View-As': v } : {};
 };
 
+
+/** Dec 29: one invoice per sub bill. */
+export type SubBillStatus = 'draft' | 'sent' | 'changes_requested' | 'approved' | 'payment_sent' | 'paid';
+export interface SubBillNote { at: string; by: string; party: 'contractor' | 'client' | 'staff'; text: string; suggested?: number | null }
+export interface SubBillLine {
+  id: string; commitmentLineId: string | null; milestone: string; subMilestone: string; description: string; amount: number;
+  budget: number | null; previouslyBilled: number | null; remaining: number | null; suggested: number | null; notes: SubBillNote[];
+}
+export interface SubBillMilestone { id: string; milestone: string; subMilestone: string; description: string; budget: number; previouslyBilled: number; remaining: number }
+export interface SubBill {
+  id: string; number: string; status: SubBillStatus; statusLabel: string; locked: boolean;
+  projectId: number; projectName: string; commitmentId: string; commitmentNumber: string; commitmentTitle: string; approverName: string | null; approverEmail: string | null;
+  contractorId: string; vendorName: string; issueDate: string | null; dueDate: string | null; notes: string | null; returnComment: string | null;
+  lines: SubBillLine[]; total: number; retentionPct: number; retention: number; net: number;
+  contract: { committed: number; billedBefore: number; remainingAfter: number };
+  milestones: SubBillMilestone[];
+  payment: { date: string; method: string | null; reference: string | null; proof: { id: string; name: string; mimeType: string; size: number } | null } | null;
+  releases: { id: string; kind: string | null; label: string; name?: string; checked: boolean }[];
+  payBlock: string | null; waitingUnconditional: boolean;
+  history: { at: string; by: string; party: string; action: string; comment?: string | null; amountC?: number | null }[];
+  migrated: boolean; linkExpiresAt: string | null; clientLink?: string | null; viewer?: string;
+  can: { edit: boolean; send: boolean; approve: boolean; return: boolean; recordPayment: boolean; confirmPaid: boolean };
+}
+export interface SubBillDraft { commitmentId?: string; number?: string; issueDate?: string; dueDate?: string; notes?: string; lines?: { id?: string; commitmentLineId: string; description?: string; amount: string }[] }
+export interface SubBillReturn { comment: string; lines: { lineId: string; text?: string; suggestedAmount?: string }[] }
+export interface SubBillPayment { date: string; method: string; reference: string; proof: File }
+export interface SubBillMigration {
+  commitmentId: string; commitmentNumber: string; vendorName: string;
+  invoices: { number: string; lines: number; total: number; status: SubBillStatus; statusLabel: string; issueDate: string; dueDate: string | null; paidDate: string | null; paymentRef: string | null; numberTaken: boolean }[];
+  skipped: { id: string; why: string; description: string }[];
+  totals: { committed: number; invoiced: number; paid: number; draft: number; notYetInvoiced: number; alreadyInvoices: number };
+  undoable: number;
+}
+const payForm = (d: SubBillPayment) => { const f = new FormData(); f.append('date', d.date); f.append('method', d.method); f.append('reference', d.reference); f.append('proof', d.proof, d.proof.name); return f; };
+
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   if (!cacheableRead(path, options)) {
     try { return await send<T>(path, options); }
@@ -804,6 +839,9 @@ export const api = {
     remove: (id: string) => request(`/pipeline/${id}`, { method: 'DELETE' }),
   },
   leads: {
+    /** Nov 28 deck: the private link an invite carries, where the client suggests other times. */
+    rescheduleLink: (id: string, kind: 'meeting' | 'site') => request<{ url: string }>(`/leads/${encodeURIComponent(id)}/reschedule-link?kind=${kind}`),
+    clearReschedule: (id: string) => request<{ ok: boolean }>(`/leads/${encodeURIComponent(id)}/reschedule/clear`, { method: 'POST' }),
     /** What each save of a lead changed, newest first (Full Details history). */
     history: (id: string) => request<{ id: number; at: string; by?: string; changes: Record<string, { from: unknown; to: unknown }> }[]>(`/leads/${encodeURIComponent(id)}/versions`, { cache: 'no-store' }),
     list: () => request('/leads'),
@@ -834,15 +872,26 @@ export const api = {
     sendWelcome: (leadId: string, d: { to?: string; note?: string; items?: string[] }) => request<any>(`/lead-files/${encodeURIComponent(leadId)}/welcome`, { method: 'POST', body: JSON.stringify(d) }),
     disableWelcome: (leadId: string) => request<any>(`/lead-files/${encodeURIComponent(leadId)}/welcome/disable`, { method: 'POST' }),
     /** `stage` tags the files with the pipeline stage they belong to. */
-    upload: (leadId: string, files: File[], stage?: string, stageName?: string) =>
-      requestForm<any[]>(`/lead-files/${encodeURIComponent(leadId)}/attachments${stage ? `?stage=${encodeURIComponent(stage)}&stageName=${encodeURIComponent(stageName || '')}` : ''}`, filesForm(files)),
+    upload: (leadId: string, files: File[], stage?: string, stageName?: string, onBytes?: (sent: number) => void) => {
+      const path = `/lead-files/${encodeURIComponent(leadId)}/attachments${stage ? `?stage=${encodeURIComponent(stage)}&stageName=${encodeURIComponent(stageName || '')}` : ''}`;
+      // Nov 28 deck: a progress bar while several files go up.
+      return onBytes ? sendFormWithProgress<any[]>(path, filesForm(files), onBytes) : requestForm<any[]>(path, filesForm(files));
+    },
+    rename: (leadId: string, attId: string, name: string) => request<any[]>(`/lead-files/${encodeURIComponent(leadId)}/attachments/${encodeURIComponent(attId)}`, { method: 'PUT', body: JSON.stringify({ name }) }),
     link: (leadId: string, name: string, url: string, stage?: string, stageName?: string) =>
       request<any[]>(`/lead-files/${encodeURIComponent(leadId)}/attachments/link`, { method: 'POST', body: JSON.stringify({ name, url, stage, stageName }) }),
     remove: (leadId: string, attId: string) => request<any[]>(`/lead-files/${encodeURIComponent(leadId)}/attachments/${encodeURIComponent(attId)}`, { method: 'DELETE' }),
   },
+  /** Nov 28 deck: the client suggests other times for their meeting -- no account, keyed by the invite link's token. */
+  reschedule: {
+    view: (token: string) => request<any>(`/reschedule?token=${encodeURIComponent(token)}`),
+    request: (token: string, body: { times: string[]; note?: string }) => request<any>(`/reschedule?token=${encodeURIComponent(token)}`, { method: 'POST', body: JSON.stringify(body) }),
+  },
   /** The client's own upload page -- no account, keyed by the link's token. */
   clientUpload: {
     view: (token: string) => request<any>(`/client-upload?token=${encodeURIComponent(token)}`),
+    /** Nov 28 deck: a link (cloud folder, website) with a note, instead of a file. */
+    link: (token: string, body: { url: string; note?: string; item?: string }) => request<any>(`/client-upload/link?token=${encodeURIComponent(token)}`, { method: 'POST', body: JSON.stringify(body) }),
     upload: (token: string, files: File[], item?: string) => { const f = filesForm(files); if (item) f.append('item', item); return requestForm<any>(`/client-upload/files?token=${encodeURIComponent(token)}`, f); },
     /** Dec 3: a big file (a full plan set, up to 2 GB) in 8 MB pieces, each retried if the connection blips. */
     uploadBig: async (token: string, file: File, item: string, onProgress?: (sent: number) => void) => {
@@ -878,6 +927,8 @@ export const api = {
     draftLayer: (id: string, fileId: string) => request<{ layer: string; rfiId: string; number: string }>(`/rfis/${encodeURIComponent(id)}/draft-layer`, { method: 'POST', body: JSON.stringify({ fileId }) }),
     publishMarkups: (id: string) => request<{ published: number; layer: string }>(`/rfis/${encodeURIComponent(id)}/publish-markups`, { method: 'POST' }),
     list: (projectId?: number) => request<any[]>(`/rfis${projectId ? `?projectId=${projectId}` : ''}`),
+    /** Nov 28 deck: merge duplicate RFIs into this one (the others are voided as merged). */
+    merge: (id: string, fromIds: string[]) => request<any>(`/rfis/${encodeURIComponent(id)}/merge`, { method: 'POST', body: JSON.stringify({ fromIds }) }),
     /** One page of the RFI log, filtered and sorted on the server, with its counts and stat cards. */
     page: (o: { projectId?: number; status?: string; q?: string; csi?: string; sort?: string; dir?: string; page?: number; size?: number; today?: string }) => {
       const params = new URLSearchParams();
@@ -889,7 +940,7 @@ export const api = {
     create: (data: unknown) => request<any>('/rfis', { method: 'POST', body: JSON.stringify(data) }),
     update: (id: string, data: unknown) => request<any>(`/rfis/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(data) }),
     remove: (id: string) => request(`/rfis/${encodeURIComponent(id)}`, { method: 'DELETE' }),
-    send: (id: string, note?: string, by: 'email' | 'notify' = 'email') => request<any>(`/rfis/${encodeURIComponent(id)}/send`, { method: 'POST', body: JSON.stringify({ note, by }) }),
+    send: (id: string, note?: string, by: 'email' | 'notify' | 'publish' = 'email') => request<any>(`/rfis/${encodeURIComponent(id)}/send`, { method: 'POST', body: JSON.stringify({ note, by }) }),
     addNote: (id: string, text: string, attachmentIds: string[] = []) => request<any>(`/rfis/${encodeURIComponent(id)}/notes`, { method: 'POST', body: JSON.stringify({ text, attachmentIds }) }),
     markSent: (id: string) => request<any>(`/rfis/${encodeURIComponent(id)}/mark-sent`, { method: 'POST' }),
     requestPublish: (id: string) => request<any>(`/rfis/${encodeURIComponent(id)}/request-publish`, { method: 'POST' }),
@@ -984,6 +1035,11 @@ export const api = {
     merge: (keepId: string, mergeIds: string[]) => request<import('./data/projectTasks').ProjectTask>('/project-tasks/merge', { method: 'POST', body: JSON.stringify({ keepId, mergeIds }) }),
     /** Save pressed in the task editor: send the emails held on the task and its subtasks. */
     notify: (id: string) => request<{ sent: number }>(`/project-tasks/${encodeURIComponent(id)}/notify`, { method: 'POST' }),
+    /** Nov 28 deck: off the Gantt; the tasks linked to it are re-linked (relink: taskId -> links). */
+    deactivate: (id: string, relink: Record<string, { id: string; type: string; lag: number }[]> = {}) =>
+      request<{ task: any; relinked: { id: string; deps: any[] }[] }>(`/project-tasks/${encodeURIComponent(id)}/deactivate`, { method: 'POST', body: JSON.stringify({ relink }) }),
+    /** Back on the Gantt; the re-linked tasks get their original links again. */
+    reactivate: (id: string) => request<{ task: any; restored: { id: string; deps: any[] }[] }>(`/project-tasks/${encodeURIComponent(id)}/reactivate`, { method: 'POST' }),
     /** projectId: a number scopes to that project; null scopes to the
      *  General Tasks board; omitted (list only) returns everything. */
     board: (projectId: number | null, opts?: { slim?: boolean }) => request(`/project-tasks/board?projectId=${projectId === null ? 'null' : projectId}${opts?.slim ? '&slim=1' : ''}`),
@@ -1090,6 +1146,10 @@ export const api = {
   /** Contracts signed inside ODIN: templates, drafts, sending, counter-signing, the signed PDF. */
   contracts: {
     types: () => request<{ types: ContractTypeInfo[]; mergeFields: [string, string][]; caClauses?: string }>('/contracts/types'),
+    /** Dec 10: how contracts look on paper. */
+    style: () => request<{ style: string; styles: { key: string; name: string; hint: string }[] }>('/contracts/style'),
+    setStyle: (style: string) => request<{ style: string; styles: { key: string; name: string; hint: string }[] }>('/contracts/style', { method: 'PUT', body: JSON.stringify({ style }) }),
+    stylePreview: (style: string) => request<{ html: string }>(`/contracts/style/preview?style=${encodeURIComponent(style)}`),
     templates: () => request<ContractTemplate[]>('/contracts/templates'),
     createTemplate: (d: Partial<ContractTemplate>) => request<ContractTemplate>('/contracts/templates', { method: 'POST', body: JSON.stringify(d) }),
     saveTemplate: (id: string, d: Partial<ContractTemplate>) => request<ContractTemplate>(`/contracts/templates/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(d) }),
@@ -1283,6 +1343,13 @@ export const api = {
     layerAccess: (id: string) => request<import('./components/markup/LayerAccess').LayerRule[]>(`/file-room/files/${encodeURIComponent(id)}/layer-access`, { cache: 'no-store' } as any),
     setLayerAccess: (id: string, layerKey: string, r: { audience: string; people: unknown[] }) => request<{ layerKey: string; audience: 'everyone' | 'internal' | 'people'; people?: { type: 'user' | 'company'; id: string; name: string }[] }>(`/file-room/files/${encodeURIComponent(id)}/layer-access`, { method: 'PUT', body: JSON.stringify({ layerKey, ...r }) }),
     renameLayer: (id: string, from: string | null, to: string, authorId?: string | null) => request<{ layer: string; updated: number }>(`/file-room/files/${encodeURIComponent(id)}/layers`, { method: 'PUT', body: JSON.stringify({ from, to, authorId }) }),
+    /** Nov 28 deck: add to a markup's trail -- a dated note, or photos / files / a sketch. */
+    addMarkupTrail: (mid: string, body: { kind: 'note' | 'photo' | 'file' | 'sketch'; text?: string }, files?: File[] | FileList) => {
+      const form = files ? filesForm(files) : new FormData();
+      form.append('kind', body.kind);
+      if (body.text) form.append('text', body.text);
+      return requestForm<Markup>(`/file-room/markups/${encodeURIComponent(mid)}/trail`, form);
+    },
     addPinPhotos: (mid: string, files: File[] | FileList) => requestForm<Markup>(`/file-room/markups/${encodeURIComponent(mid)}/photos`, filesForm(files)),
     removePinPhoto: (mid: string, fileId: string) => request<Markup>(`/file-room/markups/${encodeURIComponent(mid)}/photos/${encodeURIComponent(fileId)}`, { method: 'DELETE' }),
     /** The PDF with markups drawn in (just these layers, by key, when given). */
@@ -1405,6 +1472,18 @@ export const api = {
     saveFunding: (projectId: number, d: { id?: string; kind: string; name: string; approvedAmount: number; notes?: string }) => request<FundingView>(`/finance/projects/${projectId}/funding`, { method: 'POST', body: JSON.stringify(d) }),
     removeFunding: (id: string) => request<FundingView>(`/finance/funding/${encodeURIComponent(id)}`, { method: 'DELETE' }),
     assignFunding: (projectId: number, d: { invoiceId?: string; changeOrderId?: string; fundingSourceId: string | null }) => request<FundingView>(`/finance/projects/${projectId}/funding/assign`, { method: 'POST', body: JSON.stringify(d) }),
+    subBills: (projectId: number) => request<{ invoices: SubBill[]; canApprove: boolean; canMigrate: boolean }>(`/finance/projects/${projectId}/sub-bills`),
+    subBillApprove: (id: string, comment?: string) => request<SubBill>(`/finance/sub-bills/${encodeURIComponent(id)}/approve`, { method: 'POST', body: JSON.stringify({ comment }) }),
+    subBillReturn: (id: string, d: SubBillReturn) => request<SubBill>(`/finance/sub-bills/${encodeURIComponent(id)}/return`, { method: 'POST', body: JSON.stringify(d) }),
+    subBillPay: (id: string, d: SubBillPayment) => requestForm<SubBill>(`/finance/sub-bills/${encodeURIComponent(id)}/payment`, payForm(d)),
+    subBillLink: (id: string) => request<{ link: string; sentTo: string | null }>(`/finance/sub-bills/${encodeURIComponent(id)}/link`, { method: 'POST' }),
+    subBillPdf: (id: string) => requestBytes(`/finance/sub-bills/${encodeURIComponent(id)}/pdf`),
+    subBillProof: (id: string) => requestBytes(`/finance/sub-bills/${encodeURIComponent(id)}/proof`),
+    setApprover: (commitmentId: string, d: { name: string; email: string }) => request<{ approverName: string | null; approverEmail: string | null }>(`/finance/commitments/${encodeURIComponent(commitmentId)}/approver`, { method: 'POST', body: JSON.stringify(d) }),
+    subBillMigrationList: (projectId: number) => request<{ commitmentId: string; number: string; vendorName: string; toMove: number; undoable: number }[]>(`/finance/projects/${projectId}/sub-bills-migration`),
+    subBillMigrationPreview: (commitmentId: string) => request<SubBillMigration>(`/finance/commitments/${encodeURIComponent(commitmentId)}/sub-bills-migration`),
+    subBillMigrationApply: (commitmentId: string) => request<{ made: number; preview: SubBillMigration }>(`/finance/commitments/${encodeURIComponent(commitmentId)}/sub-bills-migration`, { method: 'POST' }),
+    subBillMigrationUndo: (commitmentId: string, dryRun = false) => request<any>(`/finance/commitments/${encodeURIComponent(commitmentId)}/sub-bills-migration/undo${dryRun ? '?dryRun=1' : ''}`, { method: 'POST' }),
     subInvoices: (projectId: number) => request<{ invoices: SubInvoice[]; retention: PortalRetention[] }>(`/finance/projects/${projectId}/sub-invoices`),
     markRelease: (id: string, d: { kind: ReleaseKind; amount?: number | null; throughDate?: string | null }) => request(`/finance/lien-releases/${encodeURIComponent(id)}`, { method: 'POST', body: JSON.stringify(d) }),
     releaseFile: (id: string) => requestBytes(`/finance/lien-releases/${encodeURIComponent(id)}/file`),
@@ -1439,6 +1518,14 @@ export const api = {
     updateBidPackage: (projectId: number, packageId: string, d: Record<string, unknown>) => request<any>(`/finance/projects/${projectId}/bid-packages/${encodeURIComponent(packageId)}`, { method: 'PUT', body: JSON.stringify(d) }),
     suggestBidSubs: (projectId: number, packageId: string) => request<{ contractorId: string; companyName: string; matches: string[]; trades?: string[]; prequalBlock: string | null; turnedDown: boolean }[]>(`/finance/projects/${projectId}/bid-packages/${encodeURIComponent(packageId)}/suggest`),
     answerBidQuestion: (projectId: number, packageId: string, inviteId: string, questionId: string, answer: string) => request<{ answered: boolean; emailed: boolean }>(`/finance/projects/${projectId}/bid-packages/${encodeURIComponent(packageId)}/invites/${encodeURIComponent(inviteId)}/questions/${encodeURIComponent(questionId)}/answer`, { method: 'POST', body: JSON.stringify({ answer }) }),
+    subBillPublic: {
+      get: (token: string) => request<SubBill>(`/sub-invoice-link?token=${encodeURIComponent(token)}`),
+      approve: (token: string, comment?: string) => request<SubBill>(`/sub-invoice-link/approve?token=${encodeURIComponent(token)}`, { method: 'POST', body: JSON.stringify({ comment }) }),
+      giveBack: (token: string, d: SubBillReturn) => request<SubBill>(`/sub-invoice-link/return?token=${encodeURIComponent(token)}`, { method: 'POST', body: JSON.stringify(d) }),
+      pay: (token: string, d: SubBillPayment) => requestForm<SubBill>(`/sub-invoice-link/payment?token=${encodeURIComponent(token)}`, payForm(d)),
+      pdfUrl: (token: string) => `${API_BASE}/sub-invoice-link/pdf?token=${encodeURIComponent(token)}`,
+      proofUrl: (token: string) => `${API_BASE}/sub-invoice-link/proof?token=${encodeURIComponent(token)}`,
+    },
     bidPublic: {
       get: (token: string) => request<any>(`/bid-public?token=${encodeURIComponent(token)}`),
       ask: (token: string, text: string) => request<{ asked: boolean }>('/bid-public/question', { method: 'POST', body: JSON.stringify({ token, text }) }),
@@ -1599,6 +1686,18 @@ export const api = {
     invoiceRelease: (batchId: string, file: File, kind?: string) => { const fd = filesForm([file]); if (kind) fd.append('kind', kind); return requestForm(`/portal/invoices/${encodeURIComponent(batchId)}/releases`, fd); },
     finalRelease: (subcontractId: string, file: File, kind?: string) => { const fd = filesForm([file]); if (kind) fd.append('kind', kind); return requestForm(`/portal/subcontracts/${encodeURIComponent(subcontractId)}/releases`, fd); },
     retention: () => request<PortalRetention[]>('/portal/retention'),
+    bills: () => request<SubBill[]>('/portal/bills'),
+    billNew: (subcontractId: string) => request<{ commitmentId: string; commitmentNumber: string; commitmentTitle: string; approverName: string | null; milestones: SubBillMilestone[] }>(`/portal/bills/new/${encodeURIComponent(subcontractId)}`),
+    bill: (id: string) => request<SubBill>(`/portal/bills/${encodeURIComponent(id)}`),
+    billCreate: (d: SubBillDraft) => request<SubBill>('/portal/bills', { method: 'POST', body: JSON.stringify(d) }),
+    billSave: (id: string, d: SubBillDraft) => request<SubBill>(`/portal/bills/${encodeURIComponent(id)}`, { method: 'POST', body: JSON.stringify(d) }),
+    billDelete: (id: string) => request(`/portal/bills/${encodeURIComponent(id)}/delete`, { method: 'POST' }),
+    billSend: (id: string, comment?: string) => request<SubBill>(`/portal/bills/${encodeURIComponent(id)}/send`, { method: 'POST', body: JSON.stringify({ comment }) }),
+    billAccept: (id: string, lineId: string | 'all') => request<SubBill>(`/portal/bills/${encodeURIComponent(id)}/accept`, { method: 'POST', body: JSON.stringify({ lineId }) }),
+    billComment: (id: string, lineId: string, text: string) => request<SubBill>(`/portal/bills/${encodeURIComponent(id)}/lines/${encodeURIComponent(lineId)}/comment`, { method: 'POST', body: JSON.stringify({ text }) }),
+    billConfirmPaid: (id: string) => request<SubBill>(`/portal/bills/${encodeURIComponent(id)}/confirm-paid`, { method: 'POST' }),
+    billPdf: (id: string) => requestBytes(`/portal/bills/${encodeURIComponent(id)}/pdf`),
+    billProof: (id: string) => requestBytes(`/portal/bills/${encodeURIComponent(id)}/proof`),
     billFileUrl: (entryId: string, attId: string) => `${API_BASE}/portal/bills/${encodeURIComponent(entryId)}/files/${encodeURIComponent(attId)}`,
     sharedFileUrl: (subcontractId: string, attId: string) => `${API_BASE}/portal/subcontracts/${encodeURIComponent(subcontractId)}/files/${encodeURIComponent(attId)}`,
   },
@@ -1856,6 +1955,8 @@ export const api = {
     remove: (id: string) => request(`/csi-codes/${id}`, { method: 'DELETE' }),
   },
   dailyLogs: {
+    /** Nov 28 deck: machines to pick from -- company equipment plus what this project has logged. */
+    equipmentNames: (projectId: number) => request<{ name: string; source: 'company' | 'project' }[]>(`/daily-logs/equipment-names?projectId=${projectId}`),
     list: (opts?: { status?: string; projectId?: number }) => {
       const q = new URLSearchParams();
       if (opts?.status) q.set('status', opts.status);
@@ -1880,11 +1981,11 @@ export const api = {
     approve: (id: string) => request(`/daily-logs/${id}/approve`, { method: 'POST' }),
     reject: (id: string, note?: string) => request(`/daily-logs/${id}/reject`, { method: 'POST', body: JSON.stringify({ note }) }),
     /** A project's week rolled up from its daily reports; `week` is any day in it. */
-    weekly: (projectId: number, week: string, span = 'mon-sun') => request<WeeklyReport>(`/daily-logs/weekly?projectId=${projectId}&week=${week}&span=${span}`),
+    weekly: (projectId: number, week: string, span = 'sun-sat') => request<WeeklyReport>(`/daily-logs/weekly?projectId=${projectId}&week=${week}&span=${span}`),
     /** Email the week as PDF + Excel -- to the usual backup list, or to `to` (comma-separated). */
     /** Nov 17: save the week as a PDF in the project's files (Reports / Weekly). Mondays do last week by themselves. */
-    saveWeekly: (projectId: number, week: string, span = 'mon-sun') => request<{ saved: boolean; fileId: string | null; name: string; folder: string[]; weekStart: string }>('/daily-logs/weekly/save', { method: 'POST', body: JSON.stringify({ projectId, week, span }) }),
-    emailWeekly: (projectId: number, week: string, to?: string, span = 'mon-sun') => request<{ sent: boolean; to: string[]; attachments: string[] }>('/daily-logs/weekly/email', { method: 'POST', body: JSON.stringify({ projectId, week, to, span }) }),
+    saveWeekly: (projectId: number, week: string, span = 'sun-sat') => request<{ saved: boolean; fileId: string | null; name: string; folder: string[]; weekStart: string }>('/daily-logs/weekly/save', { method: 'POST', body: JSON.stringify({ projectId, week, span }) }),
+    emailWeekly: (projectId: number, week: string, to?: string, span = 'sun-sat') => request<{ sent: boolean; to: string[]; attachments: string[] }>('/daily-logs/weekly/email', { method: 'POST', body: JSON.stringify({ projectId, week, to, span }) }),
     /** Email the day as PDF + Excel -- to the usual backup list, or to `to` (comma-separated). */
     email: (id: string, to?: string) => request<{ sent: boolean; to: string[]; attachments: string[] }>(`/daily-logs/${id}/email`, { method: 'POST', body: JSON.stringify({ to }) }),
   },

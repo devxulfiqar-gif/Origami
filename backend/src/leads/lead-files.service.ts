@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { LeadEntity, LeadFilesEntity, type LeadAttachment } from '../database/entities';
@@ -65,6 +65,16 @@ export class LeadFilesService {
     if (!target) throw new NotFoundException('File not found');
     await this.attachments.discard(target);
     return this.save(row, all.filter((a) => a.id !== attId));
+  }
+
+  async renameAttachment(leadId: string, attId: string, name: string) {
+    const clean = name.replace(/[\r\n\t]+/g, ' ').trim().slice(0, 200);
+    if (!clean) throw new BadRequestException('Give the file a name.');
+    const row = await this.row(leadId);
+    const all = normalizeAttachments(row.attachments) as LeadAttachment[];
+    const target = all.find((a) => a.id === attId);
+    if (!target) throw new NotFoundException('File not found');
+    return this.save(row, all.map((a) => (a.id === attId ? { ...a, name: clean } : a)));
   }
 
   async attachment(leadId: string, attId: string) {

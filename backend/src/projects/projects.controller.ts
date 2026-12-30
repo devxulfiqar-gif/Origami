@@ -73,6 +73,11 @@ export class ProjectsController {
   async update(@Param('id') id: string, @Body() dto: Partial<CreateProjectDto>, @Claims() claims: SessionClaims | null) {
     // Only a project the caller may see (Nov 10: any staff member could change any project).
     await this.access.assert(claims, Number(id));
+    // Nov 28 deck: only I-1 and I-2 (admin, principal) rename a project.
+    if (dto && typeof (dto as any).name === 'string' && !['admin', 'principal'].includes(String(claims?.roleKey || ''))) {
+      const current: any = await this.projectsService.findOne(id);
+      if (current && String((dto as any).name).trim() !== String(current.name || '').trim()) throw new ForbiddenException('Only I-1 and I-2 can rename a project.');
+    }
     return this.projectsService.update(id, dto, { id: claims?.sub });
   }
 

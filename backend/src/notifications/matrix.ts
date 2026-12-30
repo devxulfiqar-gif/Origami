@@ -21,6 +21,8 @@ export interface NotifyEvent {
 
 export const NOTIFY_EVENTS: NotifyEvent[] = [
   { key: 'lead_new', label: 'Incoming lead', group: 'CRM', module: 'pipeline', hint: 'A new lead is added to the CRM.', defaults: ['email_now'] },
+  // Nov 28 deck: the client picks other times from their invite.
+  { key: 'lead_reschedule', label: 'Client asks for another meeting time', group: 'CRM', module: 'pipeline', hint: 'A client suggests new times for their virtual meeting or site visit from the link in their invite. Goes to the lead’s owner (or administrators when it has none).', defaults: ['email_now'] },
   { key: 'lead_status', label: 'Lead status changes', group: 'CRM', module: 'pipeline', hint: 'A lead moves stage, is archived, rejected or converted to a project.', defaults: ['email_daily'] },
   { key: 'design_status', label: 'Design status changes', group: 'Projects', module: 'design', hint: 'A project moves to another design phase.', defaults: ['email_daily'] },
   { key: 'construction_status', label: 'Construction status changes', group: 'Projects', module: 'pm', hint: 'A project’s construction stage changes.', defaults: ['email_daily'] },

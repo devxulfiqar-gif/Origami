@@ -3,9 +3,22 @@ import { crewOf, outsideCrew } from './site-crews';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
-import { DailyLogEntity, DailyReportTemplateEntity, EmployeeAssignmentEntity, EmployeeEntity, LaborLogEntryEntity, UserEntity } from '../database/entities';
+import { DailyLogEntity, DailyReportTemplateEntity, EmployeeAssignmentEntity, EmployeeEntity, LaborLogEntryEntity, UserEntity, AssetEntity } from '../database/entities';
 
 export interface ManpowerActor { name: string; id?: string }
+
+/** Asset categories that are equipment for a daily report. */
+export const EQUIPMENT_ASSET_CATEGORIES = ['equipment', 'vehicle', 'tools'];
+
+/**
+ * "Crane n Generator", "Excavator & skid steer, compactor" -> one name per machine.
+ * Used to offer splitting a combined row, and to list past machines one by one.
+ */
+export function splitEquipment(raw: unknown): string[] {
+  const t = String(raw ?? '').trim();
+  if (!t) return [];
+  return t.split(/\s*(?:,|;|\/|\+|&|\band\b|\bn\b)\s*/i).map((x) => x.trim()).filter(Boolean);
+}
 
 @Injectable()
 export class DailyLogsService {
@@ -16,7 +29,32 @@ export class DailyLogsService {
     @InjectRepository(UserEntity) private readonly users?: Repository<UserEntity>,
     @Optional() @InjectRepository(EmployeeAssignmentEntity) private readonly assignmentsRepo?: Repository<EmployeeAssignmentEntity>,
     @Optional() @InjectRepository(EmployeeEntity) private readonly employeesRepo?: Repository<EmployeeEntity>,
+    @Optional() @InjectRepository(AssetEntity) private readonly assetsRepo?: Repository<AssetEntity>,
   ) {}
+
+  /**
+   * Nov 28 deck (slide 25): "need a list of equipment so they are not combined".
+   * The machines to pick from in a daily report: the company's equipment in
+   * Assets (machinery, vehicles, tools still in service) and every machine
+   * already logged on this project, one name each.
+   */
+  async equipmentNames(projectId: number) {
+    const out = new Map<string, { name: string; source: 'company' | 'project' }>();
+    const add = (raw: unknown, source: 'company' | 'project') => {
+      const name = String(raw ?? '').replace(/\s+/g, ' ').trim().slice(0, 120);
+      const key = name.toLowerCase();
+      if (name && !out.has(key)) out.set(key, { name, source });
+    };
+    for (const a of (await this.assetsRepo?.find()) || []) {
+      if (EQUIPMENT_ASSET_CATEGORIES.includes(a.category) && a.status !== 'retired' && a.status !== 'lost') add(a.assetTag ? `${a.name} (${a.assetTag})` : a.name, 'company');
+    }
+    if (Number.isFinite(projectId)) {
+      for (const l of await this.logs.find({ where: { projectId } })) {
+        for (const r of ((l.sections as any)?.equipment?.rows || []) as any[]) for (const n of splitEquipment(r?.equipment)) add(n, 'project');
+      }
+    }
+    return [...out.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }
 
   /** Everything logged in a date range, optionally for one project -- used by the Timesheet rollup too. */
   async findEntries(opts: { projectId?: number; employeeId?: string; from?: string; to?: string }) {

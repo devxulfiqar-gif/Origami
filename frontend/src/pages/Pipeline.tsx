@@ -9,7 +9,7 @@ import { ClientWelcomeCard, LeadFilesTab, LeadStageFiles, useLeadFiles } from '.
 import { EmailLink, MapLink, PhoneLink } from '../components/ContactLinks';
 import { ClampText } from '../components/ClampText';
 import { SaveBar, mergeSaved, useAutosave } from '../autosave';
-import { ClientBackgroundPanel, type ClientBackground } from '../components/ClientBackgroundPanel';
+import { ClientBackgroundPanel, CLIENT_FACTS, type ClientBackground } from '../components/ClientBackgroundPanel';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { askDeadReason } from '../components/DeadReasonDialog';
 import { askPerson } from '../components/AskPerson';
@@ -32,6 +32,7 @@ import { US_COUNTIES, US_CITIES } from '../data/usGeo';
 import { type ScoringCriterion, scoreFor, totalPossible } from '../data/scoring';
 import { useWindowWidth } from '../useWindowWidth';
 import { useApp } from '../AppContext';
+import { CHANGE_DOT, NEW_DOT, isNewChange, markSeen, readSeen } from '../data/changeDots';
 import { api, persist } from '../api';
 import { leadStamp, noteLeadStamp, saveLeadWithAudit } from '../data/leadAudit';
 import { ProjectProgram } from './ProjectProgram';
@@ -140,6 +141,7 @@ interface NewLead {
   meetingType?: string;
   meetingAgenda?: string;
   meetingEventId?: string;
+  rescheduleRequest?: { kind: 'meeting' | 'site'; times: string[]; note: string; at: string } | null;
   siteVisitEventId?: string;
   preferredContactMethodOfSecondContact: string; pronounsOfSecondContact: string;
   leadSourceReferrerName: string; leadSourceReferrerPhone: string; leadSourceEventDetail: string;
@@ -242,6 +244,8 @@ const DEFAULT_MEETING_AGENDA = '5-minute introductions, then a walkthrough of th
  *  label the end of the mini progress bar without hardcoding a stage name
  *  that can drift out of date when stages are added or removed. */
 const ACTIVE_STAGES = STAGES.filter((s) => !s.isHold && !s.isClosed);
+/** Nov 28 deck (slide 18): each details section's Edit opens the lead form on its own step. */
+const SECTION_TAB: Record<string, number> = { contact: 1, source: 2, location: 3, project: 4, budget: 5, clientProfile: 6 };
 /** Dec 4 sync: the client's own sections of Full Details, shown on the Client tab instead. */
 const CLIENT_SECTIONS = ['contact', 'clientProfile'];
 
@@ -672,7 +676,7 @@ export function Pipeline() {
   });
 
   /** Edit Lead: fetch the lead fresh first, so the form never opens on a stale or partial copy (e.g. a blank address). */
-  const openEdit = async (deal: Deal) => {
+  const openEdit = async (deal: Deal, tab = 1) => {
     let existing = leadDetails[deal.id];
     try {
       const fresh: any = await api.leads.get(deal.id);
@@ -690,7 +694,7 @@ export function Pipeline() {
     setNl(rec);
     startLeadSession(deal.id, rec);
     setEditingId(deal.id);
-    setFormTab(1);
+    setFormTab(tab);
     setShowNew(true);
   };
 
@@ -986,12 +990,14 @@ export function Pipeline() {
     const label = video ? 'Virtual F2F Meeting' : 'Phone Consultation';
     const text = encodeURIComponent(`${label} — ${deal.name}`);
     const details = encodeURIComponent(
-      (video ? 'Virtual F2F meeting via Origami CRM. Turn on "Add Google Meet video conferencing" in the event to generate the Meet link.' : 'Phone consultation via Origami CRM.')
+      // Nov 28 deck: this text goes to the client, so no internal wording or staff instructions.
+      (video ? `Virtual face-to-face meeting about ${deal.name}. The video link is in this invitation.` : `Phone consultation about ${deal.name}. We will call you at the time above.`)
       + (meetingAgenda.trim() ? `\n\nAgenda: ${meetingAgenda.trim()}` : ''),
     );
     const guests = deal.email ? `&add=${encodeURIComponent(deal.email)}` : '';
     const url = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${text}&dates=${fmt(start)}/${fmt(end)}${guests}&details=${details}`;
     window.open(url, '_blank', 'noopener');
+    if (video) toast('In the Google tab, turn on “Add Google Meet video conferencing”, then Save.');
   };
 
   /**
@@ -1010,10 +1016,12 @@ export function Pipeline() {
 
     setCreatingMeet(true);
     try {
+      // Nov 28 deck: the invite carries a private link where the client can suggest other times.
+      const moveLink = await api.leads.rescheduleLink(deal.id, 'meeting').then((r) => r.url).catch(() => '');
       const res: any = await api.scheduling.createEvent({
         eventId: existingEventId,
         summary: `${label} — ${deal.name}`,
-        description: [video ? 'Virtual meeting with Origami Design + Build.' : 'Phone consultation with Origami Design + Build.', meetingAgenda.trim() ? `Agenda: ${meetingAgenda.trim()}` : ''].filter(Boolean).join('\n\n'),
+        description: [video ? 'Virtual meeting with Origami Design + Build.' : 'Phone consultation with Origami Design + Build.', meetingAgenda.trim() ? `Agenda: ${meetingAgenda.trim()}` : '', moveLink ? `Need a different time? Suggest one here: ${moveLink}` : ''].filter(Boolean).join('\n\n'),
         start: start.toISOString(),
         end: end.toISOString(),
         attendees: deal.email ? [deal.email] : [],
@@ -1055,7 +1063,8 @@ export function Pipeline() {
     const addr = leadAddress(ld);
     const start = new Date(visitWhen);
     const end = new Date(start.getTime() + 60 * 60000);
-    const description = siteVisitText(deal);
+    const moveLink = await api.leads.rescheduleLink(deal.id, 'site').then((r) => r.url).catch(() => '');
+    const description = siteVisitText(deal) + (moveLink ? `\n\nNeed a different time? Suggest one here: ${moveLink}` : '');
     const existing = ld?.siteVisitEventId;
     const who = visitGuests.length ? ` with ${visitGuests.length} guest${visitGuests.length === 1 ? '' : 's'}` : '';
     const logged = (via: string, eventId?: string) => {
@@ -1163,17 +1172,34 @@ export function Pipeline() {
   }, [visitFor?.id]);
   // Opening a different lead starts its trail at the most recent page.
   useEffect(() => { setAuditPage(0); }, [selectedId]);
-  // The Programming tab only exists while the lead is on that stage -- if it
-  // moves off (or a different lead is open) while that tab is showing, fall
-  // back rather than leaving the content area on a tab with no visible button.
-  useEffect(() => {
-    if (detailTab === 'programming' && selected?.stage !== 'zoning') setDetailTab('details');
-  }, [selected?.stage, detailTab]);
   const selectedStage = selected ? STAGES.find((st) => st.key === selected.stage) : null;
   useEffect(() => { setViewStageKey(null); }, [selected?.id]);
   const shownStage = (selected && viewStageKey && STAGES.find((st) => st.key === viewStageKey)) || selectedStage;
   const shownKey = shownStage?.key || selected?.stage || '';
   const viewingPast = !!selected && !!shownStage && shownStage.key !== selected.stage;
+  const [pastEdit, setPastEdit] = useState(false);
+  useEffect(() => { setPastEdit(false); }, [viewStageKey, selected?.id]);
+  // Slide 20: an orange dot by Selected Stage Data when the lead's collected data was changed
+  // from the original; red while there's a change by someone else you haven't looked at.
+  const [stageChange, setStageChange] = useState<{ at: string; by?: string } | null>(null);
+  const [stageSeen, setStageSeen] = useState<string | undefined>(undefined);
+  const stampNow = selected ? leadDetails[selected.id]?.updatedAt : undefined;
+  useEffect(() => {
+    const id = selected?.id;
+    setStageChange(null);
+    if (!id) return;
+    setStageSeen(readSeen('lead.' + id).stage);
+    let live = true;
+    api.leads.history(id).then((v: any) => {
+      if (!live || !Array.isArray(v)) return;
+      const hit = v.find((x: any) => Object.values(x?.changes || {}).some((c: any) => !(c?.from === null || c?.from === undefined || c?.from === '' || (Array.isArray(c?.from) && !c.from.length))));
+      setStageChange(hit ? { at: hit.at, by: hit.by } : null);
+    }).catch(() => { /* no history */ });
+    return () => { live = false; };
+  }, [selected?.id, stampNow]);
+  const stageFresh = isNewChange(stageChange || undefined, stageSeen, currentUser?.name);
+  // Looking at the tab marks it seen -- red shows for the rest of this look, orange next time.
+  useEffect(() => { if (selected?.id && detailTab === 'overview' && stageChange) markSeen('lead.' + selected.id, 'stage'); }, [selected?.id, detailTab, stageChange]);
   /** The lead's details, section by section (Full Details; the client's part shows on the Client tab -- Dec 4). */
   const leadSections = (selected: Deal) => {
                 const ld = leadDetails[selected.id];
@@ -1199,13 +1225,18 @@ export function Pipeline() {
                   ] },
                   { key: 'project', title: '4. Project', rows: [['Property Type', ld?.propertyType || '', 'propertyType'], ['Potential Project Type', ld?.potentialProjectType || '', 'potentialProjectType'], ['Contract Type', ld?.contractType || '', 'contractType'], ['Homework Completed', (ld?.homeworkCompleted || []).join(', '), 'homeworkCompleted'], ['Vision / Scope', ld?.projectVision || selected.notes || '', 'projectVision'], ['Website', ld?.website || '', 'website']] },
                   { key: 'budget', title: '5. Budget & Timeline', rows: [['Reason for Project', ld?.reasonForProject || '', 'reasonForProject'], ['Budget Position', ld?.budgetPosition || '', 'budgetPosition'], ['Funding Status', ld?.fundingStatus || '', 'fundingStatus'], ['Desired Start', ld?.desiredStart || '', 'desiredStart'], ['Design Duration', ld?.designDuration || '', 'designDuration'], ['Construction Duration', ld?.constructionDuration || '', 'constructionDuration'], ...(ld?.expectedDuration ? [['Expected Duration (earlier, overall)', ld.expectedDuration, 'expectedDuration'] as [string, string, string]] : []), ['Length of Ownership', ld?.expectedLengthOfOwnership || '', 'expectedLengthOfOwnership']] },
-                  { key: 'clientProfile', title: '6. Client Profile', rows: [['Decision Makers', ld?.decisionMakers || '', 'decisionMakers'], ['Client Personality', ld?.clientPersonality || '', 'clientPersonality']] },
+                  // Nov 28 deck (slide 16): the Client Card is part of the Client Profile -- one form, one place.
+                  { key: 'clientProfile', title: '6. Client Profile', rows: [['Decision Makers (who has authority)', ld?.decisionMakers || '', 'decisionMakers'], ['Client Personality', ld?.clientPersonality || '', 'clientPersonality'],
+                    ...CLIENT_FACTS.map((f) => [f.label, (ld as any)?.clientBackground?.facts?.[f.key] || '', 'clientBackground'] as [string, string, string]),
+                    ...(((ld as any)?.clientBackground?.notes || []) as { text: string; at: string; by?: string }[]).slice().sort((a, b) => (b.at || '').localeCompare(a.at || ''))
+                      .map((n) => [`Background note · ${new Date(n.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}${n.by ? ` · ${n.by}` : ''}`, n.text, 'clientBackground'] as [string, string, string]),
+                  ] },
                 ].map((s) => ({
                   key: s.key,
                   title: s.title,
                   rows: [
                     ...s.rows.filter(([, val]) => val && String(val).trim()),
-                    ...(ld?.sectionNotes?.[s.key] ? [['Notes', ld.sectionNotes[s.key, 'sectionNotes']]] : []),
+                    ...(ld?.sectionNotes?.[s.key] ? [['Notes', String(ld.sectionNotes[s.key]), 'sectionNotes']] : []),
                     ...(ld?.sectionCustomFields?.[s.key] || []).filter((f) => f.label || f.value).map((f) => [f.label || 'Custom field', f.value || '', 'sectionCustomFields']),
                   ] as [string, string, string?][],
                 })).filter((s) => s.rows.length > 0);
@@ -1590,7 +1621,7 @@ export function Pipeline() {
                   <span style={{ fontWeight: 700, color: (shownStage || selectedStage).color }}>{viewingPast ? `Viewing: ${shownStage!.name}` : STAGES[selected.stageIdx]?.name || selectedStage.name}</span>
                   <span>{active[active.length - 1]?.name}</span>
                 </div>
-                <div style={{ fontSize: 10.5, color: 'var(--c-9aa39d)', marginTop: 4 }}>Select a stage to see what was collected there — the lead stays where it is.</div>
+                <div style={{ fontSize: 10.5, color: 'var(--c-9aa39d)', marginTop: 4 }}>Select one to view in the Selected Stage Data window — the lead stays where it is.</div>
               </div>
             );
           })()}
@@ -1650,16 +1681,17 @@ export function Pipeline() {
             })()}
           </div>
 
-          {/* Tabs -- Project Programming only while the lead is actually on that
-              stage; otherwise Full Details takes its place, as before. */}
+          {/* Tabs -- Nov 28 deck: Project Programming is there at every stage, so it can be
+              started early and looked back at after the lead moves on. */}
           <div style={{ display: 'flex', gap: 0, borderBottom: '1px solid rgba(var(--rgb-shade), 0.06)', padding: '0 12px', overflowX: 'auto', scrollbarWidth: 'thin' }}>
-            {(['overview', 'comms', 'tasks', 'client', ...(selected.stage === 'zoning' ? ['programming' as const] : []), 'roles', 'details'] as const).map((t) => {
+            {(['overview', 'comms', 'tasks', 'client', 'programming', 'roles', 'details'] as const).map((t) => {
               // Special Actions holds the lead's tasks and its FYI notes (Oct 26 review notes).
               const on = detailTab === t || (t === 'tasks' && detailTab === 'notes') || (t === 'client' && detailTab === 'files');
               const count = t === 'tasks' ? (notesByDeal[selected.id] || []).length : t === 'client' ? leadFiles.files.length : 0;
               return (
                 <div key={t} onClick={() => setDetailTab(t)} style={{ flexShrink: 0, padding: '11px 9px', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', borderBottom: '2px solid ' + (on ? 'var(--forest)' : 'transparent'), color: on ? 'var(--ink)' : 'var(--muted)', display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}>
-                  {t === 'overview' ? 'Selected stage' : t === 'comms' ? 'Comms' : t === 'client' ? 'Client' : t === 'tasks' ? 'Special Actions' : t === 'programming' ? 'Project Programming' : t === 'roles' ? 'People' : 'Full Details'}
+                  {t === 'overview' ? 'Selected Stage Data' : t === 'comms' ? 'Comms' : t === 'client' ? 'Client' : t === 'tasks' ? 'Special Actions' : t === 'programming' ? 'Project Programming' : t === 'roles' ? 'People' : 'Full Details'}
+                  {t === 'overview' && stageChange && <span className={stageFresh ? 'dot-new' : 'dot-changed'} title={stageFresh ? 'Changed since you last looked — take a look' : 'Something collected here was changed from the original'} style={{ width: 7, height: 7, borderRadius: 999, background: stageFresh ? NEW_DOT : CHANGE_DOT }} />}
                   {count > 0 && <span title={`${count} FYI note${count === 1 ? '' : 's'}`} style={{ fontSize: 10, fontWeight: 700, padding: '1px 6px', borderRadius: 999, background: on ? 'var(--forest)' : 'var(--c-efede8)', color: on ? 'white' : 'var(--muted)' }}>{count}</span>}
                 </div>
               );
@@ -1670,16 +1702,9 @@ export function Pipeline() {
           {detailTab === 'client' || detailTab === 'files' ? (
             <>
             {/* Dec 4 sync (Edward): one place for the client -- contact and profile (from Full Details), the client card, and the CRM files. */}
-            <div style={{ padding: '14px 20px 0' }}><LeadFullDetails leadId={selected.id} stamp={leadDetails[selected.id]?.updatedAt} sections={leadSections(selected).filter((x) => CLIENT_SECTIONS.includes(x.key))} /></div>
+            <div style={{ padding: '14px 20px 0' }}><LeadFullDetails leadId={selected.id} stamp={leadDetails[selected.id]?.updatedAt} sections={leadSections(selected).filter((x) => CLIENT_SECTIONS.includes(x.key))} onEdit={(k) => void openEdit(selected, SECTION_TAB[k] || 1)} /></div>
 
             <div style={{ padding: '14px 20px 0' }}><ClientScore score={(leadDetails[selected.id] as any)?.fitScore} /></div>
-            <ClientBackgroundPanel
-              leadId={selected.id}
-              clientName={(leadDetails[selected.id]?.firstName || '').trim() ? `${leadDetails[selected.id]?.firstName} ${leadDetails[selected.id]?.lastName || ''}`.trim() : selected.client || selected.name}
-              value={(leadDetails[selected.id] as any)?.clientBackground as ClientBackground | undefined}
-              version={() => leadStamp(selected.id, leadDetailsRef.current[selected.id]?.updatedAt)}
-              onSaved={(bg, updatedAt) => setLeadDetails((p) => ({ ...p, [selected.id]: { ...(p[selected.id] || baseLead(selected)), clientBackground: bg, ...(updatedAt ? { updatedAt } : {}) } as NewLead }))}
-            />
                         <div style={{ padding: '18px 20px 0', fontFamily: 'var(--font-display)', fontSize: 15, fontWeight: 700, color: 'var(--ink)' }}>CRM files</div>
 
             <div style={{ padding: '16px 20px 0' }}><ClientWelcomeCard leadId={selected.id} defaultTo={leadDetails[selected.id]?.email || selected.email} homework={leadDetails[selected.id]?.homeworkCompleted || []} /></div>
@@ -1688,7 +1713,7 @@ export function Pipeline() {
               <AllFiles leadId={selected.id} reloadKey={leadFiles.files.length} />
             </div>
             <div style={{ padding: '18px 20px 0', fontSize: 12.5, fontWeight: 700, color: 'var(--ink)' }}>Add files by stage</div>
-            <LeadFilesTab leadId={selected.id} files={leadFiles.files} onChange={leadFiles.setFiles} stages={STAGES.map((s) => ({ key: s.key, name: s.name }))} currentStage={selected.stage} />
+            <LeadFilesTab leadId={selected.id} files={leadFiles.files} onChange={leadFiles.setFiles} stages={STAGES.map((s) => ({ key: s.key, name: s.name }))} currentStage={selected.stage} homework={leadDetails[selected.id]?.homeworkCompleted || []} />
                         </>
           ) : detailTab === 'comms' ? (
             <div className="lead-comms">
@@ -1815,15 +1840,45 @@ export function Pipeline() {
             </div>
           ) : detailTab === 'overview' ? (
             <>
+              {(() => {
+                // Nov 28 deck: the client suggested other times from their invite link.
+                const rq = leadDetails[selected.id]?.rescheduleRequest;
+                if (!rq?.times?.length) return null;
+                const isSite = rq.kind === 'site';
+                const local = (iso: string) => { const d = new Date(iso); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
+                const done = () => api.leads.clearReschedule(selected.id).then(() => setLeadDetails((p) => ({ ...p, [selected.id]: { ...(p[selected.id] || baseLead(selected)), rescheduleRequest: null } as NewLead }))).catch(() => toast('⚠ Could not clear the request'));
+                return (
+                  <div role="status" style={{ margin: '12px 20px 0', padding: '12px 14px', borderRadius: 10, background: 'var(--amber-light)', color: 'var(--c-8a6d12)', fontSize: 12.5, lineHeight: 1.5 }}>
+                    <b>The client asked to move the {isSite ? 'site visit' : 'virtual meeting'}.</b>{rq.note ? <> “{rq.note}”</> : null}
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8, alignItems: 'center' }}>
+                      {rq.times.map((t) => (
+                        <button key={t} type="button" className="ak-btn" style={{ height: 30 }}
+                          onClick={() => {
+                            if (isSite) setVisitWhen(local(t)); else setMeetWhen(local(t));
+                            setViewStageKey(isSite ? 'site_visit' : 'virtual_ff');
+                            void done();
+                            toast(`Time filled in — press “Save & ${isSite ? 'update invite' : 'update'}” to send the new invite`);
+                          }}>
+                          Use {new Date(t).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+                        </button>
+                      ))}
+                      <button type="button" onClick={() => void done()} style={{ border: 0, background: 'transparent', color: 'inherit', textDecoration: 'underline', cursor: 'pointer', fontSize: 12, fontFamily: 'inherit' }}>Handled another way</button>
+                    </div>
+                  </div>
+                );
+              })()}
               {viewingPast && (
                 <div role="status" style={{ margin: '12px 20px 0', padding: '10px 12px', borderRadius: 10, background: shownStage!.colorBg, color: shownStage!.color, fontSize: 12.5, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                  <span style={{ flex: '1 1 200px' }}>Showing what was collected at <b>{shownStage!.name}</b>. The lead stays in <b>{selectedStage?.name}</b>.</span>
+                  <span style={{ flex: '1 1 200px' }}>Showing what was collected at <b>{shownStage!.name}</b>{pastEdit ? ' — editing; changes are tracked' : ' (read-only — press Edit to change it)'}. The lead stays in <b>{selectedStage?.name}</b>.</span>
+                  <button type="button" className={pastEdit ? 'ak-btn' : 'ak-btn is-dark'} style={{ height: 28 }} aria-pressed={pastEdit} onClick={() => setPastEdit((x) => !x)}>{pastEdit ? 'Done editing' : 'Edit'}</button>
                   <button type="button" className="ak-btn" style={{ height: 28 }} onClick={() => setViewStageKey(null)}>Back to {selectedStage?.name}</button>
                   {STAGE_KEYS.indexOf(shownStage!.key) >= 0 && STAGE_KEYS.indexOf(shownStage!.key) < STAGE_KEYS.indexOf(selected.stage) && !blockedFor(selected.id, shownStage!.key) && (
                     <button type="button" className="ak-btn" style={{ height: 28 }} onClick={() => { if (window.confirm(`Move ${selected.name} back to ${shownStage!.name}?`)) { moveBack(selected, { key: shownStage!.key, idx: STAGE_KEYS.indexOf(shownStage!.key), name: shownStage!.name }); setViewStageKey(null); } }}>Move the lead back here</button>
                   )}
                 </div>
               )}
+              {/* Nov 28 deck (slide 20): a past stage shows what was collected, read-only until Edit is pressed. */}
+              <fieldset disabled={viewingPast && !pastEdit} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
               {shownKey === 'initial_questions' ? (
                 (() => {
                   const ld = leadDetails[selected.id] || baseLead(selected);
@@ -2324,6 +2379,7 @@ export function Pipeline() {
                   <LeadStageFiles leadId={selected.id} stage={shownStage!.key} stageName={shownStage!.name} files={leadFiles.files} onChange={leadFiles.setFiles} onShowAll={() => setDetailTab('files')} />
                 </div>
               )}
+              </fieldset>
 
               {/* Latest note -- the full list and the composer live on the Notes tab */}
               <div style={{ padding: '14px 20px', borderBottom: '1px solid rgba(var(--rgb-shade), 0.06)' }}>
@@ -2345,11 +2401,12 @@ export function Pipeline() {
                 })()}
               </div>
 
-              {/* Audit trail (stage moves, archives, role changes, notes) */}
+              {/* Audit trail (stage moves, archives, role changes, notes). Nov 28 deck: under a third of
+                  the work area's height -- it scrolls inside; email lives on Comms. */}
               <div style={{ padding: '14px 20px' }}>
                 <div style={{ fontSize: 10, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--muted)', marginBottom: 4 }}>Audit Trail</div>
                 <div style={{ fontSize: 10.5, color: 'var(--c-9aa39d)', marginBottom: 12, lineHeight: 1.5 }}>Who did what, and when, newest first, in your local time. <b style={{ color: 'var(--muted)' }}>Automatic</b> entries were made by the app itself (or before sign-in was required).</div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 0, maxHeight: '30vh', overflowY: 'auto', paddingRight: 4 }}>
                   {(() => {
                     const noteList = notesByDeal[selected.id] || [];
                     // Timeline events and notes come from two separately-ordered
@@ -2449,7 +2506,7 @@ export function Pipeline() {
                 // Dec 4: the client's contact and profile moved to the Client tab.
                 const sections = leadSections(selected).filter((x) => !CLIENT_SECTIONS.includes(x.key));
                 if (sections.length === 0) return <div style={{ fontSize: 12, color: 'var(--c-9aa39d)', fontStyle: 'italic' }}>No additional details captured yet. Use "Edit Lead" to complete the intake form.</div>;
-                return <LeadFullDetails leadId={selected.id} stamp={ld?.updatedAt} sections={sections} />;
+                return <LeadFullDetails leadId={selected.id} stamp={ld?.updatedAt} sections={sections} onEdit={(k) => void openEdit(selected, SECTION_TAB[k] || 1)} />;
               })()}
             </div>
           )}
@@ -2535,7 +2592,6 @@ export function Pipeline() {
               <div style={{ flex: '1 1 100%', display: 'flex', justifyContent: 'flex-end' }}>
                 <ButtonBar
                   items={[
-                    { label: `← Back to ${prevStageFor(selected)?.name || ''}`, title: 'Move this lead back a stage', hidden: !(prevStageFor(selected) && selected.stage !== 'referred_monitoring'), onClick: () => moveBack(selected, prevStageFor(selected)) },
                     { label: selected.archived ? 'Restore from archive' : 'Archive', hidden: !(selectedStage.isHold || selectedStage.isClosed), onClick: () => archiveDeal(selected, !selected.archived) },
                     { label: 'Delete lead', danger: true, onClick: () => deleteLead(selected.id) },
                   ]} />
@@ -2817,6 +2873,21 @@ export function Pipeline() {
                     </div>
                   </FormGrid>
                   <SectionExtras {...sectionExtrasProps('clientProfile')} />
+                  {/* Nov 28 deck (slide 16): the Client Card lives in the Client Profile. It saves as you type. */}
+                  <div style={{ marginTop: 18, borderTop: '1px solid rgba(var(--rgb-shade), 0.08)' }}>
+                    <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--forest)', padding: '14px 0 0' }}>Client card — who they are</div>
+                    {editingId ? (
+                      <div style={{ margin: '0 -20px' }}>
+                        <ClientBackgroundPanel
+                          leadId={editingId}
+                          clientName={[nl.firstName, nl.lastName].filter(Boolean).join(' ').trim() || nl.leadName || 'the client'}
+                          value={(leadDetails[editingId] as any)?.clientBackground as ClientBackground | undefined}
+                          version={() => leadStamp(editingId, leadDetailsRef.current[editingId]?.updatedAt)}
+                          onSaved={(bg, updatedAt) => setLeadDetails((p) => ({ ...p, [editingId]: { ...(p[editingId] || nl), clientBackground: bg, ...(updatedAt ? { updatedAt } : {}) } as NewLead }))}
+                        />
+                      </div>
+                    ) : <div style={{ fontSize: 12, color: 'var(--c-9aa39d)', fontStyle: 'italic', paddingTop: 6 }}>Save the lead first (add a project name) — then the client card can be filled in here.</div>}
+                  </div>
                 </>)}
               </div>
               </IntakeCtx.Provider>

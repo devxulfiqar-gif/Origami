@@ -24,6 +24,7 @@ const Approvals = page(() => import('./pages/Approvals'), 'Approvals');
 const MyWork = page(() => import('./pages/MyWork'), 'MyWork');
 const MyTimesheet = page(() => import('./pages/MyTimesheet'), 'MyTimesheet');
 const ClientUpload = page(() => import('./pages/ClientUpload'), 'ClientUpload');
+const Reschedule = page(() => import('./pages/Reschedule'), 'Reschedule');
 const RfisPage = page(() => import('./pages/Rfis'), 'RfisPage');
 const DashboardRouter = page(() => import('./pages/DashboardRouter'), 'DashboardRouter');
 const Pipeline = page(() => import('./pages/Pipeline'), 'Pipeline');
@@ -68,6 +69,7 @@ const Mail = page(() => import('./pages/Mail'), 'Mail');
 const PrequalForm = page(() => import('./pages/PrequalForm'), 'PrequalForm');
 const MassTexts = page(() => import('./pages/MassTexts'), 'MassTexts');
 const SubBid = page(() => import('./pages/SubBid'), 'SubBid');
+const SubInvoiceLink = page(() => import('./pages/SubInvoiceLink'), 'SubInvoiceLink');
 const SignContract = page(() => import('./pages/SignContract'), 'SignContract');
 const Contracts = page(() => import('./pages/Contracts'), 'Contracts');
 const GuestEntry = page(() => import('./pages/GuestEntry'), 'GuestEntry');
@@ -134,11 +136,15 @@ export default function App() {
       <Route path="/prequal" element={new URLSearchParams(window.location.search).get('token') ? <PrequalForm /> : <Navigate to="/consultant_prequal" replace />} />
       {/* Public on purpose — a sub prices a bid package from the emailed link, no account (K10). */}
       <Route path="/bid" element={<SubBid />} />
+      {/* Public on purpose -- the client approves a sub invoice and records its payment from the emailed link (Dec 29). */}
+      <Route path="/sub-invoice" element={<SubInvoiceLink />} />
       <Route path="/sign-contract" element={<SignContract />} />
       {/* Public on purpose — where a guest access link logs a client/consultant in. */}
       <Route path="/guest" element={<GuestEntry />} />
       {/* Public on purpose — a client uploads their documents from the welcome email's private link. */}
       <Route path="/upload" element={<ClientUpload />} />
+      {/* Public on purpose — a client suggests other times from the link in their invite (Nov 28 deck). */}
+      <Route path="/reschedule" element={<Reschedule />} />
       <Route path="/portal/*" element={<RequireAuth><Portal /></RequireAuth>} />
       <Route element={<RequireAuth><NotPortal><AppShell /></NotPortal></RequireAuth>}>
         <Route path="/" element={<Navigate to="/dashboard" replace />} />

@@ -10,7 +10,7 @@ import type { SessionClaims } from '../auth/crypto.util';
 import { FileRoomService } from './file-room.service';
 import { STARTER_SYMBOLS } from '../seed-data/markup-symbols';
 import { isBaseArea, LAYER_CODE, LAYER_STATE_LABEL, logEvent, mayMoveLayer, nextLayerCode, type LayerState } from './drawing-sets';
-import { MAX_PIN_PHOTOS, canEditMarkup, cleanSheetNames, cleanSymbolImage, cleanSymbolName, isMarkable, isPhotoName, leadsMarkups, photoToPdf, cleanLayer, cleanMarkup, cleanPhotos, flattenPdf, layerKey, cleanLayerRule, visibleWithLayers, type LayerAudience, type LayerRule, type LayerViewer, type MarkupData } from './markups';
+import { MAX_PIN_PHOTOS, canEditMarkup, cleanSheetNames, cleanSymbolImage, cleanSymbolName, isMarkable, isPhotoName, leadsMarkups, photoToPdf, cleanLayer, cleanMarkup, cleanPhotos, cleanTrail, nextMarkupNo, type TrailEntry, type TrailKind, flattenPdf, layerKey, cleanLayerRule, visibleWithLayers, type LayerAudience, type LayerRule, type LayerViewer, type MarkupData } from './markups';
 
 /** Where photos pinned to a drawing are kept in the project's File Room. */
 export const PIN_PHOTO_FOLDER = ['Markup photos'];
@@ -239,6 +239,9 @@ export class MarkupsService {
         await this.layerRepo.save(this.layerRepo.create({ id, fileId, layerKey: key, audience: 'internal', people: [], state: 'private', stateBy: claims!.name, stateAt: now, updatedBy: claims!.name, updatedAt: now }));
       }
     }
+    // Nov 28 deck (slide 30): every markup gets the next item number on the file; a new one starts its own trail.
+    clean.data.no = nextMarkupNo(await this.repo.find({ where: { fileId } }));
+    delete clean.data.trail;
     // One scale per page: the newest replaces any earlier one.
     if (clean.kind === 'scale') {
       for (const old of (await this.repo.find({ where: { fileId, page: clean.page, kind: 'scale' } }))) await this.repo.delete({ id: old.id });
@@ -272,6 +275,11 @@ export class MarkupsService {
       let clean;
       try { clean = cleanMarkup({ kind: m.kind, page: m.page, data: raw?.data ?? m.data, private: raw?.private ?? m.private }); } catch (e) { throw new BadRequestException((e as Error).message); }
       await this.assertLinkTarget(await this.file(m.fileId), clean.data);
+      // Its number and trail are the server's: an edit from a stale copy never drops someone's note.
+      const was = (m.data || {}) as unknown as MarkupData;
+      if (was.no) clean.data.no = was.no; else delete clean.data.no;
+      const trail = cleanTrail(was.trail);
+      if (trail.length) clean.data.trail = trail; else delete clean.data.trail;
       m.data = clean.data as any;
       m.private = clean.private;
     }
@@ -333,6 +341,38 @@ export class MarkupsService {
     const saved = await this.fileRoom.upload(Number(f.projectId), PIN_PHOTO_FOLDER, images, { name: claims!.name, id: claims!.sub } as any);
     m.data = { ...data, photos: cleanPhotos([...(data.photos || []), ...saved.map((s: any) => ({ fileId: s.id, name: s.name }))]) } as any;
     m.updatedAt = new Date().toISOString();
+    return this.repo.save(m);
+  }
+
+  /**
+   * Nov 28 deck (slide 27): add to a markup's trail -- a dated note, or photos, files or a sketch (kept in the
+   * project's "Markup photos" folder). Anyone who can see and draw on it may add, like a task's trail.
+   */
+  async addTrail(mid: string, raw: { kind?: string; text?: string }, incoming: Array<{ originalname: string; mimetype: string; size: number; buffer: Buffer }> | undefined, claims: SessionClaims | null) {
+    this.assertCanDraw(claims);
+    const m = await this.repo.findOneBy({ id: mid });
+    if (!m) throw new NotFoundException('Markup not found');
+    if (!(await this.visible(m.fileId, [m], claims)).length) throw new NotFoundException('Markup not found');
+    const data = (m.data || {}) as unknown as MarkupData;
+    const trail = cleanTrail(data.trail);
+    const at = new Date().toISOString();
+    const by = claims!.name || 'Someone';
+    const kind = (['note', 'photo', 'file', 'sketch'].includes(String(raw?.kind)) ? raw.kind : 'note') as TrailKind;
+    const text = typeof raw?.text === 'string' ? raw.text.trim().slice(0, 4000) : '';
+    const add: TrailEntry[] = [];
+    if (incoming?.length) {
+      const files = kind === 'photo' || kind === 'sketch' ? incoming.filter((f) => /^image\//i.test(f.mimetype || '')) : incoming;
+      if (!files.length) throw new BadRequestException(kind === 'sketch' ? 'The sketch didn’t come through.' : 'Pick a photo.');
+      const f = await this.file(m.fileId);
+      if (!f.projectId) throw new BadRequestException('Files can only be added to markups on drawings in a project.');
+      const saved = await this.fileRoom.upload(Number(f.projectId), PIN_PHOTO_FOLDER, files, { name: claims!.name, id: claims!.sub } as any);
+      saved.forEach((s: any, i: number) => add.push({ id: 'T' + randomUUID().slice(0, 12), at, by, kind, fileId: s.id, name: s.name, ...(i === 0 && text ? { text } : {}) }));
+    } else {
+      if (!text) throw new BadRequestException('Write a note.');
+      add.push({ id: 'T' + randomUUID().slice(0, 12), at, by, kind: 'note', text });
+    }
+    m.data = { ...data, trail: cleanTrail([...trail, ...add]) } as any;
+    m.updatedAt = at;
     return this.repo.save(m);
   }
 

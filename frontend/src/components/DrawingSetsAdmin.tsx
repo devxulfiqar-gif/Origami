@@ -16,8 +16,14 @@ export function DrawingSetsAdmin({ onApplied }: { onApplied: () => void }) {
   const [plan, setPlan] = useState<{ count: number; rows?: { id: string; name: string; rev: string }[] } | null>(null);
   const [busy, setBusy] = useState('');
   const [starter, setStarter] = useState<Awaited<ReturnType<typeof api.fileRoom.starterSymbols>> | null>(null);
+  const [roles, setRoles] = useState<{ key: string; name: string; tier?: string }[] | null>(null);
   useEffect(() => { if (open && ids === null) api.fileRoom.baseUploaders().then(setIds).catch(() => setIds([])); }, [open, ids]);
-  const staff = users.filter((u) => u.status !== 'suspended' && (u.tier || 'internal') === 'internal' && !['admin', 'principal'].includes(String(u.roleKey || '')));
+  useEffect(() => { if (open && roles === null) (api.roles.list() as Promise<any>).then((r) => setRoles(Array.isArray(r) ? r : [])).catch(() => setRoles([])); }, [open, roles]);
+  // Dec 18 (Edward): picked by role, not by person -- whoever holds the role can upload.
+  const staffRoles = (roles || []).filter((r) => (r.tier || 'internal') === 'internal' && !['admin', 'principal'].includes(r.key));
+  const holders = (key: string) => users.filter((u) => u.status !== 'suspended' && u.roleKey === key).map((u) => u.name);
+  // People picked by name before Dec 18 still count until they're taken off.
+  const byName = (ids || []).filter((x) => !x.startsWith('role:'));
   const toggle = (id: string) => {
     const next = (ids || []).includes(id) ? (ids || []).filter((x) => x !== id) : [...(ids || []), id];
     setBusy('who');
@@ -37,22 +43,38 @@ export function DrawingSetsAdmin({ onApplied }: { onApplied: () => void }) {
     <div style={{ padding: '10px 14px', borderRadius: 12, border: '1px solid rgba(var(--rgb-shade), .12)', background: 'var(--surface)', fontSize: 12.5, color: 'var(--ink)', marginBottom: 12, display: 'grid', gap: 8 }}>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
         <b>Drawing sets</b>
-        <span style={{ color: 'var(--muted)' }}>Only admins, principals and the people you pick upload base drawings (the build set and “Base sets”); markups start on internal review layers.</span>
+        <span style={{ color: 'var(--muted)' }}>Only admins, principals and the roles you pick upload base drawings (the build set and “Base sets”); markups start on internal review layers.</span>
         <span style={{ flex: 1 }} />
         <button type="button" style={btn} aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Close' : 'Set up'}</button>
       </div>
       {open && (
         <>
           <div>
-            <div style={{ fontWeight: 700, marginBottom: 4 }}>Who else uploads base drawings</div>
-            {ids === null ? <span style={{ color: 'var(--muted)' }}>Loading…</span> : (
-              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                {staff.map((u) => (
-                  <label key={u.id} style={{ display: 'inline-flex', gap: 5, alignItems: 'center' }}>
-                    <input type="checkbox" checked={ids.includes(u.id)} disabled={busy === 'who'} onChange={() => toggle(u.id)} /> {u.name}
-                  </label>
-                ))}
-                {!staff.length && <span style={{ color: 'var(--muted)' }}>No other staff.</span>}
+            <div style={{ fontWeight: 700, marginBottom: 4 }}>Which other roles upload base drawings</div>
+            {ids === null || roles === null ? <span style={{ color: 'var(--muted)' }}>Loading…</span> : (
+              <div style={{ display: 'grid', gap: 6 }}>
+                <div style={{ display: 'flex', gap: '6px 14px', flexWrap: 'wrap' }}>
+                  {staffRoles.map((r) => {
+                    const who = holders(r.key);
+                    return (
+                      <label key={r.key} title={who.length ? `Now: ${who.join(', ')}` : 'Nobody holds this role yet'} style={{ display: 'inline-flex', gap: 5, alignItems: 'center' }}>
+                        <input type="checkbox" checked={ids.includes('role:' + r.key)} disabled={busy === 'who'} onChange={() => toggle('role:' + r.key)} /> {r.name}
+                        <span style={{ color: 'var(--muted)', fontSize: 11 }}>({who.length})</span>
+                      </label>
+                    );
+                  })}
+                  {!staffRoles.length && <span style={{ color: 'var(--muted)' }}>No other staff roles.</span>}
+                </div>
+                {byName.length > 0 && (
+                  <div style={{ color: 'var(--muted)' }}>
+                    Picked by name earlier (still allowed until you take them off):{' '}
+                    {byName.map((id) => (
+                      <button key={id} type="button" disabled={busy === 'who'} onClick={() => toggle(id)} title="Take off" style={{ ...btn, padding: '2px 9px', marginLeft: 4 }}>
+                        {users.find((u) => u.id === id)?.name || 'Someone no longer here'} ×
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
           </div>

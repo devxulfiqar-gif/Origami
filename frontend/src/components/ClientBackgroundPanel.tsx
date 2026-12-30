@@ -11,7 +11,7 @@ export interface ClientBackground {
 }
 
 /** The few things worth knowing about a client before the next conversation. */
-const FACTS: { key: string; label: string; ph: string }[] = [
+export const CLIENT_FACTS: { key: string; label: string; ph: string }[] = [
   { key: 'business', label: 'Work / business', ph: 'e.g. Owns three Cold Stone Creamery stores in Dubai' },
   { key: 'from', label: 'Where they’re from', ph: 'e.g. Grew up in Punjab — same home province as Ehsan' },
   { key: 'family', label: 'Family & household', ph: 'e.g. Two kids, 8 and 11; mother-in-law moving in (why the ADU)' },
@@ -21,6 +21,7 @@ const FACTS: { key: string; label: string; ph: string }[] = [
   { key: 'rapport', label: 'How to build rapport', ph: 'e.g. Likes a quick text over email; ask about the restaurants' },
 ];
 
+const FACTS = CLIENT_FACTS;
 const BLANK: ClientBackground = { facts: {}, notes: [] };
 
 /**

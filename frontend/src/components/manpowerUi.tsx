@@ -58,8 +58,8 @@ export function Drawer({ title, subtitle, width = 600, onClose, footer, children
 }) {
   // Portalled: a page wrapper left with an entry-animation transform would otherwise trap the overlay inside it.
   return createPortal(
-    <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(var(--rgb-shade), 0.45)', zIndex: 160, display: 'flex', justifyContent: 'flex-end' }}>
-      <div onClick={(e) => e.stopPropagation()} style={{ width: `min(${width}px, 100vw)`, height: '100%', background: 'var(--surface)', display: 'flex', flexDirection: 'column', boxShadow: '-24px 0 60px rgba(var(--rgb-shade), 0.2)' }}>
+    <div className="side-overlay" onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(var(--rgb-shade), 0.45)', zIndex: 160, display: 'flex', justifyContent: 'flex-end' }}>
+      <div className="side-panel" onClick={(e) => e.stopPropagation()} style={{ width: `min(${width}px, 100vw)`, height: '100%', background: 'var(--surface)', display: 'flex', flexDirection: 'column', boxShadow: '-24px 0 60px rgba(var(--rgb-shade), 0.2)' }}>
         <div style={{ padding: '18px 22px', borderBottom: '1px solid rgba(var(--rgb-shade), 0.06)', display: 'flex', alignItems: 'center', gap: 10 }}>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontFamily: BG, fontSize: 18, fontWeight: 700, color: INK }}>{title}</div>

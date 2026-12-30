@@ -96,6 +96,8 @@ export interface EstSettings {
   glPct?: number | null;
   /** Total square feet of the job (F22); null = no cost per square foot. */
   sqft?: number | null;
+  /** Nov 28 deck: General Liability as dollars per square foot of the job (F20); used instead of the rate when set. */
+  glPerSqft?: number | null;
 }
 export interface EstScopeIn { id: string; factor?: number | null }
 export interface EstLineIn {
@@ -201,7 +203,7 @@ export function computeEstimate(input: { settings: EstSettings; scopes: EstScope
   const error = denom <= 0 ? 'Profit % and Contingency % add up to 100% or more, so there is no total build cost.' : null;
 
   const grSuggested = denomAll > 0 ? rnd(((grPct / 100) * subtotal) / denomAll) : 0;
-  const gl = pctOf(subtotal + grTotal, num(s.glPct));
+  const gl = num(s.glPerSqft) > 0 && num(s.sqft) > 0 ? cents(num(s.glPerSqft) * num(s.sqft)) : pctOf(subtotal + grTotal, num(s.glPct));
   const totalBuild = error ? subtotal + grTotal + gl : rnd((subtotal + grTotal + gl) / denom);
   const profit = error ? 0 : pctOf(totalBuild, profitPct);
   const contingency = error ? 0 : totalBuild - subtotal - grTotal - gl - profit;
@@ -254,7 +256,7 @@ export function explainTotal(id: FormulaId, r: EstimateResult, s: EstSettings): 
     F15: `${pct(s.contingencyPct)} × ${money(t.totalBuild)} = ${money(t.contingency)}`,
     F16: `${money(t.totalBuild)} − ${money(t.discount)} = ${money(t.revisedBuild)}`,
     F17: `${money(t.revisedBuild)} + ${money(t.designCost)} = ${money(t.totalProject)}`,
-    F20: `${pct(num(s.glPct))} (${money(Math.round(num(s.glPct) * 1000))} per $1,000) × (${money(t.subtotal)} + ${money(t.grTotal)}) = ${money(t.gl)}`,
+    F20: num(s.glPerSqft) > 0 && num(s.sqft) > 0 ? `${money(cents(num(s.glPerSqft)))} per sq ft × ${num(s.sqft).toLocaleString('en-US')} sq ft = ${money(t.gl)}` : `${pct(num(s.glPct))} (${money(Math.round(num(s.glPct) * 1000))} per $1,000) × (${money(t.subtotal)} + ${money(t.grTotal)}) = ${money(t.gl)}`,
     F22: t.costPerSqft == null ? 'Enter the total square feet' : `${money(t.totalProject)} ÷ ${num(s.sqft).toLocaleString('en-US')} sq ft = ${money(t.costPerSqft)} per sq ft`,
     F23: `${money(t.markup)} markups + ${money(t.profit)} profit = ${money(t.totalProfit)}${t.totalProfitPct == null ? '' : ` (${pct(t.totalProfitPct)} of ${money(t.totalProject)})`}`,
     F18: t.effectiveGrPct == null ? '—' : `${money(t.grTotal)} ÷ ${money(t.totalBuild)} = ${pct(t.effectiveGrPct)}`,

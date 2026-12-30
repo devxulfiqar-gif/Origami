@@ -17,7 +17,7 @@ interface Asset {
 }
 
 export const ASSET_CATEGORIES: [string, string][] = [
-  ['laptop', 'Laptop'], ['mobile', 'Mobile phone'], ['sim', 'SIM card'], ['tools', 'Tools'], ['uniform', 'Uniform / PPE kit'],
+  ['laptop', 'Laptop'], ['mobile', 'Mobile phone'], ['sim', 'SIM card'], ['tools', 'Tools'], ['equipment', 'Equipment / machinery'], ['uniform', 'Uniform / PPE kit'],
   ['vehicle', 'Vehicle'], ['access_card', 'Access card'], ['tablet', 'Tablet'], ['other', 'Other'],
 ];
 const CONDITIONS: [string, string][] = [['new', 'New'], ['good', 'Good'], ['fair', 'Fair'], ['poor', 'Poor'], ['damaged', 'Damaged']];

@@ -1,4 +1,5 @@
-import { ClientWelcomeService, intakeSummary } from './client-welcome.service';
+import { ClientWelcomeService, intakeSummary, welcomeBody } from './client-welcome.service';
+import { readWelcome } from '../pipeline/pipeline-config';
 
 function setup(template = '') {
   const fileRows: any[] = [];
@@ -64,6 +65,23 @@ describe('client welcome email + upload link (F11)', () => {
     expect(sent[0].html).not.toContain('Anything else you have');
   });
 
+  it('two groups: what they have, then the others "if you happen to have any"; none yet says so (Nov 28 deck)', () => {
+    const tpl = readWelcome(null);
+    const vars = { project: 'X', days: 30 };
+    const have = welcomeBody({ tpl, vars, note: '', summary: [], items: ['As-Builts', 'Finish Selections'] });
+    expect(have).toContain('Documents you have');
+    expect(have).toContain('We understand you have the following');
+    expect(have).toContain('Other documents that would help');
+    expect(have).toContain('If you happen to have any of these');
+    expect(have.indexOf('<b>As-Builts</b>')).toBeLessThan(have.indexOf('Other documents that would help'));
+    expect(have.indexOf('<b>Survey</b>')).toBeGreaterThan(have.indexOf('Other documents that would help'));
+    expect(have.match(/<b>As-Builts<\/b>/g)).toHaveLength(1);
+    const none = welcomeBody({ tpl, vars, note: '', summary: [], items: [] });
+    expect(none).not.toContain('Documents you have');
+    expect(none).toContain('may not have any of these files at this time');
+    expect(none).toContain('<b>As-Builts</b>');
+  });
+
   it('the page shows the project and what was asked for; uploads are filed under the item', async () => {
     const { service, fileRows } = setup();
     const { url } = await service.send('PL-7', {}, actor);
@@ -72,6 +90,16 @@ describe('client welcome email + upload link (F11)', () => {
     const after = await service.publicUpload(tokenOf(url), [{ originalname: 'survey.pdf' }], 'Survey');
     expect(after.uploaded).toEqual([{ name: 'survey.pdf', item: 'Survey', at: '2026-09-26T10:00:00Z' }]);
     expect(fileRows[0].attachments[0]).toMatchObject({ stage: 'client_upload', stageName: 'Client: Survey' });
+  });
+
+  it('the client can send a link with a note instead of a file (Nov 28 deck)', async () => {
+    const { service, fileRows } = setup();
+    const { url } = await service.send('PL-7', {}, actor);
+    const after = await service.publicLink(tokenOf(url), { url: 'www.dropbox.com/s/abc/plans', note: 'Full plan set from 2019', item: 'As-Builts' });
+    expect(after.uploaded).toEqual([expect.objectContaining({ name: 'dropbox.com — Full plan set from 2019', item: 'As-Builts', link: true })]);
+    expect(fileRows[0].attachments[0]).toMatchObject({ kind: 'link', url: 'https://www.dropbox.com/s/abc/plans', note: 'Full plan set from 2019', stage: 'client_upload', stageName: 'Client: As-Builts' });
+    await expect(service.publicLink(tokenOf(url), { url: 'javascript:alert(1)' })).rejects.toThrow('web link');
+    await expect(service.publicLink(tokenOf(url), { url: 'not a link' })).rejects.toThrow('web link');
   });
 
   it('a new email or turning the link off retires older links; a tampered token is refused', async () => {

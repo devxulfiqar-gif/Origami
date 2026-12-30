@@ -17,10 +17,15 @@ export function isBaseArea(folderPath: string[] | null | undefined, buildSet: st
   return path.includes('base sets');
 }
 
-/** Who may put base drawings in: admin and principal (i-1, i-2), and the people named in Settings. */
+/**
+ * Who may put base drawings in: admin and principal (i-1, i-2), and the roles
+ * picked in Settings ("role:pm"). Dec 18: picked by role, not by person -- a
+ * person picked by id before then still counts until it's removed.
+ */
 export function canUploadBase(claims: { sub?: string; roleKey?: string | null } | null | undefined, allowed: string[]): boolean {
   if (!claims) return false;
   if (MARKUP_LEADS.includes(String(claims.roleKey || ''))) return true;
+  if (claims.roleKey && allowed.includes('role:' + claims.roleKey)) return true;
   return !!claims.sub && allowed.includes(claims.sub);
 }
 

@@ -324,3 +324,40 @@
 .mk-palette-admin { display: inline-flex; gap: 6px; }
 .mk-palette-btn { padding: 5px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); font: inherit; font-size: 11.5px; font-weight: 700; color: var(--ink); cursor: pointer; }
 .mk-palette-btn:hover { background: var(--panel); }
+
+/* Nov 28 deck: markup actions in menus, item numbers, the list as columns, the trail and the sketch pad. */
+.mk-sel-bar { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 4px; }
+.mk-menu { position: relative; }
+.mk-menu-list { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; min-width: 200px; display: grid; padding: 4px; background: var(--surface); border: 1px solid rgba(var(--rgb-shade), 0.14); border-radius: 10px; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.16); }
+.mk-menu-list button { text-align: left; border: 0; background: transparent; padding: 8px 10px; border-radius: 6px; font: inherit; font-size: 13px; color: var(--ink); cursor: pointer; min-height: 36px; }
+.mk-menu-list button:hover:not(:disabled) { background: var(--panel); }
+.mk-menu-list button:disabled { color: var(--muted); cursor: not-allowed; }
+.mk-menu-list button.is-danger { color: #8E2E0A; }
+.mk-itemno { font-variant-numeric: tabular-nums; color: var(--muted); }
+.mk-selected input[aria-label="Its name"] { width: 100%; box-sizing: border-box; }
+.mk-nos-toggle { font-size: 11px; font-weight: 600; display: inline-flex; gap: 3px; align-items: center; margin-left: auto; margin-right: 6px; cursor: pointer; }
+.mk-table { display: grid; font-size: 12px; overflow-x: auto; }
+.mk-tr { display: grid; grid-template-columns: 58px 70px minmax(90px, 1.4fr) 54px minmax(60px, 1fr) 70px 34px; gap: 6px; align-items: center; padding: 6px 6px; border-radius: 8px; cursor: pointer; min-width: 470px; }
+.mk-tr > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mk-tr:hover, .mk-tr.is-on { background: var(--panel); }
+.mk-tr.is-picked { background: #E7EEFC; }
+.mk-th { cursor: default; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.mk-th:hover { background: transparent; }
+.mk-td-no { display: inline-flex; align-items: center; gap: 5px; font-variant-numeric: tabular-nums; font-weight: 700; }
+.mk-td-no i { width: 8px; height: 8px; border-radius: 999px; flex: 0 0 8px; }
+.mk-td-name small { color: var(--muted); }
+.mk-trail { margin-top: 12px; border-top: 1px solid rgba(var(--rgb-shade), 0.08); padding-top: 10px; }
+.mk-trail h5 { margin: 0 0 6px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.mk-trail ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.mk-trail li { border-left: 2px solid rgba(var(--rgb-shade), 0.12); padding-left: 8px; }
+.mk-trail li small { color: var(--muted); font-size: 11px; }
+.mk-trail li p { margin: 2px 0 0; font-size: 12.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.mk-trail-pic { display: block; margin-top: 4px; padding: 0; border: 1px solid rgba(var(--rgb-shade), 0.12); border-radius: 6px; background: #fff; cursor: zoom-in; max-width: 180px; }
+.mk-trail-pic img { display: block; max-width: 100%; max-height: 120px; border-radius: 6px; }
+.mk-trail-add { margin-top: 8px; display: grid; gap: 6px; }
+.mk-trail-add textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 12.5px; }
+.mk-sketch-bg { position: fixed; inset: 0; z-index: 1000; background: rgba(0, 0, 0, 0.45); display: grid; place-items: center; padding: 16px; }
+.mk-sketch { background: var(--surface); border-radius: 12px; padding: 10px; display: grid; gap: 8px; width: min(920px, 100%); }
+.mk-sketch canvas { width: 100%; height: auto; border: 1px solid rgba(var(--rgb-shade), 0.14); border-radius: 8px; background: #fff; cursor: crosshair; }
+.mk-sketch-bar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.mk-sketch-bar input { min-height: 34px; padding: 0 10px; border-radius: 8px; border: 1px solid rgba(var(--rgb-shade), 0.14); font: inherit; }

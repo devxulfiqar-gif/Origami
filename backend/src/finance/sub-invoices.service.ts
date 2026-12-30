@@ -7,6 +7,7 @@ import { newId, todayISO } from '../manpower/workforce.util';
 import type { Actor } from '../manpower/manpower-access.service';
 import { FinancialsService } from './financials.service';
 import { fromCents, toCents } from './money';
+import { isFlowStatus } from './sub-invoice-flow';
 import { DEFAULT_RETENTION_PCT, RELEASE_LABEL, invoiceFigures, isReleaseKind, payBlock, retentionBlock, unconditionalWaiting, type ReleaseLike } from './sub-invoices';
 
 const now = () => new Date().toISOString();
@@ -44,13 +45,18 @@ export class SubInvoicesService {
     const live = lines.filter((e) => e.status !== 'void');
     const f = invoiceFigures(live.map((e) => toCents(e.amount)), inv.retentionPct);
     const paid = live.length > 0 && live.every((e) => e.status === 'paid');
-    const status = !live.length ? 'returned' : paid ? 'paid' : live.every((e) => e.status === 'approved' || e.status === 'paid') ? 'approved' : 'submitted';
+    // Dec 29: a one-number invoice carries its own state.
+    const flow = isFlowStatus(inv.status) ? inv.status : null;
+    const status = flow
+      ? ({ draft: 'draft', changes_requested: 'draft', sent: 'submitted', approved: 'approved', payment_sent: 'approved', paid: 'paid' } as const)[flow]
+      : !live.length ? 'returned' : paid ? 'paid' : live.every((e) => e.status === 'approved' || e.status === 'paid') ? 'approved' : 'submitted';
     const mine = rs.filter((r) => r.invoiceId === inv.id);
     return {
       id: inv.id, reference: inv.reference, commitmentId: inv.commitmentId, contractorId: inv.contractorId, date: lines[0]?.date || null, status,
       gross: fromCents(f.grossC), retentionPct: f.pct, retention: fromCents(f.retentionC), net: fromCents(f.netC),
       lineIds: lines.map((e) => e.id), paidDate: live.find((e) => e.paidDate)?.paidDate || null,
       releases: mine.map((r) => ({ id: r.id, kind: r.kind, label: r.kind && isReleaseKind(r.kind) ? RELEASE_LABEL[r.kind] : 'Type not marked yet', name: r.file?.name, amount: r.amount, throughDate: r.throughDate, uploadedAt: r.uploadedAt, checked: !!r.checkedAt })),
+      flowStatus: flow,
       payBlock: paid ? null : payBlock(mine as ReleaseLike[]),
       waitingUnconditional: unconditionalWaiting(paid, mine as ReleaseLike[]),
     };
@@ -71,7 +77,7 @@ export class SubInvoicesService {
     }
     out.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
     const retention = cms.map((c) => {
-      const heldC = out.filter((i) => i.commitmentId === c.id && i.status !== 'returned').reduce((a, i) => a + toCents(i.retention), 0);
+      const heldC = out.filter((i) => i.commitmentId === c.id && i.status !== 'returned' && i.status !== 'draft').reduce((a, i) => a + toCents(i.retention), 0);
       const finals = rs.filter((r) => r.commitmentId === c.id && !r.invoiceId);
       return {
         commitmentId: c.id, number: c.number, held: fromCents(heldC), paidDate: c.retentionPaidDate, paymentRef: c.retentionPaymentRef,
@@ -110,7 +116,7 @@ export class SubInvoicesService {
     const names = new Map((await this.contractors.find()).map((k) => [k.id, k.companyName]));
     const res = await this.forCommitments(cms);
     return {
-      invoices: res.invoices.map((i) => ({ ...i, vendorName: names.get(i.contractorId) || '', commitmentNumber: cms.find((c) => c.id === i.commitmentId)?.number })),
+      invoices: res.invoices.filter((i) => i.status !== 'draft').map((i) => ({ ...i, vendorName: names.get(i.contractorId) || '', commitmentNumber: cms.find((c) => c.id === i.commitmentId)?.number })),
       retention: res.retention.filter((x) => x.held > 0 || x.releases.length || x.paidDate).map((x) => ({ ...x, vendorName: names.get(cms.find((c) => c.id === x.commitmentId)?.contractorId || '') || '' })),
     };
   }

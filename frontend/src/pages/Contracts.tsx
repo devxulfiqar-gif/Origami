@@ -7,6 +7,7 @@ import { api } from '../api';
 import { useApp } from '../AppContext';
 import { RichTextEditor } from '../components/RichTextEditor';
 import { ContractSigner } from '../components/ContractSigner';
+import { ContractFieldFill, fillFields } from '../components/ContractFieldFill';
 import {
   ATTACH_KINDS, CONTRACT_TYPES, STATUS_LABEL, STATUS_TONE, sanitizeHtml, typeLabel, waitingOn,
   type Contract, type ContractAttachment, type ContractParty, type ContractTemplate, type ContractType, type DrawRow } from '../data/contracts';
@@ -84,8 +85,8 @@ export function Contracts() {
 function Drawer({ title, onClose, children, width = 760 }: { title: React.ReactNode; onClose: () => void; children: React.ReactNode; width?: number }) {
   // Portalled: a transformed ancestor would otherwise trap the fixed overlay inside the page.
   return createPortal(
-    <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(var(--rgb-shade), 0.45)', zIndex: 140, display: 'flex', justifyContent: 'flex-end' }}>
-      <div role="dialog" onClick={(e) => e.stopPropagation()} style={{ width, maxWidth: '100vw', height: '100%', background: 'var(--surface)', overflowY: 'auto', boxShadow: '-18px 0 48px rgba(var(--rgb-shade), 0.22)', display: 'flex', flexDirection: 'column' }}>
+    <div className="side-overlay" onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(var(--rgb-shade), 0.45)', zIndex: 140, display: 'flex', justifyContent: 'flex-end' }}>
+      <div className="side-panel" role="dialog" onClick={(e) => e.stopPropagation()} style={{ width, maxWidth: '100vw', height: '100%', background: 'var(--surface)', overflowY: 'auto', boxShadow: '-18px 0 48px rgba(var(--rgb-shade), 0.22)', display: 'flex', flexDirection: 'column' }}>
         <div style={{ padding: '18px 22px', borderBottom: '1px solid var(--border)', display: 'flex', gap: 10, alignItems: 'flex-start', position: 'sticky', top: 0, background: 'var(--surface)', zIndex: 2 }}>
           <div style={{ flex: 1, minWidth: 0 }}>{title}</div>
           <button type="button" aria-label="Close" onClick={onClose} style={{ border: 0, background: 'transparent', fontSize: 20, color: 'var(--muted)', cursor: 'pointer' }}>×</button>
@@ -184,6 +185,9 @@ function ContractDrawer({ id, onClose, onChanged }: { id: string; onClose: () =>
   const load = () => api.contracts.get(id).then((r) => { setC(r); setDraft({ title: r.title, amount: r.amount || '', html: r.html || '', parties: r.parties, attachments: r.attachments || [], drawSchedule: r.drawSchedule || [] }); }).catch((e: Error) => toast('⚠ ' + e.message));
   useEffect(() => { void load(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (c?.projectId) api.contracts.files(c.projectId).then(setFiles).catch(() => setFiles([])); }, [c?.projectId]);
+  // Dec 10: plain names for the fields still to fill ("Approximate completion date", not {{contract.completion}}).
+  const [labels, setLabels] = useState<Record<string, string>>({});
+  useEffect(() => { api.contracts.types().then((t) => setLabels(Object.fromEntries(t?.mergeFields || []))).catch(() => undefined); }, []);
   const isDraft = c?.status === 'draft';
   const dirty = useMemo(() => !!c && !!draft && (draft.title !== c.title || draft.amount !== (c.amount || '') || draft.html !== (c.html || '') || JSON.stringify(draft.parties) !== JSON.stringify(c.parties) || JSON.stringify(draft.attachments) !== JSON.stringify(c.attachments || []) || JSON.stringify(draft.drawSchedule) !== JSON.stringify(c.drawSchedule || [])), [c, draft]);
   // Dec 10: closing the drawer or the tab used to throw away unsaved wording.
@@ -203,7 +207,8 @@ function ContractDrawer({ id, onClose, onChanged }: { id: string; onClose: () =>
   const save = (remerge = false) => run('save', () => api.contracts.update(c.id, { ...draft, remerge }), remerge ? 'Fields filled in again' : 'Draft saved');
   const send = () => run('send', async () => { if (dirty) await api.contracts.update(c.id, draft); const r = await api.contracts.send(c.id, {}); if (!r.sent.length) throw new Error('Nobody left to send it to.'); }, 'Sent for signature');
   const resend = (key: string) => run('send', () => api.contracts.send(c.id, { resendKeys: [key] }), 'Link sent again');
-  const pdf = (download: boolean) => run('pdf', async () => openBlob(await api.contracts.pdf(c.id), `${c.number} ${c.title}.pdf`, download), download ? 'Downloaded' : 'Opened');
+  // Dec 10: a draft is saved first, so the PDF shows the edits and reloading afterwards doesn't drop them.
+  const pdf = (download: boolean) => run('pdf', async () => { if (isDraft && dirty) await api.contracts.update(c.id, draft); return openBlob(await api.contracts.pdf(c.id), `${c.number} ${c.title}.pdf`, download); }, download ? 'Downloaded' : 'Opened');
   const voidIt = () => { const r = window.prompt('Why is this contract being voided?'); if (r?.trim()) void run('void', () => api.contracts.void(c.id, r.trim()), 'Voided'); };
   const del = () => { if (confirm('Delete this draft?')) void run('del', () => api.contracts.remove(c.id), 'Draft deleted').then(onClose); };
   const setParty = (i: number, p: Partial<ContractParty>) => setDraft({ ...draft, parties: draft.parties.map((x, j) => (j === i ? { ...x, ...p } : x)) });
@@ -286,10 +291,9 @@ function ContractDrawer({ id, onClose, onChanged }: { id: string; onClose: () =>
           {isDraft && <label style={{ marginLeft: 'auto', fontSize: 12, color: 'var(--body)', display: 'flex', gap: 6, alignItems: 'center' }}>Amount <input value={draft.amount} onChange={(e) => setDraft({ ...draft, amount: e.target.value })} style={{ ...input, width: 140, padding: '5px 8px' }} /></label>}
         </div>
         {isDraft && (c.unfilled || []).length > 0 && (
-          <div role="alert" style={{ padding: '9px 12px', borderRadius: 9, background: '#FFF6E5', border: '1px solid #F1D29A', fontSize: 12.5, color: '#7A4A0B', display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-            <span style={{ flex: 1 }}>Still to fill in: {(c.unfilled || []).map((x) => `{{${x}}}`).join(', ')} — type the text in, or fix the project / people and</span>
-            <button type="button" style={btn()} onClick={() => void save(true)}>fill fields again</button>
-          </div>
+          <ContractFieldFill fields={c.unfilled || []} labels={labels} projectId={c.projectId} leadId={c.leadId} busy={!!busy}
+            onFill={(values) => { const html = fillFields(draft.html, values); setDraft({ ...draft, html }); void run('save', () => api.contracts.update(c.id, { ...draft, html }), 'Filled in'); }}
+            onRefill={() => void save(true)} />
         )}
         {isDraft
           ? <RichTextEditor value={draft.html} onChange={(html) => setDraft((d) => (d ? { ...d, html } : d))} minHeight={420} />

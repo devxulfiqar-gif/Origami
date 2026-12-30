@@ -58,6 +58,8 @@ const pct = (v: unknown, name: string, max = 100): number => {
   if (!Number.isFinite(n) || n < -max || n > max * 100) throw new BadRequestException(`${name} is not a valid percentage.`);
   return Math.round(n * 10000) / 10000;
 };
+import { cleanDetailCalc, detailTotals, detailUsed } from './estimate.detail';
+
 const custom = (v: unknown): Record<string, unknown> | null => {
   if (v == null) return null;
   if (typeof v !== 'object' || Array.isArray(v)) throw new BadRequestException('Custom cells must be an object.');
@@ -109,7 +111,7 @@ export interface EstimateSheet { scopes: EstimateScopeEntity[]; lines: EstimateL
 /** Feed the stored rows to the maths. */
 export function resultOf(e: EstimateEntity, sheet: EstimateSheet): EstimateResult {
   return computeEstimate({
-    settings: { grPct: e.grPct, profitPct: e.profitPct, contingencyPct: e.contingencyPct, discount: e.discount, designCost: e.designCost, glPct: e.glPct, sqft: (e.areas as any)?.total ?? null },
+    settings: { grPct: e.grPct, profitPct: e.profitPct, contingencyPct: e.contingencyPct, discount: e.discount, designCost: e.designCost, glPct: e.glPct, sqft: (e.areas as any)?.total ?? null, glPerSqft: (e.areas as any)?.glPerSqft ?? null },
     scopes: sheet.scopes.map((s) => ({ id: s.id, factor: s.factor })),
     lines: sheet.lines.map((l) => ({ id: l.id, scopeId: l.scopeId, kind: l.kind, pricing: l.pricing, cost: l.cost, markupMode: l.markupMode, markupAmt: l.markupAmt, markupPct: l.markupPct, qty: l.qty, unitCost: l.unitCost })),
     gr: sheet.gr.map((g) => ({ id: g.id, included: g.included, base: g.base, qty: g.qty })),
@@ -510,9 +512,18 @@ export class EstimatesService {
     for (const k of ['intro', 'descriptionOfWork', 'terms', 'closing', 'additionalNotes'] as const) if (has(k)) e[k] = str(dto[k], 50000);
     if (has('columns')) e.columns = cleanColumns(dto.columns);
     if (has('payments')) e.payments = cleanPayments(dto.payments);
+    if (has('cashFlow')) {
+      const c = dto.cashFlow || {};
+      const pc = (v: unknown, name: string) => (v == null || v === '' ? undefined : (() => { const n = Number(v); if (!Number.isFinite(n) || n < 0 || n > 100) throw new BadRequestException(`${name} must be 0-100%.`); return Math.round(n * 100) / 100; })());
+      e.cashFlow = {
+        mobilizationPct: pc(c.mobilizationPct, 'Mobilization'), lineStartPct: pc(c.lineStartPct, 'Line item start'), retainagePct: pc(c.retainagePct, 'Retainage'),
+        progress: ['weekly', 'biweekly', 'monthly', 'four', 'startEnd'].includes(String(c.progress)) ? c.progress : 'monthly',
+        start: /^\d{4}-\d{2}-\d{2}$/.test(String(c.start || '')) ? String(c.start) : undefined,
+      };
+    }
     if (has('areas')) {
       const a = dto.areas || {};
-      e.areas = Object.fromEntries(['total', 'demolish', 'footprint', 'built', 'conditioned', 'roof', 'hardscape', 'landscape'].filter((k) => a[k] != null && a[k] !== '').map((k) => [k, Math.max(0, Number(a[k]) || 0)]));
+      e.areas = Object.fromEntries(['total', 'glPerSqft', 'comparePerSf', 'demolish', 'footprint', 'built', 'conditioned', 'roof', 'hardscape', 'landscape'].filter((k) => a[k] != null && a[k] !== '').map((k) => [k, Math.max(0, Number(a[k]) || 0)]));
     }
     if (has('isDefaultTemplate')) {
       if (!e.isTemplate) throw new BadRequestException('Only a template can be the company default.');
@@ -606,6 +617,9 @@ export class EstimatesService {
       const qty = kind !== 'item' || l?.qty == null || l.qty === '' ? null : (() => { const q = Number(l.qty); if (!Number.isFinite(q) || q < 0 || q > 1e9) throw new BadRequestException('Quantity must be a positive number.'); return Math.round(q * 10000) / 10000; })();
       const unitCost = kind !== 'item' || l?.unitCost == null || l.unitCost === '' ? null : amount(l.unitCost, 'Unit cost');
       const fromQty = qtyCost({ qty, unitCost });
+      // Nov 28 deck: a line priced with its Detail calculator takes the calculator's total as its Sub cost.
+      const detailCalc = kind === 'item' ? cleanDetailCalc(l?.detailCalc) : null;
+      const fromDetail = detailUsed(detailCalc) ? detailTotals(detailCalc).total : null;
       return this.lines.create({
         id: idOf(l?.id, 'eln'), originId: originOf.get(String(l?.id)) ?? null, estimateId: id, projectId, scopeId, lineOrder: i, kind, statementId: str(l?.statementId, 60),
         indent: Math.max(0, Math.min(3, Math.round(Number(l?.indent) || 0))),
@@ -613,10 +627,10 @@ export class EstimatesService {
         costTypes: Array.isArray(l?.costTypes) ? l.costTypes.slice(0, 10).map((c: unknown) => String(c).slice(0, 60)) : null,
         pricing, subPricing, strategy, contractorId: str(l?.contractorId, 60), subName: str(l?.subName, 200), durationDays: dur, startDate: str(l?.startDate, 20),
         qty, unit: kind === 'item' ? str(l?.unit, 20) : null, unitCost,
-        cost: kind === 'item' ? (fromQty != null ? fromQty / 100 : amount(l?.cost, 'Sub cost')) : 0,
+        cost: kind === 'item' ? (fromDetail != null ? fromDetail : fromQty != null ? fromQty / 100 : amount(l?.cost, 'Sub cost')) : 0,
         markupMode, markupAmt: kind === 'item' && markupMode === 'amt' ? amount(l?.markupAmt, 'Markup', true) : 0,
         markupPct: kind === 'item' && markupMode === 'pct' ? pct(l?.markupPct, 'Markup %', 100) : null,
-        subNotes: str(l?.subNotes, 20000), privateNotes: str(l?.privateNotes, 20000), custom: custom(l?.custom),
+        subNotes: str(l?.subNotes, 20000), privateNotes: str(l?.privateNotes, 20000), custom: custom(l?.custom), detailCalc,
       });
     });
     const gr = gIn.map((g, i) => this.grLines.create({

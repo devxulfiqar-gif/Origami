@@ -26,8 +26,8 @@ describe('weekly report into the project files', () => {
   it('saves the week as a PDF under Reports / Weekly', async () => {
     const { svc, uploads } = setup();
     const r = await svc.saveToFiles(7, '2026-11-12', { name: 'Ed' });
-    expect(r).toMatchObject({ saved: true, fileId: 'F1', weekStart: '2026-11-09' });
-    expect(uploads).toEqual([{ pid: 7, folder: WEEKLY_FOLDER, name: 'Weekly report 2026-11-09 - Countryside.pdf' }]);
+    expect(r).toMatchObject({ saved: true, fileId: 'F1', weekStart: '2026-11-08' }); // Sunday – Saturday unless the project keeps another week
+    expect(uploads).toEqual([{ pid: 7, folder: WEEKLY_FOLDER, name: 'Weekly report 2026-11-08 - Countryside.pdf' }]);
   });
 
   it('Monday: last week’s report for each project that filed one (not drafts)', async () => {

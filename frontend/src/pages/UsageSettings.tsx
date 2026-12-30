@@ -36,7 +36,13 @@ export function UsageSettings() {
     const e = edit[s]; if (!rows || !e) return;
     const credits: Record<string, Credit> = {};
     for (const r of rows) if (r.credit && r.service !== s) credits[r.service] = r.credit;
-    if (Number(e.units) > 0) credits[s] = { units: Number(e.units), amount: Number(e.amount) || undefined, since: e.since || today() };
+    let units = Number(e.units), amount = Number(e.amount) || undefined;
+    // Dec 18: a text segment costs about a cent -- dollars bigger than segments means the boxes were swapped.
+    if ((s === 'quo' || s === 'twilio') && amount && units > 0 && amount / units > 0.5 && units < amount
+      && confirm(`$${amount} for ${units} segments is $${(amount / units).toFixed(2)} a text — it looks like the two boxes are swapped. Swap them ($${units} buys ${amount} segments)?`)) {
+      [amount, units] = [units, amount];
+    }
+    if (units > 0) credits[s] = { units, amount, since: e.since || today() };
     api.usage.setCredits(credits).then((r) => { setRows(r.services as Row[]); setEdit((x) => ({ ...x, [s]: undefined })); toast('Credit saved'); }).catch((err: Error) => toast('⚠ ' + err.message));
   };
   const saveKey = () => {
@@ -71,9 +77,14 @@ export function UsageSettings() {
                   <div style={{ width: `${pct}%`, height: '100%', background: tone }} />
                 </div>
                 <div style={{ fontSize: 12.5, color: tone, fontWeight: 600 }}>
-                  {num(r.used)} of {num(r.credit.units)} {r.unit} used since {r.credit.since}{r.credit.amount ? ` ($${r.credit.amount})` : ''} · {num(r.left ?? 0)} left
-                  {r.daysLeft != null ? ` · about ${r.daysLeft} day${r.daysLeft === 1 ? '' : 's'} at this rate` : ''}
-                  {r.level === 'low' ? ' — running low' : r.level === 'out' ? ' — used up' : ''}
+                  {/* Dec 18 (Edward): read "8,000 units out of 100 left" -- say what's left first, plainly. */}
+                  {r.used > r.credit.units
+                    ? <>Used {num(r.used)} {r.unit} since {r.credit.since} — more than the {num(r.credit.units)} entered{r.credit.amount ? ` for $${r.credit.amount}` : ''}. If texts are still going out, more credit was loaded: update it below.</>
+                    : <>
+                      {num(r.left ?? 0)} of {num(r.credit.units)} {r.unit} left{r.credit.amount ? ` (from $${r.credit.amount} loaded ${r.credit.since})` : ` (loaded ${r.credit.since})`} · {num(r.used)} used
+                      {r.daysLeft != null ? ` · about ${r.daysLeft} day${r.daysLeft === 1 ? '' : 's'} at this rate` : ''}
+                      {r.level === 'low' ? ' — running low' : r.level === 'out' ? ' — used up' : ''}
+                    </>}
                 </div>
               </div>
             ) : <div style={{ fontSize: 12.5, color: 'var(--muted)' }}>No credit entered — usage is counted, but there’s nothing to warn against.</div>}

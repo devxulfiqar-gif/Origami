@@ -305,3 +305,11 @@ button {
     max-width: 100%;
   }
 }
+
+/* Nov 28 deck (slides 10-11): on a computer, side panels fill the screen up to the
+   left menu instead of a narrow strip -- the menu stays visible and usable.
+   Phones and tablets keep the panel as it was. --nav-right is set by AppShell. */
+@media (min-width: 1025px) {
+  .side-overlay { left: var(--nav-right, 0px) !important; }
+  .side-overlay > .side-panel { width: 100% !important; max-width: none !important; }
+}

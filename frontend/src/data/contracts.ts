@@ -8,6 +8,8 @@ export interface ContractParty {
 }
 export interface ContractAttachment { fileId: string; name: string; kind: 'estimate' | 'drawings' | 'specs' | 'other' }
 export interface Contract {
+  /** The CRM lead behind the project, for “where it comes from” links. */
+  leadId?: string | null;
   id: string; number: string; projectId: number | null; projectName?: string | null; type: ContractType; title: string; html?: string; amount: string | null;
   status: ContractStatus; parties: ContractParty[]; attachments: ContractAttachment[] | null; changeOrderId?: string | null; commitmentId?: string | null;
   sentAt?: string | null; signedAt?: string | null; signedFileId?: string | null; voidedAt?: string | null; voidReason?: string | null;

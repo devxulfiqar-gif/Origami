@@ -422,3 +422,40 @@ Plan: My Mail drafts, templates, open tracking and email on contacts; sub line-i
 | R122 | Dec 10 fixes from tester — New Task inline subject error + real button; search loads per source with 20s timeout; subtask counts use isFinished; dashboard dashes until loaded | — | ✅ built |
 | R123 | Dec 10 fix — Progress Photos thumb falls back to the photo; LazyThumb shows No preview when every source fails | — | ✅ built |
 | R124 | Dec 10 (user decisions) — planned placeholder pages admin-only in the menu (nav planned flag); CRM Active Deals = isOpenDeal, shared with the dashboard; SMS credit stays warn-only | — | ✅ built |
+| R125 | Dec 10 contracts — new merge fields: contract.amount_words (moneyInWords), contract.start, contract.completion, owner.phone, project.county, project.type, company.phone, company.email | — | ✅ built |
+| R126 | Dec 10 contracts — General Renovation contract (Template-MASTER_CONTRACT_5.23.docx) converted to a GC template, seeded once (settings flag), spec checks fields/no source codes | — | ✅ built |
+| R127 | Dec 10 contracts — fill-in form for unfilled merge fields (ContractFieldFill): labelled inputs, date picker, source links (project / CRM lead / Branding), Fill fields again; get() returns leadId; Settings ?tab=branding | — | ✅ built |
+| R128 | Contract PDFs restyled with letterhead; style picker with preview in Settings → Branding (Modern default) | Done |
+| R129 | Preview PDF on a draft saves first (no lost draw schedule / attachments) | Done |
+| R130 | Nov 28 deck, slide 39 — project form: Close without saving; only I-1/I-2 rename a project (UI + PUT /projects/:id check) | Done |
+| R131 | Nov 28 deck, slide 25 — weekly report: Sun–Sat week (default); week kept per project (ProjectEntity.weekSpan), used by the Monday auto-save | Done |
+| R132 | Nov 28 deck, slide 33 — RFI: send note moved under Routing, always visible (own state, not shared with void/close notes) | Done |
+| R133 | Nov 28 deck, slide 19 — CRM lead: audit trail capped to 30vh (scrolls), email stays on Comms; '← Back to…' removed from More | Done |
+| R134 | Nov 28 deck, slides 4–5 — CRM meeting popup fallback: client-facing invite text, Meet tip shown to staff as a toast | Done |
+| R135 | Nov 28 deck, slide 6 — client upload page: send a link + note (POST /client-upload/link; kind 'link' with note, filed with client uploads) | Done |
+| R136 | Nov 28 deck, slide 3 — welcome email: two groups (have / others if you happen to have any) + none-yet line; 4 new editable template fields | Done |
+| R137 | Nov 28 deck — CRM lead: Project Programming tab shown at every stage | Done |
+| R138 | Nov 28 deck, slides 10–11 — side panels fill to the left menu on ≥1025px (.side-overlay/.side-panel + --nav-right; resizable panels default full) | Done |
+| R139 | Nov 28 deck, slide 6 — lead files: name-before-upload list, progress bar (XHR), rename (PUT /lead-files/:id/attachments/:attId), per-document groups from homework | Done |
+| R140 | Nov 28 deck, slide 4 — client reschedule: signed link in invites, /reschedule public page, LeadEntity.rescheduleRequest, lead banner, notice 'lead_reschedule' | Done |
+| R141 | Nov 28 deck, slide 25 — daily log equipment: picker (GET /daily-logs/equipment-names: assets equipment/vehicle/tools + project history), split combined rows, Assets category 'equipment' | Done |
+| R142 | Nov 28 deck, slides 32–33 — RFI Publish to ODIN: by 'publish' emails a link (no PDF) to the recipient + cc with logins, plus bell; replaces 'Notification in Odin' | Done |
+| R143 | Lead sections: form-style read-only details with Edit per section; past stages read-only until Edit; change dot on Selected Stage Data; stage-picker note (Nov 28 slides 17, 18, 20) | Done |
+| R144 | Client Card merged into Client Profile: one form (lead form step 6), one read-only section on the Client tab (Nov 28 slides 15-16) | Done |
+| R145 | Markups: item numbers on the sheet, 25-char name, dated trail (note/photo/file/sketch), More actions + Add menus, list columns (Nov 28 slides 26-30) | Done |
+| R146 | RFI Merge duplicates under More (like tasks): merged content kept, others voided as merged (Nov 28 slide 31) | Done |
+| R147 | Estimating: Detail calculator per line (labor + material → Sub cost), GL $/sq ft, square-foot comparative side with Make an estimate (Nov 28 slides 35-38) | Done |
+| R148 | Cash flow model: invoicing terms (mobilization, line start, weekly/bi-weekly/monthly/four equal/start & complete, retainage) × lines × schedule; monthly chart, bills list, Use as the payment schedule (Nov 28 slides 40, 43) | Done |
+| R149 | Scheduler (Nov 28 deck, slides 42, 44-46): typed links with lag + arrows, milestones, summary tasks, projected vs actual with daily-log conflict choice, access tags in the phase task panel, deactivate/re-link/restore | Done |
+| R150 | Nov 19 loose end — People → Sub card (SubContractorSummary) lists licence classifications (tradeIds → code + name + CSI via csiOf) | Done |
+| R151 | R89 loose end — markups.zeroOrigin/visibleBox: a marked page whose visible box (CropBox ∩ MediaBox) isn't at (0,0) is shifted (translateContent) and re-boxed before flattening; rfi-drawings appendDrawings/appendReport call it too. Spec zero-origin.spec.ts | Done |
+| R152 | R89 loose end — RFI Report on screen shows the drawings: GET /rfis/:id/drawings.pdf (appendReport itemsOnly: item pages only, no TOC/photos, no default page), RfiDrawings renders them with pdf.js to images when the RFI scrolls into view | Done |
+| R153 | markups colorOf: 3-digit hex expanded (was read as near-black); missing colour → black instead of NaN | Done |
+| R154 | ScheduleGantt: drop stage header when none of its tasks has dates; empty-chart hint | Done |
+| R155 | Task board person filter: show parents of matching subtasks; include phase tasks when narrowed to a person (Dec 18, Jennifer) | Done |
+| R156 | Lead Full Details crash: section note row read sectionNotes['sectionNotes'] (comma typo) → undefined value; LeadFullDetails coerces non-text values | Done |
+| R157 | Drawing sets base uploaders by role (role:<key>), not person; earlier person picks listed for removal (Dec 18, Edward) | Done |
+| R158 | Digest SMS: per-kind summary with first items, ≤600 chars (digest-text.ts) instead of a bare count (Dec 18, Astrid) | Done |
+| R159 | Usage & credits (Quo/Twilio): 'left of loaded' wording, over-use message, swap check on save (Dec 18 '8,000 out of 100') | Done |
+| R160 | Duplicate subtasks: SubtaskForm in-flight guard (no repeat Enter/click), server RecentOnce dedupe by parent+title+assignee for 10s (Dec 18, Astrid) | Done |
+| R161 | Dec 29 | Sub invoices: one number, all lines; Send for approval / Return for changes (with suggested amounts) / Approve / Record payment with proof / Confirm received; PDF; move SC-001-style records with preview and undo | improved |

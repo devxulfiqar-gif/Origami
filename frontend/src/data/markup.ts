@@ -32,7 +32,32 @@ export interface MarkupData {
   boxW?: number;
   /** symbol: which library symbol, drawn in its box; `label` keeps its name for the hover and the list. */
   symbolId?: string;
+  /** Nov 28 deck (slide 27): a short name, at most 25 characters ("Toilet change"). */
+  name?: string;
+  /** Nov 28 deck (slide 30): its item number on the file, drawn beside it on the sheet. */
+  no?: number;
+  /** Nov 28 deck (slide 27): dated notes, photos, files and sketches, in the order they were added. */
+  trail?: MarkupTrailEntry[];
 }
+export interface MarkupTrailEntry { id: string; at: string; by?: string; kind: 'note' | 'photo' | 'file' | 'sketch'; text?: string; fileId?: string; name?: string }
+export const MARKUP_NAME_MAX = 25;
+
+/** Its short name: the one given, else the first 25 characters of its text or note (Nov 28 deck). */
+export const markupName = (m: { data: MarkupData }) =>
+  (m.data.name || (m.data.text || m.data.note || '').replace(/\s+/g, ' ').trim()).slice(0, MARKUP_NAME_MAX);
+
+/**
+ * Item numbers (Nov 28 deck, slide 30): a markup's own number when it has one; older markups,
+ * drawn before numbers, follow in the order they were drawn.
+ */
+export function itemNumbers(marks: { id: string; createdAt: string; data: MarkupData }[]): Map<string, number> {
+  const out = new Map<string, number>();
+  let top = 0;
+  for (const m of marks) if (m.data.no) { out.set(m.id, m.data.no); top = Math.max(top, m.data.no); }
+  for (const m of [...marks].filter((x) => !x.data.no).sort((a, b) => a.createdAt.localeCompare(b.createdAt))) out.set(m.id, ++top);
+  return out;
+}
+export const itemNoLabel = (n?: number) => (n ? String(n).padStart(3, '0') : '—');
 /** A symbol from the shared library: its name and a small PNG/JPEG data URL. */
 export interface MarkupSymbol { id: string; name: string; image: string }
 

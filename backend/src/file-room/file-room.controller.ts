@@ -163,6 +163,15 @@ export class FileRoomController {
     return this.markups.addPhotos(mid, files, claims);
   }
 
+  /** Nov 28 deck: a markup's trail -- a dated note, or photos / files / a sketch. */
+  @Post('markups/:mid/trail')
+  @UseInterceptors(FilesInterceptor('files', MAX_FILES_PER_UPLOAD, { limits: { fileSize: MAX_FILE_BYTES } }))
+  async addMarkupTrail(@Param('mid') mid: string, @Body() body: any, @UploadedFiles() files: any[], @Claims() claims: SessionClaims | null) {
+    const m = await this.markups.markup(mid);
+    await this.seeFile(m.fileId, claims);
+    return this.markups.addTrail(mid, body || {}, files, claims);
+  }
+
   @Delete('markups/:mid/photos/:fileId')
   async removePinPhoto(@Param('mid') mid: string, @Param('fileId') fileId: string, @Claims() claims: SessionClaims | null) {
     const m = await this.markups.markup(mid);

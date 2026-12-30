@@ -551,6 +551,14 @@ export function Projects() {
     setShowForm(false);
     setEditingId(null);
   };
+  // Nov 28 deck: leave without saving the edits still pending.
+  const discardProjectForm = () => {
+    projAuto.discard();
+    setShowForm(false);
+    setEditingId(null);
+  };
+  // Only I-1 and I-2 rename an existing project (a new one is named by whoever makes it).
+  const canRename = editingId == null || ['admin', 'principal'].includes(String(currentUser?.roleKey || ''));
   const deleteProject = (p: Project) => {
     if (!confirm(`Delete project "${p.name}"?`)) return;
     setProjects((prev) => prev.filter((x) => x.id !== p.id));
@@ -767,8 +775,8 @@ export function Projects() {
 
       {/* Project detail drawer */}
       {sel && (
-        <div onClick={() => setSelectedId(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(var(--rgb-shade), 0.5)', zIndex: 100, display: 'flex', justifyContent: 'flex-end', animation: 'fadeIn 0.15s ease' }}>
-          <div onClick={(e) => e.stopPropagation()} style={{ background: 'var(--surface)', width: tab === 'financial' ? 'min(1400px, 98vw)' : tab === 'tasks' || tab === 'rfis' || tab === 'subs' || tab === 'files' || tab === 'phases' || tab === 'program' || tab === 'crm' || tab === 'precon' || tab === 'build' ? 'min(1100px, 96vw)' : 'min(760px, 95vw)', height: '100%', overflowY: 'auto', boxShadow: '-24px 0 60px rgba(var(--rgb-shade), 0.15)', animation: 'scaleIn 0.2s ease', transition: 'width 0.3s ease', display: 'flex', flexDirection: 'column' }}>
+        <div className="side-overlay" onClick={() => setSelectedId(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(var(--rgb-shade), 0.5)', zIndex: 100, display: 'flex', justifyContent: 'flex-end', animation: 'fadeIn 0.15s ease' }}>
+          <div className="side-panel" onClick={(e) => e.stopPropagation()} style={{ background: 'var(--surface)', width: tab === 'financial' ? 'min(1400px, 98vw)' : tab === 'tasks' || tab === 'rfis' || tab === 'subs' || tab === 'files' || tab === 'phases' || tab === 'program' || tab === 'crm' || tab === 'precon' || tab === 'build' ? 'min(1100px, 96vw)' : 'min(760px, 95vw)', height: '100%', overflowY: 'auto', boxShadow: '-24px 0 60px rgba(var(--rgb-shade), 0.15)', animation: 'scaleIn 0.2s ease', transition: 'width 0.3s ease', display: 'flex', flexDirection: 'column' }}>
             {/* Header — compact bar (stage color) with title, location & amount inline */}
             <div style={{ background: `linear-gradient(135deg, ${sel.imgColor}, ${tint(sel.imgColor, 'cc')})`, padding: '14px 20px', position: 'relative', flexShrink: 0 }}>
               <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
@@ -1612,14 +1620,17 @@ export function Projects() {
                   ) : kind === 'textarea' ? (
                     <textarea value={(np as any)[key as string] || ''} onChange={(e) => setNp({ ...np, [key as string]: e.target.value })} rows={3} style={{ ...inputStyle, resize: 'vertical' }} />
                   ) : (
-                    <input type={kind === 'number' ? 'number' : 'text'} value={(np as any)[key as string] ?? ''} onChange={(e) => setNp({ ...np, [key as string]: kind === 'number' ? Number(e.target.value) : e.target.value })} style={inputStyle} />
+                    <>
+                      <input type={kind === 'number' ? 'number' : 'text'} value={(np as any)[key as string] ?? ''} onChange={(e) => setNp({ ...np, [key as string]: kind === 'number' ? Number(e.target.value) : e.target.value })}
+                        disabled={key === 'name' && !canRename} aria-label={label as string} style={{ ...inputStyle, ...(key === 'name' && !canRename ? { opacity: 0.7, cursor: 'not-allowed' } : {}) }} />
+                      {key === 'name' && !canRename && <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>Only I-1 and I-2 can rename a project.</div>}
+                    </>
                   )}
                 </div>
               ))}
             </div>
             <div style={{ padding: '16px 24px', borderTop: '1px solid rgba(var(--rgb-shade), 0.07)', display: 'flex', gap: 9, alignItems: 'center' }}>
-              <div style={{ flex: 1, minWidth: 0 }}><SaveBar auto={projAuto} blocked={projNameOk ? undefined : 'Add a project name (2+ letters) to save'} onDone={closeProjectForm} /></div>
-              {projAuto.dirty && !projNameOk && editingId == null && <button type="button" onClick={closeProjectForm} style={{ padding: '11px 18px', background: 'var(--surface)', fontFamily: 'inherit', borderRadius: 999, border: '1px solid rgba(var(--rgb-shade), 0.12)', fontSize: 13, fontWeight: 700, cursor: 'pointer', color: 'var(--body)' }}>Discard</button>}
+              <div style={{ flex: 1, minWidth: 0 }}><SaveBar auto={projAuto} blocked={projNameOk ? undefined : 'Add a project name (2+ letters) to save'} onDone={closeProjectForm} onDiscard={discardProjectForm} /></div>
             </div>
           </div>
         </div>

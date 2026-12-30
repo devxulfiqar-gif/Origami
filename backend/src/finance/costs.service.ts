@@ -1,3 +1,5 @@
+import { isLiveCost } from './sub-invoice-flow';
+import { SubInvoiceBookService } from './sub-invoice-book.service';
 import { SubInvoicesService } from './sub-invoices.service';
 import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -60,7 +62,14 @@ export class CostsService {
     private readonly attachments?: AttachmentsService,
     private readonly portal?: PortalService,
     @Optional() private readonly subInvoices?: SubInvoicesService,
+    @Optional() private readonly book?: SubInvoiceBookService,
   ) {}
+
+  /** Dec 29: a line of a one-number sub invoice moves only with its invoice. */
+  private async refuseInvoiceLine(e: CostEntryEntity) {
+    const inv = await this.book?.invoiceOf(e);
+    if (inv) throw new BadRequestException(`This is a line of invoice ${inv.reference} — approve, return or pay the whole invoice under Financials → Sub invoices.`);
+  }
 
   private async canSee(actor: Actor) {
     const r = await this.fin.rights(actor);
@@ -115,7 +124,7 @@ export class CostsService {
     const coItems = cos.length ? await this.coItems.find({ where: { changeOrderId: In(cos.map((c) => c.id)) } }) : [];
     const burden = Number(s.value.laborBurdenPct) || 0;
     const myLabor = (labor || await this.laborAll()).filter((l) => l.projectId === projectId);
-    const live = entries.filter((e) => e.status !== 'void');
+    const live = entries.filter((e) => isLiveCost(e.status));
     const jc = computeJobCost({
       budgetLines: budget.map((b) => ({ csiCodeId: b.csiCodeId, amountC: toCents(b.amount) })),
       coCosts: coItems.filter((i) => i.cost != null).map((i) => ({ csiCodeId: i.csiCodeId, amountC: toCents(i.cost ?? 0) })),
@@ -140,7 +149,8 @@ export class CostsService {
       contractC: sov.summary.revisedContractC, evC: sov.summary.evC, contractWorkInvoicedC: sov.summary.contractWorkInvoicedC,
       actualC: ctx.jc.totals.actualC, eacC: ctx.jc.totals.eacC, reimbursablesBilledC: sov.summary.reimbursablesBilledC, reimbursableCostC: reimbCostC,
     });
-    const billedOn = (id: string) => sumCents(ctx.entries.filter((e) => e.commitmentId === id && e.status !== 'void').map((e) => toCents(e.amount)));
+    const invoiceOf = await this.book?.headersFor(ctx.entries.map((e) => e.batchId).filter(Boolean) as string[]) || new Map<string, { id: string; number: string | null; status: string }>();
+    const billedOn = (id: string) => sumCents(ctx.entries.filter((e) => e.commitmentId === id && isLiveCost(e.status)).map((e) => toCents(e.amount)));
     const rows = ctx.jc.rows.map((r) => ({ ...r, code: r.csiCodeId ? codeOf.get(r.csiCodeId)?.code || '?' : '', division: r.csiCodeId ? codeOf.get(r.csiCodeId)?.division || 'Unknown code' : 'No cost code' }))
       .sort((a, b) => (a.csiCodeId ? 0 : 1) - (b.csiCodeId ? 0 : 1) || a.code.localeCompare(b.code, undefined, { numeric: true }));
     return {
@@ -154,7 +164,8 @@ export class CostsService {
         const billedC = billedOn(c.id);
         return { ...c, attachments: normalizeAttachments(c.attachments), sharedAttachments: normalizeAttachments(c.sharedAttachments), lines: ls, ...toDollars({ totalC, billedC, remainingC: c.status === 'approved' ? Math.max(totalC - billedC, 0) : 0 }) };
       }).sort((a, b) => a.number.localeCompare(b.number)),
-      entries: ctx.entries.map((e) => ({ ...e, attachments: normalizeAttachments(e.attachments) })).sort((a, b) => b.date.localeCompare(a.date)),
+      // Draft invoice lines are the sub's unsent work: they show under Sub invoices, not here.
+      entries: ctx.entries.filter((e) => e.status !== 'draft').map((e) => ({ ...e, attachments: normalizeAttachments(e.attachments), invoice: e.batchId ? invoiceOf.get(e.batchId) || null : null })).sort((a, b) => b.date.localeCompare(a.date)),
       forecasts: ctx.forecasts,
       labor: summarizeLabor(ctx.labor, ctx.burden),
       contractors: contractors.filter((c) => c.status !== 'ended').map((c) => ({ id: c.id, name: c.companyName })),
@@ -170,7 +181,7 @@ export class CostsService {
   /** The paying side in brief: committed to subcontractors/vendors, paid out, still to pay, and total cost so far. */
   async payingSide(projectId: number, labor?: LaborLine[]) {
     const ctx = await this.context(projectId, labor);
-    const live = ctx.entries.filter((e) => e.status !== 'void');
+    const live = ctx.entries.filter((e) => isLiveCost(e.status));
     const unpaidC = sumCents(live.filter((e) => e.status !== 'paid').map((e) => toCents(e.amount)));
     return {
       committedC: ctx.jc.totals.committedC, paidOutC: sumCents(live.filter((e) => e.status === 'paid').map((e) => toCents(e.amount))),
@@ -278,7 +289,7 @@ export class CostsService {
     const next = dto.lines ? this.linesFrom(c, dto.lines) : old;
     if (c.status === 'approved') {
       // A revision can't take the commitment below what has already been billed against it.
-      const billed = sumCents((await this.entries.find({ where: { commitmentId: c.id } })).filter((e) => e.status !== 'void').map((e) => toCents(e.amount)));
+      const billed = sumCents((await this.entries.find({ where: { commitmentId: c.id } })).filter((e) => isLiveCost(e.status)).map((e) => toCents(e.amount)));
       const total = sumCents(next.map((l) => toCents(l.amount)));
       if (total < billed) throw new BadRequestException(`${fmtUsd(billed)} has already been billed against it -- it can't be revised below that.`);
     }
@@ -316,7 +327,7 @@ export class CostsService {
     } else if (action === 'void') {
       await this.fin.need(actor, 'approveCosts');
       if (!dto.reason?.trim()) throw new BadRequestException('Say why it’s being voided.');
-      const billed = (await this.entries.find({ where: { commitmentId: id } })).filter((e) => e.status !== 'void');
+      const billed = (await this.entries.find({ where: { commitmentId: id } })).filter((e) => isLiveCost(e.status));
       if (billed.length) throw new BadRequestException(`${billed.length} cost(s) are recorded against it -- close it instead, or void those first.`);
       Object.assign(c, { status: 'void', closedAt: at, closedBy: actor.name, closedReason: dto.reason.trim() });
     } else if (action === 'reopen') {
@@ -356,6 +367,7 @@ export class CostsService {
       assertVersion(e, dto.version);
       if (e.status === 'void') throw new BadRequestException('This cost is void.');
       if (e.status !== 'recorded' && !rights.approveCosts) throw new BadRequestException(`It's ${e.status} -- only someone who approves costs can change it.`);
+      await this.refuseInvoiceLine(e);
     }
     const before = e ? { ...e } : null;
     e = e || this.entries.create({ id: newId('CE'), projectId, status: 'recorded', attachments: [], createdAt: now(), createdBy: actor.name });
@@ -377,7 +389,7 @@ export class CostsService {
       // Billing past a commitment is allowed (extras happen) but never silently: the note says by how much.
       const lines = await this.commitmentLines.find({ where: { commitmentId: c.id } });
       const committedC = sumCents(lines.map((l) => toCents(l.amount)));
-      const billedC = sumCents((await this.entries.find({ where: { commitmentId: c.id } })).filter((x) => x.status !== 'void' && x.id !== e!.id).map((x) => toCents(x.amount)));
+      const billedC = sumCents((await this.entries.find({ where: { commitmentId: c.id } })).filter((x) => isLiveCost(x.status) && x.id !== e!.id).map((x) => toCents(x.amount)));
       if (billedC + toCents(e.amount) > committedC && !String(dto.overrideReason || '').trim()) {
         throw new BadRequestException(`This takes ${c.number} to ${fmtUsd(billedC + toCents(e.amount))} billed on a ${fmtUsd(committedC)} commitment. Revise the commitment, or give a reason to record it anyway.`);
       }
@@ -392,6 +404,7 @@ export class CostsService {
   async entryStep(id: string, action: string, dto: { version?: number; reason?: string; paidDate?: string; paymentRef?: string }, actor: Actor) {
     const e = await this.entry(id);
     assertVersion(e, dto.version);
+    await this.refuseInvoiceLine(e);
     const before = e.status;
     const at = now();
     if (action === 'approve') {

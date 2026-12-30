@@ -68,6 +68,8 @@ export class ProjectEntity {
   @Column({ nullable: true }) website!: string; // rolls over from the originating lead at conversion
   /** True when the project doesn't use the Project Program workbook (outsourced, software, small jobs); its answers are kept. */
   @Column({ nullable: true, default: false }) programOff!: boolean;
+  /** Nov 28 deck: the week this project's daily logs roll up by (sun-sat default, mon-sun, mon-fri, sat-fri). */
+  @Column({ type: 'nvarchar', length: 10, nullable: true }) weekSpan!: string | null;
   // On hold: parked without leaving its stage, with a follow-up task (holdTaskId)
   // for whoever picks it back up on holdUntil. Empty holdSince = active.
   @Column({ nullable: true }) holdSince!: string;
@@ -718,6 +720,8 @@ export class LeadEntity {
   // The real Calendar event id once one is created -- lets a re-save update
   // the same event instead of leaving duplicates on the calendar.
   @Column({ nullable: true }) meetingEventId!: string;
+  /** Nov 28 deck: the client asked for another time from their invite link (cleared when staff act on it). */
+  @Column({ type: 'simple-json', nullable: true }) rescheduleRequest!: { kind: 'meeting' | 'site'; times: string[]; note: string; at: string } | null;
   /** The site visit's Google Calendar event, so a reschedule updates it instead of sending a second invite. */
   @Column({ nullable: true }) siteVisitEventId!: string;
   @Column({ type: 'int', nullable: true }) fitScore!: number;
@@ -957,6 +961,19 @@ export class ProjectTaskEntity {
   @Column({ nullable: true }) endDate!: string;        // ISO; '' when open-ended
   @Column({ type: 'int', nullable: true }) durationDays!: number;
   @Column({ type: 'simple-json', nullable: true }) dependsOn!: string[]; // task ids
+  /** Nov 28 deck: typed links { id, type: FS | SS | FF, lag days }; dependsOn mirrors the ids. */
+  @Column({ type: 'simple-json', nullable: true }) deps!: { id: string; type: 'FS' | 'SS' | 'FF'; lag: number }[] | null;
+  /** scheduled | unscheduled | progress (milestone) | inspection (milestone); null = an ordinary task. */
+  @Column({ type: 'nvarchar', length: 20, nullable: true }) taskType!: string | null;
+  /** Actual dates from the internal team (the daily log's come from the logs themselves). */
+  @Column({ type: 'nvarchar', length: 10, nullable: true }) actualStart!: string | null;
+  @Column({ type: 'nvarchar', length: 10, nullable: true }) actualEnd!: string | null;
+  /** Which date was kept when the daily log and the team disagreed: { start?: 'internal|log' pair }. */
+  @Column({ type: 'simple-json', nullable: true }) actualPick!: { start?: string; end?: string } | null;
+  /** Off the Gantt but still in the list. */
+  @Column({ nullable: true, default: false }) deactivated!: boolean;
+  /** This task's links before a predecessor was deactivated, to put back when it returns. */
+  @Column({ type: 'simple-json', nullable: true }) depsSaved!: { by: string; deps: { id: string; type: 'FS' | 'SS' | 'FF'; lag: number }[] } | null;
   /** Nov 27: repeats like a calendar invite -- one task, its due date moving on each time it's done. */
   @Column({ type: 'simple-json', nullable: true }) repeat!: import('./task-repeat').RepeatRule | null;
   // --- Task buckets (To Do / Assigned / In progress / On hold / Complete / Confirmed) ---
@@ -2036,7 +2053,7 @@ export class AssetEntity {
   /** Human-facing tag stuck on the item, e.g. AST-0007. */
   @Column() assetTag!: string;
   @Column() name!: string;
-  @Column() category!: string; // laptop | mobile | sim | tools | uniform | vehicle | access_card | tablet | other
+  @Column() category!: string; // laptop | mobile | sim | tools | equipment | uniform | vehicle | access_card | tablet | other
   @Column({ nullable: true }) serialNumber!: string;
   @Column({ default: 'available' }) status!: string; // available | issued | in_repair | lost | retired
   @Column({ default: 'good' }) condition!: string;   // new | good | fair | poor | damaged
@@ -2716,6 +2733,9 @@ export class CommitmentEntity extends FinanceStamped {
   /** When the retention held was paid out, and the payment reference. */
   @Column({ type: 'nvarchar', length: 20, nullable: true }) retentionPaidDate!: string | null;
   @Column({ type: 'nvarchar', length: 200, nullable: true }) retentionPaymentRef!: string | null;
+  /** Dec 29: who approves and pays the sub's invoices (the client's link goes here). Set by staff, never by the sub. */
+  @Column({ type: 'nvarchar', length: 200, nullable: true }) approverName!: string | null;
+  @Column({ type: 'nvarchar', length: 200, nullable: true }) approverEmail!: string | null;
   @Column() number!: string;
   /** subcontract | purchase_order | service */
   @Column({ default: 'subcontract' }) type!: string;
@@ -2871,6 +2891,8 @@ export class CostEntryEntity extends FinanceStamped {
   @Column({ nullable: true }) source!: string;
   /** Lines submitted together as one invoice share a batch. */
   @Column({ nullable: true }) batchId!: string;
+  /** Dec 29: the subcontract line (milestone / sub-milestone) an invoice line bills against. */
+  @Column({ type: 'nvarchar', length: 64, nullable: true }) commitmentLineId!: string | null;
   @Column({ nullable: true }) submittedByUserId!: string;
 }
 
@@ -2968,7 +2990,7 @@ export class RfiEntity {
 }
 
 /** A file on a lead, tagged with the pipeline stage it was added in (Site Visit photos, the survey, the client's plans). */
-export type LeadAttachment = TaskAttachment & { stage?: string; stageName?: string };
+export type LeadAttachment = TaskAttachment & { stage?: string; stageName?: string; note?: string };
 
 /**
  * A lead's files -- kept apart from the lead row itself, so saving the lead
@@ -3031,8 +3053,9 @@ export interface EstimateColumn {
   /** The column group it sits under (prime | precon | sub | markup | notes). */
   band?: string;
 }
+export interface EstimateCashFlowTerms { mobilizationPct?: number; lineStartPct?: number; progress?: 'weekly' | 'biweekly' | 'monthly' | 'four' | 'startEnd'; start?: string; retainagePct?: number }
 export interface EstimatePayment { id: string; label: string; mode: 'pct' | 'amt'; value: number; trigger?: string }
-export interface EstimateAreas { demolish?: number; footprint?: number; built?: number; conditioned?: number; roof?: number; hardscape?: number; landscape?: number }
+export interface EstimateAreas { total?: number; /** Nov 28 deck: General Liability as $ per square foot. */ glPerSqft?: number; /** Nov 28 deck: the square-foot comparative estimate's $ per square foot. */ comparePerSf?: number; demolish?: number; footprint?: number; built?: number; conditioned?: number; roof?: number; hardscape?: number; landscape?: number }
 
 @Entity('estimates')
 @Index('IX_estimates_project', ['projectId'])
@@ -3094,6 +3117,8 @@ export class EstimateEntity extends FinanceStamped {
   @Column({ type: 'simple-json', nullable: true }) areas!: EstimateAreas | null;
   @Column({ type: 'simple-json', nullable: true }) columns!: EstimateColumn[] | null;
   @Column({ type: 'simple-json', nullable: true }) payments!: EstimatePayment[] | null;
+  /** Nov 28 deck (slides 40, 43): how it is invoiced, for the cash flow model and the payment terms. */
+  @Column({ type: 'simple-json', nullable: true }) cashFlow!: EstimateCashFlowTerms | null;
   /**
    * Nov 23 (Edward p30, the roll-up): which building of the project this
    * estimate prices (projects.structures key, e.g. Main house / ADU) and who
@@ -3168,6 +3193,8 @@ export class EstimateLineEntity {
   @Column({ ...TEXT, nullable: true }) subNotes!: string | null;
   @Column({ ...TEXT, nullable: true }) privateNotes!: string | null;
   @Column({ type: 'simple-json', nullable: true }) custom!: Record<string, unknown> | null;
+  /** Nov 28 deck: the line's Detail calculator (labor and material rows); when used, its total is the Sub cost. */
+  @Column({ type: 'simple-json', nullable: true }) detailCalc!: unknown | null;
 }
 
 @Entity('estimate_gr_lines')
@@ -3274,6 +3301,42 @@ export class SubInvoiceEntity {
   @Column({ type: 'decimal', precision: 7, scale: 4, transformer: { to: (v: unknown) => v, from: (v: unknown) => Number(v) } }) retentionPct!: number;
   @Column({ type: 'nvarchar', length: 40 }) createdAt!: string;
   @Column({ type: 'nvarchar', length: 40, nullable: true }) updatedAt!: string | null;
+  // Dec 29: one invoice per sub bill. status empty = an older portal batch (its state read off its lines).
+  /** draft | sent | changes_requested | approved | payment_sent | paid */
+  @Column({ type: 'nvarchar', length: 30, nullable: true }) status!: string | null;
+  @Column({ type: 'nvarchar', length: 20, nullable: true }) issueDate!: string | null;
+  @Column({ type: 'nvarchar', length: 20, nullable: true }) dueDate!: string | null;
+  @Column({ type: 'nvarchar', length: 'MAX', nullable: true }) notes!: string | null;
+  /** The general comment of the latest "Return for changes". */
+  @Column({ type: 'nvarchar', length: 'MAX', nullable: true }) returnComment!: string | null;
+  @Column({ type: 'nvarchar', length: 20, nullable: true }) paymentDate!: string | null;
+  @Column({ type: 'nvarchar', length: 40, nullable: true }) paymentMethod!: string | null;
+  @Column({ type: 'nvarchar', length: 200, nullable: true }) paymentRef!: string | null;
+  /** sub_invoice_files id of the proof of payment. */
+  @Column({ type: 'nvarchar', length: 64, nullable: true }) proofFileId!: string | null;
+  /** Changes on each send, so links sent before stop working. */
+  @Column({ type: 'nvarchar', length: 64, nullable: true }) linkNonce!: string | null;
+  @Column({ type: 'nvarchar', length: 40, nullable: true }) linkSentAt!: string | null;
+  @Column({ type: 'nvarchar', length: 40, nullable: true }) lockedAt!: string | null;
+  @Column({ type: 'simple-json', nullable: true }) history!: { at: string; by: string; party: string; action: string; comment?: string | null; amountC?: number | null }[] | null;
+  /** Comments and suggested amounts per line (cost entry id). */
+  @Column({ type: 'simple-json', nullable: true }) lineNotes!: Record<string, { at: string; by: string; party: string; text: string; suggestedC?: number | null }[]> | null;
+  /** Set when made by moving older loose cost records: what they were, so it can be undone. */
+  @Column({ type: 'simple-json', nullable: true }) migratedFrom!: { at: string; by: string; lines: { id: string; status: string; batchId: string | null; source: string | null; commitmentLineId?: string | null }[] } | null;
+}
+
+/** Proof of payment and other files on a sub invoice (Dec 29), kept in the database so the client's link works without Drive. */
+@Entity('sub_invoice_files')
+export class SubInvoiceFileEntity {
+  @PrimaryColumn({ type: 'nvarchar', length: 64 }) id!: string;
+  @Column({ type: 'nvarchar', length: 64 }) invoiceId!: string;
+  @Column({ type: 'nvarchar', length: 30 }) kind!: string;
+  @Column({ type: 'nvarchar', length: 260 }) name!: string;
+  @Column({ type: 'nvarchar', length: 120 }) mimeType!: string;
+  @Column('int') size!: number;
+  @Column({ type: 'varbinary', length: 'MAX', select: false }) data!: Buffer;
+  @Column({ type: 'nvarchar', length: 200, nullable: true }) uploadedBy!: string | null;
+  @Column({ type: 'nvarchar', length: 40 }) uploadedAt!: string;
 }
 
 /** A lien release the sub uploaded (Batch 6); the bookkeeper marks its kind. invoiceId empty = a final release on the subcontract. */

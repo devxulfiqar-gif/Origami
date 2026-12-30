@@ -39,7 +39,38 @@ export interface MarkupData {
   boxW?: number;
   /** symbol: which library symbol, drawn in the box its two points make; `label` keeps its name. */
   symbolId?: string;
+  /** Nov 28 deck (slide 27): a short name, at most 25 characters ("Toilet change"). */
+  name?: string;
+  /** Nov 28 deck (slide 30): its item number on this file, drawn beside it on the sheet. */
+  no?: number;
+  /** Nov 28 deck (slide 27): dated notes, photos, files and sketches, in the order they were added. */
+  trail?: TrailEntry[];
 }
+
+export type TrailKind = 'note' | 'photo' | 'file' | 'sketch';
+export interface TrailEntry { id: string; at: string; by?: string; kind: TrailKind; text?: string; fileId?: string; name?: string }
+export const MARKUP_NAME_MAX = 25;
+export const MAX_TRAIL = 300;
+
+/** A markup's short name: at most 25 characters, one line. */
+export const cleanMarkupName = (v: unknown) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, MARKUP_NAME_MAX) : '');
+
+/** Its trail as stored -- kept by the server, never taken from an edit. */
+export function cleanTrail(v: unknown): TrailEntry[] {
+  return (Array.isArray(v) ? v : []).filter((e: any) => e && typeof e.id === 'string' && ['note', 'photo', 'file', 'sketch'].includes(e.kind) && typeof e.at === 'string')
+    .slice(-MAX_TRAIL)
+    .map((e: any) => {
+      const out: TrailEntry = { id: String(e.id).slice(0, 60), at: String(e.at).slice(0, 40), kind: e.kind };
+      if (e.by) out.by = String(e.by).slice(0, 120);
+      if (typeof e.text === 'string' && e.text.trim()) out.text = e.text.trim().slice(0, 4000);
+      if (e.fileId) out.fileId = String(e.fileId).slice(0, 80);
+      if (e.name) out.name = String(e.name).slice(0, 200);
+      return out;
+    });
+}
+
+/** The next item number on a file: one past the highest so far. */
+export const nextMarkupNo = (rows: { data?: any }[]) => rows.reduce((n, r) => Math.max(n, Number(r?.data?.no) || 0), 0) + 1;
 
 /** A symbol image as stored: a PNG or JPEG data URL of at most ~300 KB. Throws otherwise. */
 export function cleanSymbolImage(v: unknown): string {
@@ -151,6 +182,11 @@ export function cleanMarkup(raw: any): { kind: MarkupKind; page: number; data: M
     if (typeof d.symbolId !== 'string' || !d.symbolId.trim()) throw new Error('Pick a symbol.');
     data.symbolId = d.symbolId.trim().slice(0, 80);
   }
+  const name = cleanMarkupName(d.name);
+  if (name) data.name = name;
+  if (Number.isInteger(Number(d.no)) && Number(d.no) > 0 && Number(d.no) < 1e6) data.no = Number(d.no);
+  const trail = cleanTrail(d.trail);
+  if (trail.length) data.trail = trail;
   if (kind === 'stamp') data.icon = STAMP_KEYS.includes(String(d.icon)) ? String(d.icon) : 'check';
   if (kind === 'link') {
     const target = cleanTarget(d.target);
@@ -277,7 +313,9 @@ export function arrowHead(a: Pt, b: Pt, size: number): [Pt, Pt] {
 }
 
 const colorOf = (hex: string) => {
-  const n = parseInt(hex.slice(1), 16);
+  // #e00 is short for #ee0000.
+  const h = String(hex || '').replace('#', '');
+  const n = parseInt(/^[0-9a-f]{3}$/i.test(h) ? h.split('').map((c) => c + c).join('') : h, 16) || 0;
   return rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255);
 };
 /** Standard PDF fonts only know Latin-1: anything else becomes "?". */
@@ -411,15 +449,47 @@ export async function flattenPdf(
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const pages = doc.getPages();
   const embedded = new Map<string, Awaited<ReturnType<PDFDocument['embedPng']>> | null>();
+  const evened = new Set<number>();
   for (const m of markups) {
     const page = pages[m.page - 1];
     if (!page) continue;
+    if (!evened.has(m.page)) { evened.add(m.page); zeroOrigin(page); }
     if (m.kind === 'symbol') { await drawSymbol(doc, page, font, m.data, opts.symbols, embedded); continue; }
     // Links and tags show the sheet number only (the name may carry its title).
     drawMarkup(page, font, m.kind, m.data, (n) => opts.sheetNames?.[String(n)]?.split(' — ')[0]);
     if (m.kind === 'link' && m.data.target) addLinkAnnotation(doc, page, pages, m.data, opts.fileUrl);
   }
   return doc.save();
+}
+
+/**
+ * Dec 10 email (R89 loose end): markups are placed against the page as the viewer
+ * shows it -- the CropBox (within the MediaBox) -- measured from (0, 0). CAD
+ * exports often put that box somewhere else (e.g. starting at 0, -792 or with a
+ * margin). Shift such a page's content so its visible box starts at (0, 0) and is
+ * the whole page; markups, crops and numbers then land where they were drawn.
+ */
+export function zeroOrigin(page: PDFPage): { x: number; y: number } {
+  const v = visibleBox(page.getMediaBox(), page.getCropBox());
+  if (Math.abs(v.x) < 0.01 && Math.abs(v.y) < 0.01) {
+    const mb = page.getMediaBox();
+    if (Math.abs(mb.width - v.width) > 0.01 || Math.abs(mb.height - v.height) > 0.01) page.setMediaBox(0, 0, v.width, v.height);
+    return { x: 0, y: 0 };
+  }
+  page.translateContent(-v.x, -v.y);
+  page.setMediaBox(0, 0, v.width, v.height);
+  page.setCropBox(0, 0, v.width, v.height);
+  return { x: v.x, y: v.y };
+}
+
+type Box = { x: number; y: number; width: number; height: number };
+/** What a viewer shows: the CropBox clipped to the MediaBox (pdf.js does the same). */
+export function visibleBox(media: Box, crop: Box): Box {
+  const x0 = Math.max(Math.min(media.x, media.x + media.width), Math.min(crop.x, crop.x + crop.width));
+  const y0 = Math.max(Math.min(media.y, media.y + media.height), Math.min(crop.y, crop.y + crop.height));
+  const x1 = Math.min(Math.max(media.x, media.x + media.width), Math.max(crop.x, crop.x + crop.width));
+  const y1 = Math.min(Math.max(media.y, media.y + media.height), Math.max(crop.y, crop.y + crop.height));
+  return x1 > x0 && y1 > y0 ? { x: x0, y: y0, width: x1 - x0, height: y1 - y0 } : { ...media };
 }
 
 /** A library symbol, its image laid into the markup's box; a labelled box when the symbol was since deleted. */

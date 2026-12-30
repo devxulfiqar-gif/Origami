@@ -9,7 +9,7 @@ import {
   ACCENT, BG, DANGER, INK, MUTED, Badge, Drawer, Label, bodyRow, btn, card, expiryLabel, expiryTone, fmtDate, headRow, input,
   type Assignment, type Contractor, type Project, type SubcontractorTrade,
 } from './manpowerUi';
-import { TradeChips, TradePicker, useSubcontractorTrades } from './SubcontractorTrades';
+import { csiOf, TradeChips, TradePicker, useSubcontractorTrades } from './SubcontractorTrades';
 import { ContractorBids } from './ContractorBids';
 import { bidSummary, owedAJob, OWED_A_JOB } from '../data/contractorBids';
 import { Skeleton } from './Skeleton';
@@ -456,6 +456,7 @@ function ContractorLoginCard({ contractor, onChanged }: { contractor: Contractor
 /** A sub company's contractor record at a glance, on its People entry. */
 export function SubContractorSummary({ contractorId, onOpen }: { contractorId: string; onOpen: () => void }) {
   const [c, setC] = useState<any | null | undefined>(undefined);
+  const { trades } = useSubcontractorTrades();
   useEffect(() => { api.contractors.list().then((r: any) => setC((Array.isArray(r) ? r : []).find((x: any) => x.id === contractorId) || null)).catch(() => setC(null)); }, [contractorId]);
   if (c === undefined) return <Skeleton label="Loading the contractor record…" />;
   if (!c) return <div style={{ fontSize: 12, color: MUTED }}>The contractor record is being set up — refresh in a moment.</div>;
@@ -468,6 +469,24 @@ export function SubContractorSummary({ contractorId, onOpen }: { contractorId: s
       <div style={{ display: 'grid', gap: 5, fontSize: 12.5, color: INK }}>
         <div>Status: <b style={{ textTransform: 'capitalize' }}>{c.status}</b>{c.workerCount ? ` · ${c.workerCount} worker${c.workerCount === 1 ? '' : 's'} on file` : ''}</div>
         <div style={exp(c.licenseExpiry)}>Licence {c.licenseNumber ? `#${c.licenseNumber} ` : ''}{c.licenseExpiry ? `${c.licenseExpiry.slice(0, 10) < today ? 'expired' : 'expires'} ${day(c.licenseExpiry)}` : 'not on file'}</div>
+        {/* Nov 19 notes: the licence classifications it holds, with the CSI divisions each covers. */}
+        <div>
+          Licence classifications:{' '}
+          {(c.tradeIds || []).length === 0 ? <span style={{ color: MUTED }}>none on file</span> : (
+            <span style={{ display: 'inline-flex', flexWrap: 'wrap', gap: 4, verticalAlign: 'middle' }}>
+              {(c.tradeIds as string[]).map((id) => {
+                const t = trades.find((x) => x.id === id);
+                if (!t) return null;
+                const csi = csiOf(t);
+                return (
+                  <span key={id} title={t.description || undefined} style={{ padding: '2px 8px', borderRadius: 999, background: 'var(--panel)', border: '1px solid rgba(var(--rgb-shade), 0.1)', fontSize: 11.5, fontWeight: 600 }}>
+                    {t.code} {t.name}{csi ? <span style={{ color: MUTED, fontWeight: 500 }}> · CSI {csi}</span> : null}
+                  </span>
+                );
+              })}
+            </span>
+          )}
+        </div>
         <div style={owedAJob(c.bidStats) ? { color: 'var(--c-8a6d12)', fontWeight: 700 } : {}}>Estimates: {bidSummary(c.bidStats)}</div>
         <div style={exp(c.insuranceExpiry)}>Insurance {c.insuranceExpiry ? `${c.insuranceExpiry.slice(0, 10) < today ? 'expired' : 'expires'} ${day(c.insuranceExpiry)}` : 'not on file'}</div>
       </div>

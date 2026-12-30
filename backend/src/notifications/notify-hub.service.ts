@@ -13,6 +13,7 @@ import { emailShell, escapeHtml, loadEmailBrand } from '../email/shell';
 import { effectivePermissions, extentOf } from '../users/access-levels';
 import { isTaskDone } from '../database/task.types';
 import { isClosedStatus, parseLogStatuses, LOG_STATUSES_KEY } from '../tasks/log-statuses';
+import { digestText } from './digest-text';
 import { channelsFor, channelWarnings, cleanMatrix, eventOf, isDigest, isText, NOTIFY_EVENTS, type Channel, type Matrix } from './matrix';
 
 /** What happened, for the email, the text and the in-app list. */
@@ -299,7 +300,7 @@ export class NotifyHub implements OnApplicationBootstrap, OnModuleDestroy {
           if (kind === 'email') await this.digestEmail(user, cadence, list, base);
           else {
             const phone = await this.phoneOf(user);
-            if (phone && this.sms) await this.sms.send({ to: phone, body: `Your ${cadence} digest: ${list.length} update${list.length === 1 ? '' : 's'} — ${base}/notifications?digest=${cadence}` });
+            if (phone && this.sms) await this.sms.send({ to: phone, body: digestText(cadence, list, `${base}/notifications?digest=${cadence}`) });
           }
           sent++;
         } catch (e) { this.log.warn(`${key} digest for ${userId}: ${(e as Error).message}`); }

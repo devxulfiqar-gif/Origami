@@ -1,7 +1,7 @@
 import { Outlet, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { applyStageConfig } from '../data/pipeline';
-import { Suspense, useState, useEffect, useMemo } from 'react';
+import { Suspense, useState, useEffect, useMemo, useRef } from 'react';
 import { BusyWhileMounted, PageSkeleton, TopProgress } from './Skeleton';
 import { releaseSeen } from '../data/releaseNotes';
 import { Icon } from '../icons';
@@ -129,6 +129,18 @@ export function AppShell() {
   // Dec 10: outside people saw our internal role names ("Client Closed Book"); they see their kind instead.
   const outside = authUser?.tier && authUser.tier !== 'internal' ? TIER_STYLE[authUser.tier] : undefined;
   useEffect(() => installEscapeCloses(), []);
+  // Nov 28 deck: side panels open up to the left menu's edge on a computer (see .side-overlay).
+  const navRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const el = navRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const set = () => document.documentElement.style.setProperty('--nav-right', `${Math.round(el.getBoundingClientRect().right)}px`);
+    set();
+    const ro = new ResizeObserver(set);
+    ro.observe(el);
+    window.addEventListener('resize', set);
+    return () => { ro.disconnect(); window.removeEventListener('resize', set); };
+  }, []);
   const userRoleName = outside?.label ?? currentRole?.name ?? '';
 
   return (
@@ -136,7 +148,7 @@ export function AppShell() {
     <SessionExpired />
     <div className="app-shell">
       {navExpanded && <div className="nav-backdrop" onClick={() => setNavExpanded(false)} aria-hidden />}
-      <aside className={`sidebar${navExpanded ? ' is-expanded' : ''}`}>
+      <aside ref={navRef} className={`sidebar${navExpanded ? ' is-expanded' : ''}`}>
         <button type="button" className="nav-expand" onClick={() => setNavExpanded((v) => !v)} aria-expanded={navExpanded} aria-label={navExpanded ? 'Close the menu' : 'Open the full menu'} title={navExpanded ? 'Close the menu' : 'Full menu'}>
           {navExpanded
             ? <svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden><path d="M6 6l12 12M18 6 6 18" /></svg>

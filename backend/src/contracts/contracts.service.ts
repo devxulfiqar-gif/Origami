@@ -2,7 +2,7 @@ import { LetterheadService } from '../settings/letterhead.service';
 import { checkDraws, cleanDraws, fillLive, parsePrice } from './california';
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, OnApplicationBootstrap, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { randomUUID } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 import { Repository } from 'typeorm';
 import {
   ChangeOrderEntity, CommitmentEntity, ContractEntity, ContractTemplateEntity, FileRoomFileEntity, LeadEntity, PersonEntity, ProjectEntity,
@@ -14,15 +14,30 @@ import { FileRoomService } from '../file-room/file-room.service';
 import { ChangeOrdersService } from '../finance/change-orders.service';
 import { BRAND_KEYS, brandingFrom, buildLetterHtml, safeFilename } from '../documents/letterhead';
 import {
-  CONTRACT_TYPES, DEFAULT_TEMPLATES, SAMPLE_MERGE, countInitials, initialsOf, isContractType, mergeContract, renderSigned, statusFromParties, typeOf, unfilledFields,
+  CONTRACT_TYPES, DEFAULT_TEMPLATES, SAMPLE_MERGE, countInitials, initialsOf, isContractType, mergeContract, moneyInWords, renderSigned, statusFromParties, typeOf, unfilledFields,
   type ContractAttachment, type ContractParty, type ContractType,
 } from './contract-types';
+
+import { RENOVATION_TEMPLATE } from './renovation-template';
+import { CONTRACT_STYLE_KEY, CONTRACT_STYLE_LABELS, CONTRACT_STYLES, ContractStyle, CONTRACT_FONTS_CSS, DEFAULT_CONTRACT_STYLE, contractFont, isContractStyle, styleContract } from './contract-style';
+
+/** Earlier wordings of the General Renovation template; a copy nobody has edited is brought up to date. */
+const RENOVATION_PREVIOUS = ['b8ce7faa23613ff15f20cbcfa5c918c7c21aa970405bd9ecf59631ee1755f6d1'];
+const sha = (s: string) => createHash('sha256').update(s).digest('hex');
+
+/** Set once the General Renovation template has been added, so a deleted copy isn't re-created. */
+const RENOVATION_SEEDED = 'contracts.renovationTemplateSeeded';
 
 /** Signing links stay live this long. */
 const LINK_MAX_AGE_MS = 30 * 24 * 60 * 60_000;
 const ATTACH_KINDS = ['estimate', 'drawings', 'specs', 'other'];
 const isEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
 const now = () => new Date().toISOString();
+/** A project's start as words: ISO dates become "April 4, 2027"; anything typed ("Sep 2025") stays as it is. */
+const longDate = (v: string | null | undefined) => {
+  const s = String(v || '').trim();
+  return /^\d{4}-\d{2}-\d{2}/.test(s) ? new Date(s.slice(0, 10) + 'T12:00:00Z').toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' }) : s;
+};
 const money = (n: unknown) => (n == null || n === '' ? '' : Number.isFinite(Number(n)) ? `$${Number(n).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}` : String(n));
 
 export interface ContractActor { id?: string; name?: string; email?: string; roleKey?: string }
@@ -62,9 +77,65 @@ export class ContractsService implements OnApplicationBootstrap {
         await this.templates.save(this.templates.create({ id: `TPL-contract-${t.key}`, type: t.key, name: DEFAULT_TEMPLATES[t.key].name, html: DEFAULT_TEMPLATES[t.key].html, isDefault: true, updatedAt: now(), updatedBy: 'Origami' }));
       }
       if (missing.length) this.log.log(`Seeded ${missing.length} contract template(s)`);
+      // Dec 10: the office's General Renovation contract, added once (deleting it keeps it gone).
+      if (!(await this.settings.get(RENOVATION_SEEDED)) && !(await this.templates.findOneBy({ id: RENOVATION_TEMPLATE.id }))) {
+        await this.templates.save(this.templates.create({ ...RENOVATION_TEMPLATE, isDefault: false, updatedAt: now(), updatedBy: 'Origami' }));
+        this.log.log('Added the General Renovation contract template');
+      }
+      await this.settings.set(RENOVATION_SEEDED, '1');
+      const ren = await this.templates.findOneBy({ id: RENOVATION_TEMPLATE.id });
+      if (ren && RENOVATION_PREVIOUS.includes(sha(String(ren.html || '')))) {
+        await this.templates.save({ ...ren, html: RENOVATION_TEMPLATE.html, updatedAt: now(), updatedBy: 'Origami' });
+        this.log.log('Updated the General Renovation contract template layout');
+      }
     } catch (e) {
       this.log.warn('Contract templates not seeded: ' + (e as Error).message);
     }
+  }
+
+  // ------------------------------------------------------------------ look on paper
+
+  /** Dec 10: the contract style chosen in Settings (Classic by default). */
+  async contractStyle(): Promise<ContractStyle> {
+    const v = await this.settings.get(CONTRACT_STYLE_KEY).catch(() => null);
+    return isContractStyle(v) ? v : DEFAULT_CONTRACT_STYLE;
+  }
+
+  async styleSettings() {
+    return { style: await this.contractStyle(), styles: CONTRACT_STYLES.map((key) => ({ key, ...CONTRACT_STYLE_LABELS[key] })) };
+  }
+
+  async setContractStyle(style: unknown) {
+    if (!isContractStyle(style)) throw new BadRequestException(`Pick one of: ${CONTRACT_STYLES.join(', ')}.`);
+    await this.settings.set(CONTRACT_STYLE_KEY, style);
+    return this.styleSettings();
+  }
+
+  /** The contract page as the PDF lays it out: letterhead, the styled contract, footer. */
+  private async paper(body: string, opts: { title: string; number: string; date: string; style?: ContractStyle }) {
+    const brand = brandingFrom(await this.settings.getMany(BRAND_KEYS));
+    const style = opts.style || (await this.contractStyle());
+    return buildLetterHtml({
+      brand, title: opts.title, date: opts.date, body: styleContract(body, style, brand.accentColor), bare: true, fontFamily: contractFont(style),
+      letterhead: await this.letterheads?.render('letter', { title: opts.title, number: opts.number, date: opts.date }),
+    });
+  }
+
+  /** The General Renovation contract with sample details in a style, for the picker in Settings. */
+  async stylePreview(style: unknown) {
+    const pick = isContractStyle(style) ? style : await this.contractStyle();
+    const brand = brandingFrom(await this.settings.getMany(BRAND_KEYS));
+    const lic = (await this.settings.get('brand.license').catch(() => null)) || '';
+    const today = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+    const merged = mergeContract(RENOVATION_TEMPLATE.html, { ...SAMPLE_MERGE, 'contract.date': today, 'company.name': brand.companyName, 'company.address': brand.address || '', 'company.license': lic, 'company.phone': brand.phone || '', 'company.email': brand.email || '' });
+    const parties = [
+      { key: 'p1', role: 'signer', label: 'Owner', name: SAMPLE_MERGE['owner.name'], email: '' },
+      { key: 'p2', role: 'signer', label: 'Contractor', name: brand.companyName, email: '', internal: true },
+    ] as ContractParty[];
+    const body = renderSigned(fillLive(merged, { amount: SAMPLE_MERGE['contract.amount'] }), parties, { title: SAMPLE_MERGE['contract.number'] });
+    const html = await this.paper(body, { title: RENOVATION_TEMPLATE.name, number: SAMPLE_MERGE['contract.number'], date: today, style: pick });
+    // The browser needs the web fonts; Google Docs has them built in.
+    return html.replace('</head>', `<link rel="stylesheet" href="${CONTRACT_FONTS_CSS}" /></head>`);
   }
 
   // ------------------------------------------------------------------ templates
@@ -118,7 +189,7 @@ export class ContractsService implements OnApplicationBootstrap {
     const project = row.projectId ? await this.projects.findOneBy({ id: row.projectId }) : null;
     // California rules (Nov 13): the draw schedule checked against the price, and the contract as the owner will see it.
     const draws = (row.drawSchedule || []).length ? checkDraws(row.drawSchedule || [], parsePrice(row.amount)) : null;
-    return { ...row, projectName: project?.name || null, initialsNeeded: countInitials(row.html), unfilled: unfilledFields(row.html), draws, rendered: fillLive(row.html, row) };
+    return { ...row, projectName: project?.name || null, leadId: project?.leadId || null, initialsNeeded: countInitials(row.html), unfilled: unfilledFields(row.html), draws, rendered: fillLive(row.html, row) };
   }
 
   /** The merge data for a contract: project, owner, other party, change order, subcontract and our own details. */
@@ -138,6 +209,12 @@ export class ContractsService implements OnApplicationBootstrap {
       'owner.name': ownerName || '', 'owner.email': typeOf(c.type).counterparty === 'owner' ? counterparty?.email || '' : lead?.email || '',
       'party.name': counterparty?.name || '', 'party.company': person?.company || counterparty?.name || '', 'party.email': counterparty?.email || '',
       'company.name': brand.companyName || 'Origami Design + Build', 'company.address': brand.address || '', 'company.license': lic,
+      // Dec 10 (renovation contract). The completion date isn't kept anywhere, so it stays a field to type in before sending.
+      'contract.amount_words': moneyInWords(c.amount || (co ? money(co.amount) : '')),
+      'contract.start': longDate(project?.estStart),
+      'owner.phone': (typeOf(c.type).counterparty === 'owner' ? person?.phone : '') || lead?.phone || '',
+      'project.county': lead?.countyLocation || '', 'project.type': project?.typeOfWork || lead?.potentialProjectType || '',
+      'company.phone': brand.phone || '', 'company.email': brand.email || '',
       'changeOrder.number': co?.number || '', 'changeOrder.title': co?.title || '', 'changeOrder.description': co?.description || '', 'changeOrder.amount': co ? money(co.amount) : '',
       'subcontract.number': sc?.number || '', 'subcontract.title': sc?.title || '', 'subcontract.amount': c.amount || '',
     };
@@ -394,7 +471,7 @@ export class ContractsService implements OnApplicationBootstrap {
     const brand = brandingFrom(await this.settings.getMany(BRAND_KEYS));
     const lic = (await this.settings.get('brand.license').catch(() => null)) || '';
     const today = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
-    const merged = mergeContract(String(dto.html), { ...SAMPLE_MERGE, 'contract.date': today, 'company.name': brand.companyName || 'Origami Design + Build', 'company.address': brand.address || '', 'company.license': lic });
+    const merged = mergeContract(String(dto.html), { ...SAMPLE_MERGE, 'contract.date': today, 'company.name': brand.companyName || 'Origami Design + Build', 'company.address': brand.address || '', 'company.license': lic, 'company.phone': brand.phone || '', 'company.email': brand.email || '' });
     const type = typeOf(String(dto.type || 'owner'));
     const parties = [
       { key: 'p1', role: 'signer', label: type.counterpartyLabel, name: SAMPLE_MERGE['party.name'], email: SAMPLE_MERGE['party.email'] },
@@ -402,7 +479,7 @@ export class ContractsService implements OnApplicationBootstrap {
     ] as ContractParty[];
     const name = String(dto.name || type.label).slice(0, 120);
     const body = renderSigned(merged, parties, { title: SAMPLE_MERGE['contract.number'] });
-    const html = buildLetterHtml({ brand, title: name, date: today, body, letterhead: await this.letterheads?.render('letter', { title: name, number: SAMPLE_MERGE['contract.number'], date: today }) });
+    const html = await this.paper(body, { title: name, number: SAMPLE_MERGE['contract.number'], date: today });
     const pdf = await this.google.htmlToPdf(html, safeFilename(`${name} preview`), { footer: 'PREVIEW  ·  sample details, not a contract' });
     await this.google.sendMail({
       to,
@@ -417,11 +494,10 @@ export class ContractsService implements OnApplicationBootstrap {
   async pdf(rowOrId: ContractEntity | string) {
     const row = typeof rowOrId === 'string' ? await this.contracts.findOneBy({ id: rowOrId }) : rowOrId;
     if (!row) throw new NotFoundException('Contract not found.');
-    const brand = brandingFrom(await this.settings.getMany(BRAND_KEYS));
     const body = renderSigned(fillLive(row.html, row), row.parties, { title: row.number })
       + ((row.attachments || []).length ? `<p style="font-size:11px;color:#555;margin-top:18px;"><strong>Attached:</strong> ${(row.attachments || []).map((a) => a.name.replace(/</g, '&lt;')).join(', ')}</p>` : '');
     const date = new Date(row.signedAt || row.createdAt).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
-    const html = buildLetterHtml({ brand, title: row.title, date, body, letterhead: await this.letterheads?.render('letter', { title: row.title, number: row.number, date }) });
+    const html = await this.paper(body, { title: row.title, number: row.number, date });
     const footer = [`${row.number}`, row.status === 'signed' ? 'Signed in ODIN' : row.status === 'void' ? 'VOID' : 'Not yet signed'].join('  ·  ');
     const pdf = await this.google.htmlToPdf(html, safeFilename(row.title), { footer });
     return { pdf, filename: `${safeFilename(`${row.number} ${row.title}${row.status === 'signed' ? ' (signed)' : ''}`)}.pdf` };

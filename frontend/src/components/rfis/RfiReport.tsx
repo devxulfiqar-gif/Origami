@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { RfiDrawings } from './RfiDrawings';
 import { createPortal } from 'react-dom';
 import { api, attachmentUrl } from '../../api';
 import type { Attachment } from '../../data/projectTasks';
@@ -52,8 +53,10 @@ export function RfiReport({ projectId, projectName, onClose }: { projectId: numb
         .rfi-toc a { color: inherit; text-decoration: none; } .rfi-toc a:hover { text-decoration: underline; }
         .rfi-photo { width: 160px; height: 120px; object-fit: contain; background: #F4F6F5; border-radius: 6px; border: 1px solid #DDE3E0; cursor: zoom-in; }
         .rfi-draw { display: flex; gap: 8px; align-items: baseline; font-size: 12.5px; padding: 3px 0; } .rfi-draw a { color: #1F5F52; text-decoration: underline; }
+        .rfi-drawings { display: grid; gap: 10px; margin: 6px 0; } .rfi-drawing-img { width: 100%; height: auto; border: 1px solid #DDE3E0; border-radius: 4px; break-inside: avoid; }
         @media (max-width: 600px) { .rfi-page { padding: 20px 16px; border-radius: 0; } .rfi-photo { width: 120px; height: 90px; } }
         @media print {
+          .rfi-noprint { display: none !important; }
           /* Dec 10: the app behind is taken out of the layout (hidden, it still made blank pages). */
           body > *:not(.rfi-report-wrap) { display: none !important; }
           .rfi-report-wrap { position: static; inset: auto; background: none; overflow: visible; }
@@ -109,7 +112,8 @@ export function RfiReport({ projectId, projectName, onClose }: { projectId: numb
                         <a href={`/planroom?file=${encodeURIComponent(d.fileId)}${d.markupId ? `&markup=${encodeURIComponent(d.markupId)}` : ''}`} target="_blank" rel="noopener noreferrer">{d.name}{d.page ? ` · p. ${d.page}` : ''}</a>
                       </div>
                     ))}
-                    <div className="rfi-draw"><a href={api.rfis.pdfUrl(r.id)} target="_blank" rel="noopener noreferrer">The drawings marked up and cropped — open {r.number} as a PDF</a></div>
+                    <RfiDrawings rfiId={r.id} number={r.number} />
+                    <div className="rfi-draw rfi-noprint"><a href={api.rfis.pdfUrl(r.id)} target="_blank" rel="noopener noreferrer">Open {r.number} as a PDF</a></div>
                   </>
                 )}
                 <div className="rfi-k">Question</div>

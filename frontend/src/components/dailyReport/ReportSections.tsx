@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { api } from '../../api';
 import {
   AUTHORITIES, DELIVERY_CONDITIONS, linesOf, type DeliveryLine, NO_WORK_REASONS, OPS_DELAYS, OUTCOMES, STOP_BY, VISITOR_TYPES, equipmentFormDone, equipmentHours, isRowCarried, rowId, transmittalDone,
   type Delay, type DeliveryRow, type EquipmentRow, type FileRef, type InspectionRequest, type OpsKey, type Sections, type YesNo,
@@ -461,10 +462,25 @@ export function DeliveriesSection({ s, set, na, convert, upload, contractors, ba
 }
 
 /** VIII. The Equipment Utilization form, filled in here: one row per machine, with hours used and idle. */
-export function EquipmentSection({ s, set, na, convert, upload, operators, baseline, missingTask }: {
-  s: Sections; set: Set; na: boolean; convert: Convert; upload: Upload; operators: string[]; baseline?: Sections | null; missingTask: string;
+/** "Crane n Generator", "Excavator & skid steer" -> one name per machine (same rule as the server). */
+export function splitEquipment(raw: unknown): string[] {
+  const t = String(raw ?? '').trim();
+  if (!t) return [];
+  return t.split(/\s*(?:,|;|\/|\+|&|\band\b|\bn\b)\s*/i).map((x) => x.trim()).filter(Boolean);
+}
+
+export function EquipmentSection({ s, set, na, convert, upload, operators, baseline, missingTask, projectId }: {
+  s: Sections; set: Set; na: boolean; convert: Convert; upload: Upload; operators: string[]; baseline?: Sections | null; missingTask: string; projectId?: number;
 }) {
   const { editable } = useReport();
+  // Nov 28 deck (slide 25): pick machines from a list, one per row, instead of typing them together.
+  const [machines, setMachines] = useState<{ name: string; source: 'company' | 'project' }[]>([]);
+  useEffect(() => {
+    if (!projectId) return;
+    let live = true;
+    api.dailyLogs.equipmentNames(projectId).then((r) => { if (live) setMachines(Array.isArray(r) ? r : []); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [projectId]);
   const e = s.equipment;
   const setE = (p: Partial<Sections['equipment']>) => set((x) => {
     const next = { ...x.equipment, ...p };
@@ -479,11 +495,24 @@ export function EquipmentSection({ s, set, na, convert, upload, operators, basel
       summaryYes={equipmentFormDone(e) ? `Yes · ${e.rows.length} machine${e.rows.length === 1 ? '' : 's'} · ${hrs.used} h used, ${hrs.idle} h idle` : 'Yes · utilization form still to do'}>
       <Label code="VIII.B" hint="One row per machine. Or attach a completed form below.">Equipment Utilization</Label>
       <datalist id="dr-operators">{operators.map((o) => <option key={o} value={o} />)}</datalist>
+      <datalist id="dr-equipment">{machines.map((m) => <option key={m.name} value={m.name}>{m.source === 'company' ? 'Company equipment' : 'Used on this project'}</option>)}</datalist>
       {e.rows.map((r) => (
         <Carry key={r.id} on={isRowCarried(baseline?.equipment.rows, r)}>
           <div style={{ display: 'grid', gap: 10, padding: 14, borderRadius: 'var(--r-12)', border: '1px solid rgba(var(--rgb-shade), .1)' }}>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'flex-end' }}>
-              <div style={{ flex: '2 1 200px' }}><Label>Equipment</Label><input disabled={!editable} value={r.equipment || ''} onChange={(ev) => setRow(r.id, { equipment: ev.target.value })} placeholder="e.g. CAT 308 excavator" style={input} /></div>
+              <div style={{ flex: '2 1 200px' }}><Label>Equipment</Label><input disabled={!editable} list="dr-equipment" value={r.equipment || ''} onChange={(ev) => setRow(r.id, { equipment: ev.target.value })} placeholder={machines.length ? 'Pick a machine or type one' : 'e.g. CAT 308 excavator'} style={input} />
+                {editable && splitEquipment(r.equipment).length > 1 && (
+                  <div role="status" style={{ marginTop: 6, fontSize: 12, color: 'var(--c-8a6d12)', display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                    Looks like {splitEquipment(r.equipment).length} machines in one row.
+                    <button type="button" onClick={() => {
+                      const [first, ...rest] = splitEquipment(r.equipment);
+                      const i = e.rows.findIndex((x) => x.id === r.id);
+                      const extra = rest.map((name) => ({ id: rowId(), equipment: name, ownership: r.ownership, supplier: r.supplier }));
+                      setE({ rows: [...e.rows.slice(0, i), { ...r, equipment: first }, ...extra, ...e.rows.slice(i + 1)] });
+                    }} style={{ ...pill(false, false), padding: '4px 10px' }}>Split into {splitEquipment(r.equipment).length} rows</button>
+                  </div>
+                )}
+              </div>
               <div style={{ flex: '0 0 auto' }}><Label>Owned or rented</Label>
                 <div style={{ display: 'flex', gap: 6 }}>
                   {(['owned', 'rented'] as const).map((k) => <button key={k} type="button" disabled={!editable} onClick={() => setRow(r.id, { ownership: r.ownership === k ? '' : k })} style={pill(r.ownership === k, !editable)}>{k === 'owned' ? 'Owned' : 'Rented'}</button>)}

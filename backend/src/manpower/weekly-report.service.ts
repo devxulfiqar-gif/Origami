@@ -52,9 +52,15 @@ export interface WeeklyReport {
  * before), Monday to Friday, or Saturday to Friday. The days of the week that
  * holds `anyDay`.
  */
-export type WeekSpan = 'mon-sun' | 'mon-fri' | 'sat-fri';
-export const WEEK_SPANS: WeekSpan[] = ['mon-sun', 'mon-fri', 'sat-fri'];
-export function weekSpanDates(anyDay: string, span: WeekSpan = 'mon-sun'): string[] {
+/** Nov 28 deck: Sunday – Saturday is the default week; each project keeps its own (ProjectEntity.weekSpan). */
+export type WeekSpan = 'sun-sat' | 'mon-sun' | 'mon-fri' | 'sat-fri';
+export const WEEK_SPANS: WeekSpan[] = ['sun-sat', 'mon-sun', 'mon-fri', 'sat-fri'];
+export const DEFAULT_WEEK_SPAN: WeekSpan = 'sun-sat';
+export function weekSpanDates(anyDay: string, span: WeekSpan = DEFAULT_WEEK_SPAN): string[] {
+  if (span === 'sun-sat') {
+    const start = addDays(anyDay, -weekday(anyDay)); // back to Sunday
+    return Array.from({ length: 7 }, (_, i) => addDays(start, i));
+  }
   if (span === 'sat-fri') {
     const start = addDays(anyDay, -((weekday(anyDay) + 1) % 7)); // back to Saturday
     return Array.from({ length: 7 }, (_, i) => addDays(start, i));
@@ -62,7 +68,9 @@ export function weekSpanDates(anyDay: string, span: WeekSpan = 'mon-sun'): strin
   const all = weekDates(mondayOf(anyDay));
   return span === 'mon-fri' ? all.slice(0, 5) : all;
 }
-export const cleanSpan = (v: unknown): WeekSpan => (WEEK_SPANS.includes(v as WeekSpan) ? (v as WeekSpan) : 'mon-sun');
+export const cleanSpan = (v: unknown): WeekSpan => (WEEK_SPANS.includes(v as WeekSpan) ? (v as WeekSpan) : DEFAULT_WEEK_SPAN);
+/** The span asked for, else the project's own, else Sunday – Saturday. */
+export const spanOrUndefined = (v: unknown): WeekSpan | undefined => (WEEK_SPANS.includes(v as WeekSpan) ? (v as WeekSpan) : undefined);
 
 export function buildWeekly(
   projectId: number, weekStart: string, logs: DailyLogEntity[], entries: LaborLogEntryEntity[],
@@ -214,9 +222,10 @@ export class WeeklyReportService {
     return ((await this.settings.get('reminders.timezone').catch(() => null)) as string | null) || undefined;
   }
 
-  async week(projectId: number, anyDay: string, span: WeekSpan = 'mon-sun') {
+  async week(projectId: number, anyDay: string, span?: WeekSpan) {
     if (!Number.isFinite(projectId) || projectId <= 0) throw new BadRequestException('Pick a project.');
-    const dates = weekSpanDates(ISO.test(anyDay || '') ? anyDay : localToday(await this.tz()), cleanSpan(span));
+    const own = span ? null : await this.projects.findOneBy({ id: projectId }).catch(() => null);
+    const dates = weekSpanDates(ISO.test(anyDay || '') ? anyDay : localToday(await this.tz()), cleanSpan(span || (own as any)?.weekSpan));
     const weekStart = dates[0];
     const logs = (await this.logs.find({ where: { projectId } })).filter((l) => l.date >= dates[0] && l.date <= dates[dates.length - 1]);
     const ids = logs.map((l) => l.id);
@@ -232,7 +241,7 @@ export class WeeklyReportService {
    * PDF in the project's files (Reports / Weekly). Saving the same week again
    * makes a new version of that file.
    */
-  async saveToFiles(projectId: number, anyDay: string, actor: { id?: string; name: string } = { name: 'Origami' }, span: WeekSpan = 'mon-sun') {
+  async saveToFiles(projectId: number, anyDay: string, actor: { id?: string; name: string } = { name: 'Origami' }, span?: WeekSpan) {
     if (!this.fileRoom) throw new BadRequestException('The File Room isn’t available.');
     if (!(await this.google.isConnected())) throw new BadRequestException('Connect a Google account (Settings -> Integrations) to save reports to the project files.');
     const project = await this.projects.findOneBy({ id: projectId });
@@ -257,7 +266,7 @@ export class WeeklyReportService {
   }
 
   /** Email the week as PDF + Excel, to the daily-log backup list or to given addresses. */
-  async email(projectId: number, anyDay: string, to?: string[], span: WeekSpan = 'mon-sun') {
+  async email(projectId: number, anyDay: string, to?: string[], span?: WeekSpan) {
     if (!(await this.google.isConnected())) throw new BadRequestException('Connect a Google account (Settings -> Integrations) to email reports.');
     const project = await this.projects.findOneBy({ id: projectId });
     if (!project) throw new NotFoundException('Project not found');

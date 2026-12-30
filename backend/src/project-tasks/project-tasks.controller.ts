@@ -158,6 +158,22 @@ export class ProjectTasksController {
     return this.service.move(id, dto?.projectId ?? null, { ...(await this.auth.actor(auth)), roleKey: claims?.roleKey } as any);
   }
 
+  /** Nov 28 deck: off the Gantt, with the tasks linked to it re-linked ({ relink: { taskId: links } }). */
+  @Tiers('internal')
+  @Post(':id/deactivate')
+  async deactivate(@Param('id') id: string, @Body() body: { relink?: Record<string, unknown> }, @Claims() claims?: SessionClaims | null) {
+    await this.mayTouch(id, claims ?? null);
+    return this.service.deactivate(id, body?.relink || {});
+  }
+
+  /** Back on the Gantt; the re-linked tasks get their original links again. */
+  @Tiers('internal')
+  @Post(':id/reactivate')
+  async reactivate(@Param('id') id: string, @Claims() claims?: SessionClaims | null) {
+    await this.mayTouch(id, claims ?? null);
+    return this.service.reactivate(id);
+  }
+
   /** Save pressed in the task editor: send the emails held on the task and its subtasks. */
   @Post(':id/notify')
   async notify(@Param('id') id: string, @Claims() claims?: SessionClaims | null) {

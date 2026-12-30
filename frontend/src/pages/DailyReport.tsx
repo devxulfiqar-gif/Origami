@@ -561,7 +561,7 @@ export function DailyReport() {
             <VisitorsSection s={s} set={setSections} na={noWork} convert={convert} consultants={consultants} baseline={baseline} />
             <DeliveriesSection s={s} set={setSections} na={noWork} convert={convert} upload={upload} contractors={contractors} baseline={baseline}
               missingTask={`Upload Transmittal for deliveries on ${niceDate(date)}`} />
-            <EquipmentSection s={s} set={setSections} na={noWork} convert={convert} upload={upload} baseline={baseline}
+            <EquipmentSection s={s} set={setSections} na={noWork} convert={convert} upload={upload} baseline={baseline} projectId={projectId ? Number(projectId) : undefined}
               operators={employees.filter((e: any) => onSite.has(e.id) || draft.entries.some((x: any) => x.employeeId === e.id)).map((e: any) => e.name)} missingTask={`Upload Equipment Utilization form for ${niceDate(date)}`} />
             <NotesSection s={s} set={setSections} na={noWork} convert={convert} baseline={baseline} />
 

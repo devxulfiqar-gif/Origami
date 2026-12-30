@@ -1,4 +1,5 @@
 import { isPhoto, photoPlace } from '../file-room/layout';
+import { RecentOnce, subtaskKey } from './recent-once';
 import { BadRequestException, Injectable, OnApplicationBootstrap, Logger, NotFoundException, Optional, ForbiddenException } from '@nestjs/common';
 import { activityPage } from '../common/activity-page';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -17,6 +18,7 @@ import { holdNotices, overdue, stillTrue, type PendingNotice } from '../notifica
 import { withAutoChecklists } from './auto-checklist';
 import { mergeProblem, planMerge } from './task-merge';
 import { DEFAULT_TASKS } from '../seed-data/project-tasks';
+import { cleanDay, cleanLinks, cleanTaskType, linksOf, relinkOnDeactivate, restoreOnReactivate } from './schedule-links';
 import { SectionsService } from './sections.service';
 import {
   diffEvents, event, normalizeAttachments, normalizeList, subId,
@@ -137,8 +139,37 @@ export class ProjectTasksService implements OnApplicationBootstrap {
       labels: normalizeList<string>(task.labels),
       tags: Array.isArray(task.tags) ? task.tags : [],
       dependsOn: normalizeList<string>(task.dependsOn),
+      deps: linksOf(task as any),
       status: task.status || (task.completed ? 'Done' : 'Not started'),
     } as ProjectTaskEntity;
+  }
+
+  /**
+   * Nov 28 deck: take a task off the Gantt (it stays in the list). The tasks
+   * linked to it are re-linked -- to the links the user chose, or through to its
+   * own predecessors -- and remember their old links for when it comes back.
+   */
+  async deactivate(id: string, chosen: Record<string, unknown> = {}) {
+    const task = await this.repo.findOneBy({ id });
+    if (!task) throw new NotFoundException('Task not found');
+    const rows = task.projectId == null ? [] : await this.repo.find({ where: { projectId: task.projectId }, select: { id: true, deps: true, dependsOn: true, depsSaved: true } });
+    const relinked = relinkOnDeactivate(task, rows, chosen && typeof chosen === 'object' ? chosen : {});
+    for (const r of relinked) await this.repo.update({ id: r.id }, { deps: r.deps, dependsOn: r.deps.map((l) => l.id), depsSaved: r.saved } as any);
+    await this.repo.update({ id }, { deactivated: true } as any);
+    this.slimList.invalidate();
+    return { task: this.hydrate({ ...task, deactivated: true }), relinked: relinked.map((r) => ({ id: r.id, deps: r.deps })) };
+  }
+
+  /** Back on the Gantt: the tasks re-linked when it went get their original links again. */
+  async reactivate(id: string) {
+    const task = await this.repo.findOneBy({ id });
+    if (!task) throw new NotFoundException('Task not found');
+    const rows = task.projectId == null ? [] : await this.repo.find({ where: { projectId: task.projectId }, select: { id: true, depsSaved: true } });
+    const back = restoreOnReactivate(id, rows);
+    for (const r of back) await this.repo.update({ id: r.id }, { deps: r.deps, dependsOn: r.deps.map((l) => l.id), depsSaved: null } as any);
+    await this.repo.update({ id }, { deactivated: false } as any);
+    this.slimList.invalidate();
+    return { task: this.hydrate({ ...task, deactivated: false }), restored: back };
   }
 
   /** Confirmed tasks are archived 7 days later -- checked by the half-hourly timer, not on every read. */
@@ -316,7 +347,14 @@ export class ProjectTasksService implements OnApplicationBootstrap {
     if (open.length) throw new BadRequestException(`Finish its ${open.length} open subtask${open.length === 1 ? '' : 's'} first.`);
   }
 
+  /** Dec 18: the same subtask added twice in a few seconds is saved once. */
+  private readonly subtaskOnce = new RecentOnce<any>();
   async create(dto: any, actor: UploadActor = { name: 'Unknown' }) {
+    if (dto?.parentId && String(dto.title || '').trim()) return this.subtaskOnce.run(subtaskKey(dto), () => this.createNow(dto, actor));
+    return this.createNow(dto, actor);
+  }
+
+  private async createNow(dto: any, actor: UploadActor) {
     if (dto.parentId) this.assertSubtaskFields(dto);
     // A subtask's emails wait until its parent is saved (as do any the editor asks to hold).
     const defer = !!dto.parentId || !!dto.deferNotify;
@@ -325,6 +363,7 @@ export class ProjectTasksService implements OnApplicationBootstrap {
     // 'T-' + Date.now() could repeat, and saving a repeat overwrote the other task.
     const id = newTaskId();
     delete dto.id;
+    cleanSchedule(dto, id);
     // Nov 17: a subtask is in its parent's epic.
     if (dto.parentId) dto.epicId = (await Promise.resolve(this.repo.findOneBy({ id: dto.parentId })).catch(() => null))?.epicId ?? null;
     if (dto.status) {
@@ -444,6 +483,11 @@ export class ProjectTasksService implements OnApplicationBootstrap {
 
     const patch: Record<string, any> = { ...dto };
     delete patch.id; delete patch.serial; delete patch.pendingNotices;
+    // Deactivating goes through its own call (it re-links other tasks).
+    delete patch.deactivated; delete patch.depsSaved;
+    cleanSchedule(patch, id);
+    // An id-only list from an older screen keeps the types the links already had.
+    if ('dependsOn' in patch && !('deps' in dto)) { const had = linksOf(task as any); patch.deps = patch.dependsOn.map((x: string) => had.find((l) => l.id === x) || { id: x, type: 'FS', lag: 0 }); }
     // From the task editor (autosave): emails wait for its Save button.
     const defer = !!patch.deferNotify; delete patch.deferNotify;
     // "Close task": complete and archived at once (reopened by changing its status).
@@ -809,5 +853,19 @@ export class ProjectTasksService implements OnApplicationBootstrap {
     if (mentioned.length) this.notifications.taskFollowUp(this.notice(saved, actor), mentioned, { kind: 'mention', comment: comment.text });
     if (followers.length) this.notifications.taskFollowUp(this.notice(saved, actor), followers, { kind: 'comment', comment: comment.text });
     return this.hydrate(saved);
+  }
+}
+
+/** Nov 28 deck: the schedule fields of a create or patch, cleaned in place. */
+function cleanSchedule(p: Record<string, any>, id: string) {
+  if ('deps' in p) { p.deps = cleanLinks(p.deps, id); p.dependsOn = p.deps.map((l: { id: string }) => l.id); }
+  else if ('dependsOn' in p) p.dependsOn = cleanLinks(p.dependsOn, id).map((l) => l.id);
+  if ('taskType' in p) p.taskType = cleanTaskType(p.taskType);
+  if ('actualStart' in p) p.actualStart = cleanDay(p.actualStart);
+  if ('actualEnd' in p) p.actualEnd = cleanDay(p.actualEnd);
+  if ('actualPick' in p) {
+    const k = p.actualPick && typeof p.actualPick === 'object' ? p.actualPick : {};
+    const one = (v: unknown) => (typeof v === 'string' && /^[\d-]{10}\|[\d-]{10}$/.test(v) ? v : undefined);
+    p.actualPick = { start: one(k.start), end: one(k.end) };
   }
 }

@@ -25,6 +25,13 @@ export class ClientUploadController {
     return this.welcome.publicUpload(token, files, body?.item);
   }
 
+  /** Nov 28 deck: a link (cloud folder, website) with a note, instead of a file. */
+  @Public()
+  @Post('link')
+  link(@Query('token') token: string, @Body() body: { url?: string; note?: string; item?: string }) {
+    return this.welcome.publicLink(token, body || {});
+  }
+
   /** A file too big for one request (plan sets): start it, then send it in pieces. */
   @Public()
   @Post('chunked')
